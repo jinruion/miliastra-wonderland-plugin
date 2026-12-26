@@ -8,6 +8,12 @@ from level_authoring import flt, integer, msg, pack, text
 OBJECT_ID_START = 0x40400001
 OBJECT_ID_END = 0x404FFFFF
 CREATURE_ID_START, CREATURE_ID_END = 0x40800001, 0x408FFFFF
+# Every level carries these units: player templates and the players placed from them, the character template and its
+# character, and the level entity. They are not scene objects and have no place to read.
+PLAYER_MODEL, CHARACTER_MODEL, LEVEL_MODEL = 1000000, 1000001, 10003004
+LEVEL_ENTITY = 0x41400001
+BUILTIN_TEMPLATES = {PLAYER_MODEL: 'player_template', CHARACTER_MODEL: 'character_template'}
+BUILTIN_UNITS = {PLAYER_MODEL: 'player', CHARACTER_MODEL: 'character', LEVEL_MODEL: 'level'}
 FLOAT32_MAX = 3.4028234663852886e38
 TRS = ('position_m', 'rotation_deg', 'scale')
 
@@ -163,6 +169,14 @@ def is_creature_id(ident):
     return type(ident) is int and CREATURE_ID_START <= ident <= CREATURE_ID_END
 
 
+def builtin_role(section, raw):
+    """'player_template', 'character_template', 'player', 'character' or 'level' for a built-in unit, else None."""
+    rows = fields(raw)
+    if section == 4:
+        return BUILTIN_TEMPLATES.get(unique(rows, 2, 0))
+    return BUILTIN_UNITS.get(unique(rows, 8, 0)) if section == 5 else None
+
+
 def read_templates(root, unresolved=None, creatures=False):
     records = [row for group in vals(root, 4) for row in vals(fields(group), 1)]
     records = list(identified_records(records))
@@ -170,8 +184,14 @@ def read_templates(root, unresolved=None, creatures=False):
     templates = {}
     for ident, raw, error in records:
         try:
-            if error or counts[ident] != 1 or not (is_object_id(ident) or creatures and is_creature_id(ident)):
-                raise ValueError(error or 'Ambiguous or unsupported project template identity')
+            if error:
+                raise ValueError(error)
+            if counts[ident] != 1:
+                raise ValueError('Ambiguous project template identity')
+            if not (is_object_id(ident) or creatures and is_creature_id(ident)):
+                if builtin_role(4, raw):
+                    continue
+                raise ValueError('Unsupported project template identity range')
             model_id = singular(fields(raw), 2, 0)
             if not model_id:
                 raise ValueError('Project template has no calibrated model locator')
@@ -225,6 +245,8 @@ def spatial_objects(header, root, unresolved=None, creatures=False):
                     raise ValueError(error or 'Ambiguous scene object identity')
                 if kind == 'entity':
                     if not (is_object_id(ident) or creatures and is_creature_id(ident)):
+                        if builtin_role(5, raw):
+                            continue
                         raise ValueError('Uncalibrated placed-object identity range')
                     detail = placed_details(raw, templates)
                     if len(groups) != 1:

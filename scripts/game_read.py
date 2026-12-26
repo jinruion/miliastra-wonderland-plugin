@@ -18,8 +18,6 @@ from typing import Any
 
 from authoring_io import output_directory, read_json, sha, sha_file, write_json
 
-PLAYER_MODEL, CHARACTER_MODEL = 1000000, 1000001
-LEVEL_ENTITY = 1094713345
 VARIABLE_TYPES = {3: 'integer', 4: 'boolean', 5: 'float', 6: 'string'}
 
 
@@ -41,7 +39,7 @@ def contents(raw: bytes) -> dict[str, Any]:
     """What a description can name in the level, and a summary of the rest."""
     from level_inventory import container, fields, unique, vals
     from miliastra.native.core import get
-    from miliastra.native.scene import is_creature_id, spatial_objects, typed_record
+    from miliastra.native.scene import CHARACTER_MODEL, LEVEL_ENTITY, PLAYER_MODEL, is_creature_id, spatial_objects, typed_record
     from miliastra.native.scene_edits import read_object_look
     from miliastra.native.variables import read as read_variables, scalar_default, scalar_payload
 
@@ -218,7 +216,7 @@ def _readme(name: str, found: dict[str, Any], graphs: list[dict[str, Any]], reco
     if s['other_player_variables']:
         lines.append('- 列表、字典等类型的玩家变量（在 `source/records/units.json` 里）：' + '、'.join(s['other_player_variables']))
     if s['unread_objects']:
-        lines.append(f"- 读不出位置的物件 {s['unread_objects']} 个（多为玩家槽位等内置对象）")
+        lines.append(f"- 读不出位置的物件 {s['unread_objects']} 个")
     if lines[-1].endswith('：'):
         lines.append('- 没有')
     if left:

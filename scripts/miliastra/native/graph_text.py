@@ -12,7 +12,7 @@ from graph_language import assembly, identifier
 from miliastra.native.graph_frame import ENTRY, EXIT, INPUTS, OUTPUT, role
 from miliastra.native.graph_ir import Constant, Link
 from miliastra.native.graph_types import Typed, generic_names, infer, literal_type
-from miliastra.native.graph_words import MODIFY, SELECTORS, enum_text
+from miliastra.native.graph_words import COMPOSITE, MODIFY, SELECTORS, enum_text
 from node_table import options
 
 BRANCH, SWITCH = {2, 200056, 200125}, {3, 200264}
@@ -291,8 +291,12 @@ class Writer:
         if targets is not None:
             self.chain(targets, block, None, None, (), name)
 
+    def listens(self, node):
+        """A signal listener; a composite whose only flow goes out also starts a chain, but goes by its call name."""
+        return node.declared and self.words.declaration_kind(node.row['id']) != COMPOSITE
+
     def event_name(self, node):
-        if node.declared:
+        if self.listens(node):
             subject = self.words.subject(node.row['id'])
             return '信号_' + (identifier(subject) or '未命名')
         return self.words.call_name(node, self.kind)
@@ -315,6 +319,10 @@ class Writer:
             node = self.graph[ident]
             spots = [self.where[user] if user in self.where else self.home[user] for user, _, _ in self.uses.get(ident, ())]
             methods = {method for method, _ in spots}
+            heading = any(isinstance(path[-1], tuple) and path[-1][1] == -1 for _, path in spots if path)   # an input of the event that opens the method
+            if heading and not (len(spots) == 1 and self.can_inline(node)):
+                self.home[ident] = self.own_line(ident, True)
+                continue
             if len(methods) != 1:
                 self.home[ident] = self.own_line(ident, bool(spots))
                 continue
@@ -453,6 +461,14 @@ class Writer:
         outputs = range(len(node.row.get('out', ())))
         abroad = {output for output in used if any((self.where.get(user) or self.home[user])[0] != method
                                                    for user, _, out in self.uses[node.id] if out == output)}
+        if node.row['id'] in RANGES and node.id in self.where:
+            # Read outside its loop (before it, or after it for the last item), the item is kept as self.名字,
+            # which a line may name wherever it stands.
+            body = (*self.where[node.id][1], RANGES[node.row['id']][0])
+            for user, _, out in self.uses.get(node.id, ()):
+                spot = self.where.get(user) or self.home.get(user)
+                if spot is not None and spot[1][:len(body)] != body:
+                    abroad.add(out)
         if event:
             shown = [output for output in outputs if output in used or not options(node.row['out'][output]).get('hidden')]
             for output in shown:
@@ -647,8 +663,10 @@ class Writer:
         for body in self.bodies.values():
             visit(body['block'])
         for ident in self.order:
+            if ident in self.inline:
+                continue
             statement = statements[self.home[ident][1][-1]]
-            if ident not in self.inline and statement.result != ident:
+            if statement.result != ident:
                 statement.before.insert(0, ident)
 
     def lines(self, block, method, indent):
@@ -759,8 +777,11 @@ class Writer:
                 parameters = [f'{param}: "{self.words.type_text(node.pin_type("out", output))}"'
                               for output, param in body['params'].items()]
                 lines += self.notes(node, '    ')
-                if node.declared:
+                if self.listens(node):
                     lines.append(f"    @监听信号({self.render(self.words.subject(node.row['id']))})")
+                given = self.arguments(node, name)[1:] if any(index in node.inputs for index in visible(node.row)) else []
+                if given:       # a composite that opens a chain can still take inputs
+                    lines.append(f"    @{INPUTS}({', '.join(given)})")
                 lines.append(f"    def {name}({', '.join(['self', *parameters])}):")
                 lines += [f'        {shared} = {local}' for shared, local in body['fields']]
                 inside = self.lines(body['block'], name, 2)

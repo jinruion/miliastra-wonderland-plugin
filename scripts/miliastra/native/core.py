@@ -26,6 +26,9 @@ from authoring_io import sha, read_json, schema, resolve, write_json
 from node_table import SIDES, catalogue as node_catalog, fill, nodes, specialisations, type_number
 
 
+STRUCTURE_RESOURCES = (29, 37)
+
+
 def get(b, n, w=2, default=None):
     return unique(fields(b), n, w, default)
 
@@ -167,7 +170,8 @@ def model_from_container(header, root) -> dict[str, Any]:
                 }
             )
             structure_wrapper = get(unit, 22)
-            if structure_wrapper is not None or get(unit, 5, 0) == 29:
+            # 29 is a structure, 37 a structure kept in a save (its body says 2=2 and each member 4=4).
+            if structure_wrapper is not None or get(unit, 5, 0) in STRUCTURE_RESOURCES:
                 structure = get(structure_wrapper or b'', 1)
                 if structure is None:
                     raise ValueError('Unsupported GIA structure wrapper')
@@ -177,7 +181,7 @@ def model_from_container(header, root) -> dict[str, Any]:
                     get(locator, 3, 0),
                     get(locator, 4, 0),
                     get(unit, 5, 0),
-                ) != (1, 15, sid, 29) or sid is None:
+                )[:3] != (1, 15, sid) or get(unit, 5, 0) not in STRUCTURE_RESOURCES or sid is None:
                     raise ValueError('GIA structure resource identity mismatch')
                 structs.append(structure)
             wrapper = get(unit, 14)

@@ -57,7 +57,7 @@ def rect(g,width,height,stretch=False,*,preset=25):
  data=states+integer(502,preset)+integer(504,1)
  return component(g,1,12,11,msg(12)+integer(501,2),4,13,msg(12,data)+integer(501,2))
 def script_component(g,ids):
- value=integer(501,1)+msg(502,b''.join(msg(1,integer(1,i)) for i in ids)) if ids else b''
+ value=integer(501,1)+b''.join(msg(502,msg(1,integer(1,i))) for i in ids) if ids else b''
  return component(g,63,83,73,b'',65,74,value)
 def control(g,name,kind='container',width=100,height=100,scripts=(),stretch=False,image=None):
  if kind not in KINDS and kind!='button':raise ValueError('不支持的控件类型：'+str(kind))
@@ -284,8 +284,9 @@ def inspect_bindings(data):
    for override in vals(cf,503):
     sf=fields(override)
     if unique(sf,501,0)!=65:continue
-    script=fields(unique(sf,74,default=b''));group=fields(unique(script,502,default=b''))
-    for ref in vals(group,1):
+    # One entry per bound script, as the editor writes them; an entry may also carry the script's own settings.
+    script=fields(unique(sf,74,default=b''))
+    for ref in [ref for group in vals(script,502) for ref in vals(fields(group),1)]:
      sid=unique(fields(ref),1,0);bindings.append({'control_guid':gid,'control_name':names[gid],'script_guid':sid,'mapping_found':sid in script_ids})
      if sid not in script_ids:diagnostics.append('控件引用不存在的脚本映射：'+str(sid))
  return {'schema':'miliastra-client-bindings/v1','scripts':scripts,'controls':[{'guid':g,'name':names[g],'parent':unique(fs,504,0)} for g,fs in known.items()],'templates':templates,'script_bindings':bindings,'diagnostics':diagnostics,'editor_import_tested':False,'host_tested':False}
@@ -326,10 +327,9 @@ def bind_script(data,control_guid,script_id):
    cf=fields(cs[0]);overrides=[f for f in cf if f[:2]==(503,2) and unique(fields(f[2]),501,0)==65]
    if len(overrides)!=1:raise ValueError('未识别的脚本属性布局，拒绝覆盖')
    target=overrides[0];script_value=unique(fields(target[2]),74,default=b'')
-   group=unique(fields(script_value),502,default=b'')
-   present=[unique(fields(v),1,0) for v in vals(fields(group),1)]
-   if script_id not in present:group+=msg(1,integer(1,script_id))
-   changed=put(target[2],74,put(script_value,502,group))
+   present=[unique(fields(v),1,0) for group in vals(fields(script_value),502) for v in vals(fields(group),1)]
+   if script_id not in present:script_value+=msg(502,msg(1,integer(1,script_id)))
+   changed=put(target[2],74,script_value)
    replacement=b''.join(msg(503,changed) if f is target else f[3] for f in cf)
   component_bytes=msg(505,replacement)
   out=b''.join(component_bytes if a==505 and unique(fields(b),501,0)==63 else r for a,c,b,r in fs)
