@@ -90,9 +90,9 @@ Documentation is in Chinese.
 
 **Platform reference**
 
+- Thanks to Miliastra-knowledge for organizing platform material. [Miliastra-knowledge](https://github.com/1475505/Miliastra-knowledge)
 - Thanks to miliastra-search for organizing node IDs, ports and enums. [miliastra-search](https://github.com/klee-windtrace/miliastra-search)
 - Thanks to miliastra-lua-api for annotating the client Lua API; the interface runtime's API table is generated from it. [miliastra-lua-api](https://github.com/haminpants/miliastra-lua-api)
-- Thanks to Miliastra-knowledge for organizing platform material. [Miliastra-knowledge](https://github.com/1475505/Miliastra-knowledge)
 
 **Assets and samples**
 
@@ -101,8 +101,8 @@ Documentation is in Chinese.
 
 **File formats and generation**
 
-- Thanks to UGC-File-Generate-Utils for sharing tools that generate GIA and GIL files from code. [UGC-File-Generate-Utils](https://github.com/luern0313/UGC-File-Generate-Utils)
 - Thanks to miliastra-crazyworld-3d-modeling for its whitebox modeling method, design guides and measured sizes, and for publishing notes on whitebox element GIA fields. [miliastra-crazyworld-3d-modeling](https://github.com/FurinaWai77/miliastra-crazyworld-3d-modeling)
+- Thanks to UGC-File-Generate-Utils for sharing tools that generate GIA and GIL files from code. [UGC-File-Generate-Utils](https://github.com/luern0313/UGC-File-Generate-Utils)
 
 <details>
 <summary>Past references & inspiration</summary>

@@ -86,9 +86,9 @@ AI 会检查本次能用的工程和工具。可以亲手操作时，先给你�
 
 **平台资料**
 
+- 感谢 Miliastra-knowledge 整理平台资料。[Miliastra-knowledge](https://github.com/1475505/Miliastra-knowledge)
 - 感谢 miliastra-search 整理节点的编号、端口和枚举资料。[miliastra-search](https://github.com/klee-windtrace/miliastra-search)
 - 感谢 miliastra-lua-api 整理客户端 Lua 的 API 类型注解，界面运行时的接口表由它生成。[miliastra-lua-api](https://github.com/haminpants/miliastra-lua-api)
-- 感谢 Miliastra-knowledge 整理平台资料。[Miliastra-knowledge](https://github.com/1475505/Miliastra-knowledge)
 
 **素材与样例**
 
@@ -97,8 +97,8 @@ AI 会检查本次能用的工程和工具。可以亲手操作时，先给你�
 
 **文件格式与生成**
 
-- 感谢 UGC-File-Generate-Utils 分享用代码生成 GIA、GIL 文件的工具。[UGC-File-Generate-Utils](https://github.com/luern0313/UGC-File-Generate-Utils)
 - 感谢 miliastra-crazyworld-3d-modeling 提供白盒建模方法、设计指南和实测尺寸，并公开白盒元件 GIA 的字段说明。[miliastra-crazyworld-3d-modeling](https://github.com/FurinaWai77/miliastra-crazyworld-3d-modeling)
+- 感谢 UGC-File-Generate-Utils 分享用代码生成 GIA、GIL 文件的工具。[UGC-File-Generate-Utils](https://github.com/luern0313/UGC-File-Generate-Utils)
 
 <details>
 <summary>历史参考&灵感来源</summary>
