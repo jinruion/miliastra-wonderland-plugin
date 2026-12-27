@@ -22,8 +22,11 @@ def scene_spec(path, *, allow_whitebox=False):
                ('kind', 'version', 'mode', 'groups'), version=1)
     else:
         schema(spec, ('schema', 'name', 'version', 'mode', 'catalogues', 'offset_m', 'objects', 'models', 'builder',
-                      'environment', 'spawn'),
+                      'environment', 'spawn', 'scene_size_m'),
                ('version', 'mode') + (() if 'builder' in spec else ('objects',)), version=1)
+    if 'scene_size_m' in spec:
+        from miliastra.native.scene_settings import scene_preset
+        scene_preset(spec['scene_size_m'])
     if 'environment' in spec:
         from miliastra.native.atmosphere import normalize as environment
         environment(spec['environment'])
@@ -131,10 +134,10 @@ def static_layout(path, spec, inputs, *, draft=False, elements=None, instances=N
     if mixed:
         raise ValueError('同一个元件的摆放要么都不动，要么动法相同；要让它们动得不一样，把元件复制一份换个 key：'
                          + '、'.join(mixed))
-    # Faces flush with each other flicker in the game; move the later one out a few millimetres.
+    # Keep explicitly solid objects fixed when separating visual layers.
     from miliastra.native.coplanar import separate
     # The editor's default ground is a plane at height 0, so floors laid exactly at 0 flicker against it too.
-    ground = {'template_id': 10009001, 'position_m': [0.0, -0.5, 0.0], 'rotation_deg': [0.0, 0.0, 0.0],
+    ground = {'template_id': 10009001, 'solid': True, 'position_m': [0.0, -0.5, 0.0], 'rotation_deg': [0.0, 0.0, 0.0],
               'scale': [100000.0, 1.0, 100000.0]}
     keys = list(layout)
     separated, moved = separate([ground] + [layout[key] for key in keys])
@@ -302,7 +305,8 @@ def inspect(path, terrain_id=None):
     from miliastra.native.core import get
     from miliastra.native.scene import ordinary_object, typed_record
     from miliastra.native.scene_edits import describe_decoration
-    from miliastra.native.scene_settings import inspect_settings
+    from miliastra.native.scene_settings import inspect_settings, range_report, scene_box
+    from miliastra.native.world import host_collisions
     from project_index import build_scene
 
     data = Path(path).read_bytes()
@@ -346,7 +350,16 @@ def inspect(path, terrain_id=None):
         for item in settings['terrains']:
             item['cell_count'] = len(item.pop('cells'))
     scene = build_scene(data)
+    placements = ((row['id'], row['name'], row['spatial']['transform']['position_m'])
+                  for row in scene['objects'] if row['kind'] == 'entity' and row.get('spatial'))
+    try:
+        bounds = range_report(scene_box(root), placements, settings['points'])
+    except ValueError as exc:
+        bounds = {'status': 'unknown', 'reason': str(exc)}
+    if bounds['status'] == 'inside' and any(row.get('section') == 5 for row in scene['unresolved']):
+        bounds['status'] = 'partial'
     return {**result, 'format': 'gil', 'objects': objects, 'collision_triggers': interactive,
+            'scene_range': bounds, 'host_collisions': host_collisions(root, scene),
             'decorations': decorations, 'spatial_objects': [row for row in scene['objects']
             if row['kind'] in ('entity', 'template', 'decoration')], 'spatial_unresolved': scene['unresolved'], **settings}
 
@@ -512,8 +525,8 @@ def _part_spec(part):
         spec['shape'] = names[part['template_id']]
     else:
         spec['template_id'] = part['template_id']
-    spec.update(position_m=[round(v, 4) for v in part['position_m']],
-                rotation_deg=[round(v, 3) for v in part['rotation_deg']], scale=[round(v, 4) for v in part['scale']])
+    # JSON can preserve the native floats. Rounding here moves seams and can collapse thin parts.
+    spec.update(position_m=part['position_m'], rotation_deg=part['rotation_deg'], scale=part['scale'])
     colour = part.get('colour')
     if colour:
         spec['color'] = '#%06X' % colour['rgb']
@@ -530,7 +543,7 @@ def _gil_elements(raw, template_id=None):
     """Empty-model elements of a level with their decorations, as normalized element dicts."""
     from level_inventory import container, fields, unique, vals
     from miliastra.native.core import get
-    from miliastra.native.model_gia import HOST, apply_host_scale, read_colour
+    from miliastra.native.model_gia import HOST, apply_host_scale, read_colour, read_host_solid
     from miliastra.native.scene import read_templates, typed_record
     from miliastra.native.scene_edits import decoration_links, describe_decoration, select_record
 
@@ -560,6 +573,7 @@ def _gil_elements(raw, template_id=None):
                           'colour': read_colour(fields(get(comp, 32, default=b''))) if comp is not None else None,
                           'solid': unique(hit_fields, 1, 0) == 1 and unique(hit_fields, 2, 0) == 1 if hit else True})
         found.append({'record_id': ident, 'name': (templates.get(ident) or {}).get('name') or f'元件{ident}',
+                      'host_solid': read_host_solid(record),
                       'parts': apply_host_scale(parts, templates[ident]['transform']['scale'] if ident in templates
                                                 else [1, 1, 1])})
     if template_id is not None and not found:
@@ -586,6 +600,7 @@ def unpack(path, out, template_id=None):
         key = f'element-{index}'
         keys.add(key)
         spec['elements'].append({'key': key, 'name': element['name'][:60] or key,
+                                 'host_solid': element['host_solid'], 'separate_coplanar': False,
                                  'parts': [_part_spec(p) for p in element['parts']]})
     with output_directory(out) as stage:
         write_json(stage / 'model.json', spec)

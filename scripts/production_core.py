@@ -488,7 +488,7 @@ def produce_summary(report):
                     and name.endswith(('/mounted.lua', '/catalog.json')))
     inputs = report.get('inputs', report.get('source_sha256', {}))
     spec = report.get('specification')
-    checks = {name: {k: row[k] for k in ('status', 'layer', 'report', 'scope', 'cases', 'spawn_notices') if k in row}
+    checks = {name: {k: row[k] for k in ('status', 'layer', 'report', 'scope', 'cases', 'spawn_notices', 'scene_range') if k in row}
               for name, row in report['evidence'].items()}
     if 'wiring' in checks:
         wiring = report['evidence']['wiring']

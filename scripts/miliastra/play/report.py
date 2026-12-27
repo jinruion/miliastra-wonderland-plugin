@@ -272,6 +272,7 @@ class Report:
             'plays': [self._play(play) for play in self.plays],
             'endings': self.endings,
             'problems': self.found,
+            'native_buttons': list(self.button_checks.values()),
             'nodes': {'ran': sum(bool(site.runs) for site in flows), 'all': len(flows)},
             'unseen': self.unseen,
             'left_out': list(LEFT_OUT) + self._unknown(),
@@ -359,6 +360,17 @@ class Report:
             self.add(level, kind, text, plan or None, times=count, seconds=first)
 
         screens = [screen for play in self.plays for screen in play.world.screens.values()]
+        self.button_checks = {}
+        for screen in screens:
+            for ident, check in screen.button_checks.items():
+                if ident not in self.button_checks or 'hit_px' in check:
+                    self.button_checks[ident] = check
+        for check in self.button_checks.values():
+            if 'blocked' in check:
+                self.add('warning', 'button_unresponsive', f"按钮「{check['name']}」{check['blocked']}")
+        for field, value, first, second in sorted(set().union(*(s.key_conflicts for s in screens))):
+            device = '键鼠' if field == 'key' else '手柄'
+            self.add('warning', 'button_key_conflict', f'「{first}」和「{second}」同时映射到{device}编号 {value}，同一按键优先响应最近创建的按钮')
         deaf = set().union(*(screen.deaf for screen in screens)) - set().union(*(screen.heard for screen in screens))
         if deaf:
             names = '」「'.join(sorted(deaf)[:6])

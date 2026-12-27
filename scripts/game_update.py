@@ -36,9 +36,8 @@ def _elements(source: Path, scene: dict[str, Any]) -> dict[str, Any]:
     path = source / models
     if path.suffix != '.json':
         return {Path(models).stem: path.read_bytes().hex()}
-    spec = read_json(path)
-    rows = spec['elements'] if 'elements' in spec else [{'key': 'model', 'parts': spec['parts']}]
-    return {row['key']: row for row in rows}
+    from miliastra.native.model_gia import element_specs
+    return {row['key']: row for row in element_specs(read_json(path))}
 
 
 def _geometry(row):
@@ -124,6 +123,8 @@ def plan(previous: Path, source: Path, level: bytes) -> dict[str, Any]:
     for field in ('environment', 'builder', 'spawn', 'catalogues', 'version', 'mode'):
         if old_scene.get(field) != new_scene.get(field):
             blocked.append(f'场景的 {field} 改了')
+    if old_scene.get('scene_size_m') != new_scene.get('scene_size_m'):
+        changes['scene_size_m'] = new_scene.get('scene_size_m')
     old_elements, new_elements = _elements(previous, old_scene), _elements(source, new_scene)
     for key in set(old_kept) & set(new_kept):  # existing elements take new placements like generated ones
         old_elements.setdefault(key, {'existing': True})
@@ -324,6 +325,9 @@ def _summary(changes: dict[str, Any], source: Path) -> list[str]:
     def graph(relative: str) -> str:
         return metadata(source / relative)['graph_name']
     lines = []
+    if 'scene_size_m' in changes:
+        side = changes['scene_size_m']
+        lines.append(f'指定场景边长 {side} 米' if side else '恢复按布设自动选择场景范围')
     if changes['elements_added']:
         lines.append('新增元件 ' + '、'.join(changes['elements_added']))
     if changes['static_added'] or changes['instances_added']:
@@ -536,7 +540,13 @@ def _update(description, previous, out, destination, base, review, decisions):
             _rebase_graph(name, source / relative, parent, raw)
             operations.append({'op': 'edit_graph', 'source': relative})
         from node_build import metadata
+        from level_inventory import container
+        from miliastra.native.scene_settings import fit_scene_range, preset_box, scene_box, set_scene_size
+
         merge = Merge(parent, original, snapshot[1], decisions, previous_ids)
+        requested = changes.get('scene_size_m')
+        merge.field('scene/range', '场景生效范围', scene_box(container(parent)[1]), scene_box(container(original)[1]),
+                    preset_box(requested) if requested else None, changed=bool(requested))
         adjustments = list(adjusted_operations(raw, merge, ident, changes))
         operations.extend(adjustments)
         screens = {}
@@ -552,7 +562,7 @@ def _update(description, previous, out, destination, base, review, decisions):
             # The level may already carry findings from the editor or an earlier tool; keep those, add none.
             spec = {'schema': 2, 'base_sha256': sha(raw), 'allowed_top_level_fields': NATIVE_FIELDS,
                     'existing_issues': 'keep', 'operations': operations}
-            raw, native_report = apply(raw, spec, source, bindings=bindings)
+            raw, native_report = apply(raw, spec, source, bindings=bindings, defer_scene_range=True)
             bindings.merge(native_report.get('bindings', {}).get('bindings', {}))
 
         # The parent GIL is the checked authority. Never copy or compile a directory
@@ -621,6 +631,13 @@ def _update(description, previous, out, destination, base, review, decisions):
 
         verify_retiming(raw, changes['retimed'], ident)
         verify_adjustments(raw, adjustments, changes, ident)
+        if requested:
+            raw = set_scene_size(raw, requested)
+        # Keep editor-owned bounds across subsequent updates, including after relocation.
+        auto = 'scene/range' not in merge.preserved and 'existing' not in earlier and 'scene_size_m' not in layout
+        raw, bounds = fit_scene_range(raw, auto=auto, previous=None if requested else original)
+        if 'expanded_from_m' in bounds:
+            summary.append(f"场景生效范围扩大至边长 {bounds['size_m'][0]:g} 米")
         checked = audit(raw)
         if checked['status'] != 'passed':
             # What the level already had when it came is the creator's; the update may add nothing.
@@ -674,7 +691,7 @@ def _update(description, previous, out, destination, base, review, decisions):
         tried = trial(level_dir / 'level.gil', game.get('goals'), game.get('routes'), base=base_path)
         report = {'schema': 1, 'kind': 'miliastra-game-update', 'status': 'passed',
                   'base': str(base_path), 'base_sha256': original_sha, 'level_sha256': sha(raw),
-                  'changes': summary, 'keys_missing_in_base': gone,
+                  'changes': summary, 'keys_missing_in_base': gone, 'scene_range': bounds,
                   'preserved': merge.preserved, 'decisions': merge.applied,
                   'native_operations': [op['op'] for op in (native_report or {}).get('operations', [])],
                   'graphs_written': [Path(g).name for g in changes['graphs_replaced'] + changes['graphs_added']],

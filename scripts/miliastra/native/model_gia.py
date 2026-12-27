@@ -36,7 +36,8 @@ SHAPES = {
     'cylinder': 10009008, '圆柱': 10009008,
     'cone': 10009009, '圆锥': 10009009,
 }
-ELEMENT_KEYS = ('key', 'name', 'parts')
+ELEMENT_OPTIONS = ('host_solid', 'separate_coplanar')
+ELEMENT_KEYS = ('key', 'name', 'parts', *ELEMENT_OPTIONS)
 PART_KEYS = ('name', 'template_id', 'shape', 'position_m', 'rotation_deg', 'scale',
              'color', 'opacity', 'blend', 'solid')
 
@@ -99,10 +100,10 @@ def _name(value, label):
     return value
 
 
-def _solid(item, label):
-    value = item.get('solid', True)
+def _switch(item, key, label, default=True):
+    value = item.get(key, default)
     if type(value) is not bool:
-        raise ValueError(label + '：solid 为 true 或 false')
+        raise ValueError(label + f'：{key} 为 true 或 false')
     return value
 
 
@@ -114,17 +115,25 @@ def _unknown(item, keys, label):
         raise ValueError(label + ' 含未知字段：' + ', '.join(sorted(extra)))
 
 
-def normalize(spec):
-    """Validate a schema 1 model spec: one element (parts) or several (elements)."""
-    _unknown(spec, ('schema', 'name', 'elements', 'parts'), '模型配置')
+def element_specs(spec):
+    """Expand the single-element shorthand without losing its host or geometry settings."""
+    _unknown(spec, ('schema', 'name', 'elements', 'parts', *ELEMENT_OPTIONS), '模型配置')
     if spec.get('schema') != 1:
         raise ValueError('模型配置需要 "schema": 1')
     if ('elements' in spec) == ('parts' in spec):
         raise ValueError('模型配置写 parts（一个元件的零件）或 elements（多个元件），二选一')
     if 'parts' in spec:
-        raw_elements = [{'key': 'model', 'name': spec.get('name', '白盒模型'), 'parts': spec['parts']}]
-    else:
-        raw_elements = spec['elements']
+        return [{'key': 'model', 'name': spec.get('name', '白盒模型'), 'parts': spec['parts'],
+                 **{k: spec[k] for k in ELEMENT_OPTIONS if k in spec}}]
+    for key in ELEMENT_OPTIONS:
+        if key in spec:
+            raise ValueError(f'多元件配置请把 {key} 写在各自的 elements 项里')
+    return spec['elements']
+
+
+def normalize(spec):
+    """Validate a schema 1 model spec: one element (parts) or several (elements)."""
+    raw_elements = element_specs(spec)
     if not isinstance(raw_elements, list) or not raw_elements:
         raise ValueError('elements 需为非空列表')
     if len(raw_elements) > ELEMENT_END - ELEMENT_START + 1:
@@ -153,13 +162,15 @@ def normalize(spec):
                 'position_m': _vector(part.get('position_m'), plabel + '.position_m', [0, 0, 0]),
                 'rotation_deg': _vector(part.get('rotation_deg'), plabel + '.rotation_deg', [0, 0, 0]),
                 'scale': _vector(part.get('scale'), plabel + '.scale', [1, 1, 1], positive=True),
-                'colour': colour_record(part, plabel), 'solid': _solid(part, plabel),
+                'colour': colour_record(part, plabel), 'solid': _switch(part, 'solid', plabel),
             })
             decoration += 1
-        # Faces flush with each other flicker in the game; move the later one out a few millimetres.
-        from miliastra.native.coplanar import separate
-        element['parts'], moved = separate(element['parts'])
-        element['coplanar_fixed'] = len(moved)
+        # A marker or trigger with no solid parts must not acquire a collider when wrapped.
+        element['host_solid'] = _switch(raw, 'host_solid', label, any(p['solid'] for p in element['parts']))
+        if _switch(raw, 'separate_coplanar', label):
+            from miliastra.native.coplanar import separate
+            element['parts'], moved = separate(element['parts'])
+            element['coplanar_fixed'] = len(moved)
         elements.append(element)
     return elements
 
@@ -224,7 +235,7 @@ def host_core(element, *, static=True):
         integer(1, 1) + msg(11, transform),
         integer(1, 2) + msg(12), integer(1, 3) + msg(13),
         integer(1, 4) + msg(14, integer(1, 1)),
-        collision(True), integer(1, 6) + msg(16),
+        collision(element['host_solid']), integer(1, 6) + msg(16),
         integer(1, 7) + msg(17, flt(1, 1000.0) + flt(3, 500.0) + integer(4, 1) + integer(5, 1)
                            + msg(6, integer(2, 10200002)) + b''.join(flt(n, 0.1) for n in range(8, 16))),
         integer(1, 8) + msg(18, integer(1, 1) + integer(501, 1)),
@@ -293,6 +304,16 @@ def read_colour(record):
     return {'rgb': unique(record, 5, 0, 0), 'opacity': opacity, 'blend': blend}
 
 
+def read_host_solid(core):
+    """The empty model's collision component is independent of the decoration records."""
+    from miliastra.native.scene import typed_record
+    component = typed_record(core, 7, 5, strict=True)
+    if component is None:
+        return True  # older templates without a switch use the native default
+    switches = fields(unique(fields(component), 15, default=b''))
+    return all(unique(switches, i, 0) == 1 for i in (1, 2))
+
+
 def _packed(raw):
     out, value, shift = [], 0, 0
     for byte in raw:
@@ -332,7 +353,8 @@ def decode(data):
         record = fields(asset)
         if unique(record, 5, 0) != 1:
             raise ValueError('回读：不是元件资产')
-        core = fields(unique(fields(unique(record, 11)), 1))
+        body = unique(fields(unique(record, 11)), 1)
+        core = fields(body)
         props = [raw for n, w, raw, _ in core if n == 6 and w == 2]
         if unique(core, 2, 0) != HOST or unique(core, 10, 0) != 1:
             raise ValueError('回读：元件主体须为静态空模型')
@@ -343,6 +365,7 @@ def decode(data):
         if listed != children:
             raise ValueError('回读：元件依赖与装饰物列表不一致')
         hosts.append({'record_id': unique(core, 1, 0), 'name': unique(label, 1).decode('utf-8'),
+                      'host_solid': read_host_solid(body),
                       'children': children, 'scale': _vec_back(unique(placed, 3, default=b''), 1.0)})
     for asset in vals(root, 2):
         record = fields(asset)
@@ -379,7 +402,7 @@ def decode(data):
 def comparable(elements):
     """The fields that readback must reproduce exactly."""
     keep = ('record_id', 'name', 'template_id', 'position_m', 'rotation_deg', 'scale', 'colour', 'solid')
-    return [{'record_id': e['record_id'], 'name': e['name'],
+    return [{'record_id': e['record_id'], 'name': e['name'], 'host_solid': e['host_solid'],
              'parts': [{k: p[k] for k in keep} for p in e['parts']]} for e in elements]
 
 
@@ -426,6 +449,7 @@ def add_elements_to_gil(data, elements):
     for element in elements:
         ident = mapping[element['key']]
         record = next((r for r in vals(fields(section), 1) if get(r, 1, 0) == ident), None)
-        if ident not in templates or record is None or len(decoration_links(record, 4)[1]) != len(element['parts']):
+        if (ident not in templates or record is None or read_host_solid(record) != element['host_solid']
+                or len(decoration_links(record, 4)[1]) != len(element['parts'])):
             raise ValueError('写入关卡的元件回读不一致：' + element['name'])
     return output, mapping

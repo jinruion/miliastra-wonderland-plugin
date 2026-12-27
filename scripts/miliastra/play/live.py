@@ -23,7 +23,7 @@ IDLE = 1800                     # seconds without a page before the server stops
 def scene(book, title, ident):
     """What the page draws: the whiteboxes as the level places them, where players start and the sky."""
     from level_inventory import container
-    from miliastra.native.model_gia import apply_host_scale
+    from miliastra.native.model_gia import SHAPES as whiteboxes, apply_host_scale
     from miliastra.native.scene_settings import inspect_settings
     from miliastra.native.world import read_world
 
@@ -33,7 +33,10 @@ def scene(book, title, ident):
         parts = []
         for part in apply_host_scale(owner['parts'], base['scale']):
             tint = look if 'color' in look else part
-            parts.append({**{k: part[k] for k in ('position_m', 'rotation_deg', 'scale')},
+            scale = list(part['scale'])
+            if part['template_id'] == whiteboxes['plane']:
+                scale[1] = 0.0
+            parts.append({**{k: part[k] for k in ('position_m', 'rotation_deg')}, 'scale': scale,
                           'shape': SHAPES.get(part['template_id'], 'box'), 'color': tint.get('color', '#DADFD8'),
                           'solid': part.get('solid', True), 'decoration': part['id'] is not None, 'id': part['id'], 'name': part['name']})
         owners[key] = {'name': owner['name'], 'parts': parts, 'solid': look.get('solid', True),
@@ -118,7 +121,7 @@ class Session:
                 self.trace = None
             else:
                 actions = self.trace['actions']
-                if actions and actions[-1][0] != 'press' and actions[-1][1:] == row:
+                if actions and type(actions[-1][0]) is int and actions[-1][1:] == row:
                     actions[-1][0] += 1
                 else:
                     actions.append([1, *row])
@@ -135,19 +138,17 @@ class Session:
         return None
 
     def tap(self, player, x, y):
-        """A click on the screen a script draws: the control there is pressed the way a route presses it."""
+        """Keep the actual pointer coordinate, even when other controls have the same label."""
         screen = self.game.world.screens[player]
         screen.settle()
         row = screen.hit(x, y)
-        if not row:
-            return None
-        words = row.get('text') or row.get('name')
-        reason = self.press(player, words) if words else '这里没有能点的东西'
-        if reason:                        # two controls say the same: press the one under the pointer
-            screen.click(row['id'])
-            self.game.world.settle_queue()
-            reason = None
-        return reason
+        if 'id' not in row or not screen.click(row['id'], point=[x, y]).get('pressed'):
+            return '这里没有能点的东西'
+        self.game.world.settle_queue()
+        self.game.world.settle_screens()
+        if self.trace is not None:
+            self.trace['actions'].append(['tap', player.number, x, y])
+        return None
 
     def picture(self, index, screen):
         """What the scripts of a seat draw, when it changed since the page last got it."""
@@ -199,7 +200,7 @@ def buttons(screen):
     """The words of what a player can press now: buttons of the editor and controls the scripts draw."""
     screen.settle()
     found = [words for _, words in screen.buttons()]
-    found += [row.get('text') or row.get('name') for row in screen.offers().get('controls', ())]
+    found += [row.get('text') or row.get('name') for row in screen.offers().get('controls', ()) if not row['covered']]
     return list(dict.fromkeys(one for one in found if one))[:12]
 
 
@@ -208,7 +209,7 @@ def steer(game, player, goal):
     ground = game.ground
     x, h, z = player.character.pos
     straight = [goal]
-    if ground.unknown or math.hypot(x - goal[0], z - goal[1]) > 35:
+    if math.hypot(x - goal[0], z - goal[1]) > 35:
         return straight
     y, _, _ = ground.stand(x, z, h, start=True)
     if y is None:

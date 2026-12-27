@@ -395,10 +395,13 @@ def with_template_alias(code,alias,indices):
  return prefix+code
 
 def compile_spec(spec,base,*,root_preamble=b''):
- if not isinstance(spec,dict) or set(spec)-{'schema','id','scripts','root_script','templates','map_size','hide_hud'} or spec.get('schema') not in SCHEMAS:raise ValueError('需要miliastra-level-spec/v1，存在未知或缺失字段')
+ if not isinstance(spec,dict) or set(spec)-{'schema','id','scripts','root_script','templates','map_size','scene_size_m','hide_hud'} or spec.get('schema') not in SCHEMAS:raise ValueError('需要miliastra-level-spec/v1，存在未知或缺失字段')
  scripts=spec.get('scripts',[])
  if not isinstance(scripts,list):raise ValueError('scripts须为列表')
  data=initial_level(spec.get('id','qianxing_level'),spec.get('map_size',[20,20]));sources={};script_ids={};script_sources={};aliases={}
+ if 'scene_size_m' in spec:
+  from miliastra.native.scene_settings import set_scene_size
+  data=set_scene_size(data,spec['scene_size_m'])
  for s in scripts:
   if not isinstance(s,dict) or set(s)-{'name','source','templates_as'} or not {'name','source'}<=set(s):raise ValueError('脚本项需要name/source，可选templates_as')
   src=(Path(base)/s['source']).resolve();code=src.read_bytes();sources[str(src)]=hashlib.sha256(code).hexdigest()

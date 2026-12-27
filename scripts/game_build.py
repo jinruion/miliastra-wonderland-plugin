@@ -149,10 +149,8 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
         models = scene['models']
         model_path = out / models
         if model_path.suffix == '.json':
-            model_spec = read_json(model_path)
-            if 'parts' in model_spec:
-                model_spec = {'schema': 1, 'elements': [{'key': 'model', 'name': model_spec.get('name', '白盒模型'),
-                                                         'parts': model_spec['parts']}]}
+            from miliastra.native.model_gia import element_specs
+            model_spec = {'schema': 1, 'elements': element_specs(read_json(model_path))}
             element_keys = {e.get('key') for e in model_spec.get('elements', [])}
         else:
             element_keys = {Path(models).stem}
@@ -526,6 +524,9 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
     # Screen: one Lua script on the client root with named control templates.
     level: dict[str, Any] = {'schema': 'miliastra-level-spec/v1', 'id': re.sub(r'[^0-9A-Za-z_-]', '', game.get('id', '')) or 'game',
                              'templates': []}
+    if 'scene_size_m' in scene:
+        from miliastra.native.scene_settings import scene_preset
+        level['scene_size_m'] = scene_preset(scene['scene_size_m'])
     if set(game.get('ui', {})) - {'hud', 'choices'}:
         ui = game['ui']
         schema(ui, ('hud', 'choices', 'script', 'templates', 'templates_as', 'labels', 'components', 'wiring', 'fullscreen', 'case', 'regressions', 'render_checks'), (), 'ui')
@@ -558,7 +559,7 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
             code, made = screen_script(ui['labels'], signal_rows, initial)
             (out / 'ui').mkdir(parents=True, exist_ok=True)
             (out / 'ui' / 'screen.lua').write_text(code, encoding='utf-8')
-            ui = {'script': None, 'templates': made, 'templates_as': 'SCREEN'}
+            ui = {**ui, 'script': None, 'templates': made, 'templates_as': 'SCREEN'}
             script = 'ui/screen.lua'
         else:
             script = take(ui['script'], 'ui.script', out / 'ui')

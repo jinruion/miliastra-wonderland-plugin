@@ -947,7 +947,7 @@ MADE = {'native_unit_status': ('status', 'status_id'), 'native_skill': ('skill',
         'native_score_group': ('score_group', 'score_group_id'), 'native_pickup': ('pickup_template', 'template_id')}
 
 
-def apply(data, spec, base, *, bindings=None):
+def apply(data, spec, base, *, bindings=None, defer_scene_range=False):
     from authoring_io import DiagnosticError
     from project_index import build as project_index, write_audit_error
     from miliastra.native.gameplay_index import build_gameplay, require_gameplay
@@ -1396,6 +1396,11 @@ def apply(data, spec, base, *, bindings=None):
             unexpected_top_level_fields=fields_changed,
             instance_changes=effects,
         )
+    # A standalone patch cannot silently enlarge the author's range. During a
+    # build the producer checks the complete layout after all placements.
+    if not defer_scene_range and any(vals(before, n) != vals(checked, n) for n in (5, 11)):
+        from miliastra.native.scene_settings import fit_scene_range
+        fit_scene_range(data, auto=False, previous=input_data)
     report = audit(data, spec.get('strict_audit', True))
     if report['status'] != 'passed':
         failures = report['issues'] + report['unresolved']

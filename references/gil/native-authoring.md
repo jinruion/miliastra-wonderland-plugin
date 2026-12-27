@@ -29,6 +29,8 @@ JOB.json 写 `{"schema": 2, "level": {"spec": "LEVEL.json"}}`。LEVEL.json：
 
 source相对配置文件。地图当前只允许已校准的1..20格范围，固定平台地图坐标；不把它称为自动地形/关卡内容生成器。id是顶层字段2的存档标识，不是游戏内显示名。关卡创建走 `produce` 的 `level` 阶段。scripts创建字段50的映射与正文；root_script挂到新建客户端根控件。templates创建可实例化模板，运行时代码依据回读结果取GUID。图片模板可写 `image`，填官方图片素材编号，例如方块100001、圆形100002，颜色在脚本里用 `imageColor` 设置；不写时不指定素材。
 
+`map_size` 只决定地形格数。可在 LEVEL.json 中用 `scene_size_m` 指定[场景生效范围](../editor/native-scene.md#场景生效范围)。省略时，新建关卡按最终物件原点和出生点自动选档。
+
 统一制作配置可包含 `"level": {"spec": "LEVEL.json"}`。produce先生成新基底，随后graphs未显式指定base_gil时自动使用它；现有图写回仍按类型、字段保护和挂载合同验证。gil阶段的mapping仍是完整名称，不猜测。未声明任何图时，生成文件的字段10为空，不会残留完整游戏逻辑。完整新玩法仍须实际编写Lua/Graph Code并接入真实事件，结构生成不等于玩法实现。
 
 ## Lua按名称使用模板

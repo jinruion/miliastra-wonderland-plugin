@@ -240,9 +240,9 @@ export function start(scene,worker,fail) {
       if (!reason || reason==='clear') continue
       inputs[i].goal = null
       inputs[i].path = []
-      if (['gap','step','obstacle'].includes(reason)) {
+      if (['gap','step','obstacle','unknown'].includes(reason)) {
         const label = paired ? (i+1)+' 号 · ' : ''
-        hint(label+(reason==='gap'?'前面没有落脚处':'前面暂时过不去'),1.1)
+        hint(label+(reason==='gap'?'前面没有落脚处':reason==='unknown'?'这里的碰撞或地形需要实测':'前面暂时过不去'),1.1)
       }
     }
     if (!ready) {

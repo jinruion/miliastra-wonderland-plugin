@@ -88,9 +88,47 @@ def bar_style(item):
 ANCHORS = {'center': (.5,.5), 'top': (.5,1), 'bottom': (.5,0), 'left': (0,.5), 'right': (1,.5),
            'top-left': (0,1), 'top-right': (1,1), 'bottom-left': (0,0), 'bottom-right': (1,0)}
 LOOKS = {'plain': 300001, 'primary': 300003, 'tool': 300005, 'secondary': 300010}
+SHORTCUTS = {'keyboard_key': (501,31), 'gamepad_key': (502,1)}
 
 
-def custom_button(item, face_id=None):
+def _button_keys(records, layout_id, items, removed):
+    """Reserve shortcuts per layout, including hidden buttons. Keep existing mappings on replacement.
+
+    Stick to the pair seen in the original template for the first free default. Do not
+    infer any other native key codes from it. Explicit zero omits the shortcut.
+    """
+    parents = {get(r,501,0): get(r,504,0) for r in records}
+    previous, used = {}, set()
+    for record in records:
+        ident = get(record,501,0)
+        parent = parents[ident]
+        if parent != layout_id and parents.get(parent) != layout_id:
+            continue
+        for block in vals(fields(record),505):
+            if get(block,502,0) != 52:
+                continue
+            held = get(get(block,503,default=b''),44,default=b'')
+            previous[ident] = {key:get(held,tag,0,0) for key,(tag,_) in SHORTCUTS.items()}
+            if ident not in removed:
+                used.update(previous[ident].items())
+    buttons = [item for item in items if isinstance(item,dict) and item.get('kind')=='button' and 'key_index' not in item]
+    keys = []
+    for item in buttons:
+        row = previous.get(item.get('replaces'),{}).copy()
+        for key in SHORTCUTS:
+            if key in item:
+                row[key] = int_range(item[key],key,0)
+        used.update(row.items())
+        keys.append(row)
+    for row in keys:
+        for key,(_,default) in SHORTCUTS.items():
+            if key not in row and (key,default) not in used:
+                row[key] = default
+                used.add((key,default))
+        yield b''.join(integer(tag,row[key]) for key,(tag,_) in SHORTCUTS.items() if row.get(key))
+
+
+def custom_button(item, shortcuts, face_id=None):
     """自定义按钮: a button with a text and an icon of its own, or one that looks like a picture group. A press reaches the player's graph."""
     look = item.get('look','primary')
     if look not in LOOKS:
@@ -102,7 +140,7 @@ def custom_button(item, face_id=None):
     if type(wait) not in (int,float) or not 0<=wait<=3600:
         raise ValueError('按钮 cooldown_seconds 须是 0–3600 秒')
     hint = flt(502,-26)
-    press = (integer(501,31)+integer(502,1)+integer(503,50888)+integer(504,2)+(flt(505,wait) if wait else b'')
+    press = (shortcuts+integer(503,50888)+integer(504,2)+(flt(505,wait) if wait else b'')
              +msg(507)+msg(508,hint)+msg(509,hint)+integer(510,60)+integer(511,1))
     icon = (integer(501,1)+integer(502,int_range(item.get('image',101001),'Platform image ID'))
             +integer(503,argb(item.get('color','#ffffff'),1,'color'))+integer(504,1))
@@ -201,6 +239,7 @@ def native_hud(data, op):
     items = op['controls']
     if not isinstance(items,list) or not items:
         raise ValueError('Provide at least one native HUD control')
+    shortcuts = _button_keys(records,layout_id,items,gone|members)
     player_ids = [get(t,1,0) for t in vals(fields(unique(root,4,default=b'')),1) if get(t,2,0)==1000000]
     player = op.get('player_template_id', player_ids[0] if len(player_ids)==1 else None)
     variables = {r['name'] for r in read_variables(root)['records']
@@ -208,7 +247,7 @@ def native_hud(data, op):
     timers = {get(r,1,default=b'').decode('utf-8') for r in vals(fields(unique(root,12,default=b'')),1)}
     for item in items:
         family = item.get('kind')
-        options = {'text': ('text','font_size','color'), 'button': ('key_index','text','image','face','color','font_size','look','cooldown_seconds'), 'progress': ('current','minimum','maximum',*STYLE),
+        options = {'text': ('text','font_size','color'), 'button': ('key_index','text','image','face','color','font_size','look','cooldown_seconds',*SHORTCUTS), 'progress': ('current','minimum','maximum',*STYLE),
                    'timer': ('timer',), 'scoreboard': ('variable','player_count'), 'image': ('image','color','opacity','stretch','rotation_deg')}
         if family not in options:
             raise ValueError('Native control kind must be text, button, progress, timer, scoreboard or image')
@@ -237,7 +276,7 @@ def native_hud(data, op):
         elif family == 'button' and 'key_index' not in item:
             payload = None
         elif family == 'button':
-            if set(item)&{'text','image','face','color','font_size','look','cooldown_seconds'}:
+            if set(item)&{'text','image','face','color','font_size','look','cooldown_seconds',*SHORTCUTS}:
                 raise ValueError('按钮写 key_index（平台的交互键）或 text、image（自己的按钮）')
             index = int_range(item.get('key_index',1),'Interaction key',1,8)
             payload = integer(501,index)+integer(502,1)+integer(503,2)+msg(509,integer(501,0xffffffffffffffff))
@@ -286,7 +325,7 @@ def native_hud(data, op):
                 next_id += len(made)
                 generated += [msg(502,row) for row in made]
                 registered += vi(face_id)
-            rect_kind, parts = 12, custom_button(item,face_id)
+            rect_kind, parts = 12, custom_button(item,next(shortcuts),face_id)
         frame = (msg(501,flt(1,1)+flt(2,1)+flt(3,1))+msg(502,corner)+msg(503,corner)
                  +msg(504,position)+msg(505,size)+msg(506,corner)+(msg(508) if len(parts)>1 else msg(508,flt(3,number(item['rotation_deg'],'rotation_deg',-3600))) if item.get('rotation_deg') else b''))
         rect = b''.join(msg(501,(integer(501,i) if i else b'')+msg(502,frame)) for i in range(4))

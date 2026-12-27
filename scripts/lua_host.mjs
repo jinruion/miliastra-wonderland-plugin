@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline';
 import { readFileSync } from 'node:fs';
 import { createRuntime, Control, Float, Ref } from './miliastra/client/runtime/runtime.mjs';
 import { Lua, LuaError } from './miliastra/client/runtime/vm.mjs';
-import { layers, apply } from './miliastra/client/runtime/layout.mjs';
+import { layers, apply, corners } from './miliastra/client/runtime/layout.mjs';
 import { paint } from './miliastra/client/runtime/paint.mjs';
 
 const WASM = readFileSync(new URL('./miliastra/client/runtime/lua/lua.wasm', import.meta.url));
@@ -55,8 +55,30 @@ function call(name, args) {
 }
 
 const spot = (row, sx, sy) => apply(row.matrix, row.box.left + row.box.width * sx, row.box.bottom + row.box.height * sy);
+const inCanvas = ({ x, y }) => x >= 0 && x < rt.width && y >= 0 && y < rt.height;
 const PRESSES = ['CursorDown', 'CursorUp', 'CursorClick'];
 const listens = target => PRESSES.some(name => target.cursor.get(name)?.length);
+
+// Bound the search by the screen and clipping parents. The runtime still decides
+// which control each point actually hits, including rotations and occlusion.
+function visibleBox(row) {
+  let left = 0, bottom = 0, right = rt.width, top = rt.height;
+  for (const { matrix, box } of [row, ...row.clips]) {
+    const points = corners(matrix, box), xs = points.map(p => p.x), ys = points.map(p => p.y);
+    left = Math.max(left, Math.min(...xs)); right = Math.min(right, Math.max(...xs));
+    bottom = Math.max(bottom, Math.min(...ys)); top = Math.min(top, Math.max(...ys));
+  }
+  return { x: (left + right) / 2, y: (bottom + top) / 2, width: right - left, height: top - bottom };
+}
+
+function reachable(row, box = visibleBox(row)) {
+  if (box.width <= 0 || box.height <= 0) return null;
+  for (const u of [0, -.4, .4]) for (const v of [0, -.4, .4]) {
+    const x = box.x + box.width * u, y = box.y + box.height * v;
+    if (rt.hit(x, y).control === row.control) return { x, y };
+  }
+  return null;
+}
 
 function words(top) {
   const found = [];
@@ -157,28 +179,37 @@ const commands = {
   offers() {
     const controls = [], deaf = [], keys = new Set(), rows = layers(rt).filter(r => r.visible);
     for (const row of rows) {
-      const { control: one, box } = row;
+      const { control: one } = row;
       for (const [name, list] of one.keys) if (list.length) keys.add(name);
       if (!listens(one) || one.v.interactable === false) continue;
       if (!rt.cursorEventsEnabled()) { deaf.push(one.v.name); continue; }
-      const at = spot(row, .5, .5), top = rt.hit(at.x, at.y).control;
-      controls.push({ id: one.id, name: one.v.name, text: words(one).slice(0, 60), covered: !!top && top !== one, width: box.width, height: box.height, x: at.x, y: at.y });
+      const box = visibleBox(row);
+      controls.push({ id: one.id, name: one.v.name, text: words(one).slice(0, 60), covered: !reachable(row, box), ...box });
     }
     return { controls, deaf, keys: [...keys] };
   },
   // The control a click at X, Y (canvas units, y up) would reach, if it listens for clicks.
-  hit({ x, y }) {
-    const { control: one } = rt.hit(x, y);
-    if (!one || !listens(one) || one.v.interactable === false || !rt.cursorEventsEnabled()) return {};
+  hit({ x, y, blocker }) {
+    if (!inCanvas({ x, y }) || !rt.cursorEventsEnabled()) return {};
+    const { control: one, row } = rt.hit(x, y);
+    if (blocker && row) {
+      let root = row.control;
+      while (root.parent) root = root.parent;
+      return { layer: root.authoringId };
+    }
+    if (!one || !listens(one) || one.v.interactable === false) return {};
     return { id: one.id, name: one.v.name, text: words(one).slice(0, 60) };
   },
-  press({ id, share }) {
+  press({ id, share, point }) {
     const row = layers(rt).find(({ control: one }) => one.id === id);
     if (!row) return { pressed: false };
-    const { x, y } = spot(row, share[0], share[1]);
+    const at = point ? { x: point[0], y: point[1] } : share ? spot(row, share[0], share[1]) : reachable(row);
+    if (!at) return { pressed: false };
+    const { x, y } = at;
+    if (commands.hit({ x, y }).id !== id) return { pressed: false };
     rt.pointer = { x, y };
     for (const type of PRESSES) if (row.control.alive) rt.injectCursor(row.control, type, rt.cursorData({ x, y }));
-    return { pressed: true };
+    return { pressed: true, hit_px: [x, y] };
   },
   words() { return { words: rt.roots.filter(r => r.alive).map(words).join(' ') }; },
   key({ name }) { rt.injectKey(name); return {}; },

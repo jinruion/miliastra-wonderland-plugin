@@ -1,5 +1,11 @@
 # 原生 3D 场景
 
+## 场景生效范围
+
+新建 GIL 时，`produce` 按最终布设的实体世界原点和玩家出生点选择能容纳它们的最小档位，边长为 100、500 或 1000 米。三个轴均以原点为中心，500 米档覆盖各轴的 −250 至 +250 米。布局写 `"scene_size_m": 500` 可以固定档位。地形格数 `map_size` 单独设置，扩大范围不会铺设地面或移动物件。单独导出的场景 GIA 不带关卡范围。
+
+用 `inspect` 查看 `scene.scene_range`，其中 `outside` 给出越界项的名称、编号、坐标和各轴超出距离。无法解析的范围会标记为 `unknown`，只读到部分实体时注意 `spatial_unresolved`。外形边缘、移动路径、触发区和传送落点需要另外检查。超过固定档位或所有支持的预设时，新建任务会列出越界项并停止。自定义范围请在编辑器中核对。
+
 ## 查找模型并搭建静态场景
 
 使用专用 Python 运行命令。场景以千星奇域 7.2 超限模式为生成目标。源文件来自同版本、同模式的编辑器导出。选取小型布景中实际用到的原生物件并导出 GIA，或提供含这些静态物件的 GIL 副本。目录生成会核对物件、定位器和原生模板 ID；版本和模式由提供样本的人确认。
@@ -111,12 +117,16 @@ python scripts/qianxing.py scene model bench.json --out bench-output
 - 零件用 `shape` 选白盒，或用 `template_id` 选官方模型。`position_m`、`rotation_deg` 和 `scale` 是相对元件原点的局部变换，Y 向上；白盒在缩放 1 时约 1 米，枢轴在形状中心。三棱柱和三棱锥的截面是三角形，不旋转时尖角朝 -Z，枢轴在三角形的重心，沿 Z 从 -0.5 米到 0.25 米。
 - `color`、`opacity`、`blend`、`solid` 的写法同布局物件。省略 `color` 时保留模型原色。
 - 多个元件写在 `elements` 中，每项给 `key`、`name` 和 `parts`，输出到同一个 GIA。
+- 当全部零件都写了 `"solid": false`，空模型主体也默认关闭碰撞。其余元件默认开启主体碰撞。需要单独控制时，在元件上写 `host_solid`，单元件配置与 `parts` 同级。感应区的大小与开关仍由触发器决定。
+- 排查旧关卡的隐形台阶时，先看 `inspect` 的 `scene.host_collisions`。其中 `host_only` 为真代表主体开着碰撞，读到的子件均无碰撞。结合世界坐标和走测路径逐处核对，不能直接按条数推算台阶数量。
 
 输出 `model.gia`、`preview.png`（四视图软件草图）、`hero.png`（大图主视角）和 `IMPORT.md`。草图按游戏的左手坐标绘制，带深度和轮廓线，用来核对比例、穿插和左右朝向。
 
 另附 `preview.html`，可在浏览器里转动查看，说明见[随包物件目录](#随包物件目录)一节末尾。
 
-两个零件朝同一方向的面落在同一平面上并互相重叠时（贴面的饰条、与底座齐平的盖板、同高的两片水面），游戏分不清先画哪个，画面会闪烁。`scene model` 和 `scene build` 写出前会找出这类白盒面（长方体的六个面、圆柱和圆锥的底面），把后放的零件的那个面向外挪 6 毫米，结果的 `coplanar_faces_separated` 记录挪了几处。编辑器自带的地面在高度 0，顶面正好在 0 的地板也会被抬高 6 毫米。官方模型的网格未知，不在检查范围内。生成后按原配置回读元件、零件、变换、颜色和碰撞，不一致时不写出。记录结构与编辑器导出的元件 GIA 相同（主体组件、装饰物依赖和归属链接），对照样本见 [miliastra-3d-model-to-gia](https://github.com/Interverse/miliastra-3d-model-to-gia/tree/29932424a31e69104a109a94509f330e74866f01/reference-samples)。导入、外观和碰撞以编辑器为准。
+同向重合的白盒面可能闪烁。写出时会尝试把长方体表面、圆柱和圆锥的端面错开 6 毫米，`coplanar_faces_separated` 记录调整次数。元件只移动关闭碰撞的零件。独立布局物件省略 `solid` 时仍会自动错开，承重面请明确写 `"solid": true`。密集叠放无法稳定分开时保留原几何。在元件上写 `"separate_coplanar": false` 可以停用自动调整。`scene unpack` 默认停用调整，保留原始精度和主体、子件各自的碰撞开关。
+
+生成后回读元件、零件、变换、颜色和碰撞。记录结构可对照 [GIA 样本](https://github.com/Interverse/miliastra-3d-model-to-gia/tree/29932424a31e69104a109a94509f330e74866f01/reference-samples)。屋顶构件 `20001925` 按[社区转换器的直角点和轴向](https://github.com/Interverse/miliastra-3d-model-to-gia/blob/29932424a31e69104a109a94509f330e74866f01/engine/convert/converter.js#L172-L196)近似绘制。实际导入、外观和碰撞需在编辑器中核对。
 
 ### 读回现成的元件再改
 

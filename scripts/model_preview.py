@@ -2,7 +2,7 @@
 
 Every whitebox shape is plain geometry of known size, so a model's parts can be
 looked at from several sides before anything is imported. It is a sketch: flat
-colours with simple light, no textures; native models other than whitebox shapes
+colours with simple light, no textures; native models other than whitebox shapes and the roof triangle
 are drawn inside their listed size as rings of the widths and colours measured from
 their editor thumbnails (model_looks); without a thumbnail, as a grey box of their
 size, or of one metre when no size is known. Rotation follows Unity: degrees about z, then x, then y. Shape sizes and
@@ -16,12 +16,27 @@ import math
 WHITE = (217, 217, 214)
 BACKGROUND = (236, 238, 242)
 LIGHT = (0.35, 0.85, 0.4)
+ROOF_COMPONENT = 20001925
 
 
 def _unit_box():
     c = [(x, y, z) for x in (-0.5, 0.5) for y in (-0.5, 0.5) for z in (-0.5, 0.5)]
     quads = ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))
     return [tri for a, b, d, e in quads for tri in ((c[a], c[b], c[d]), (c[a], c[d], c[e]))]
+
+
+def _roof_component():
+    """Approximate the thin roof panel with the right angle at its pivot, legs +Y and -Z.
+
+    The catalogue gives the dimensions at unit scale. Interverse's v2 calibration
+    (miliastra-3d-model-to-gia, 29932424, docs/gia-format.md) uses a 0.1 host scale,
+    which model_gia.apply_host_scale already accounts for when reading the asset.
+    """
+    left, right = [[(x, 0, 0), (x, 1.3, 0), (x, 0, -2.7)] for x in (-0.05, 0.05)]
+    tris = [tuple(left), tuple(reversed(right))]
+    for i, j in ((0, 1), (1, 2), (2, 0)):
+        tris.extend([(left[i], right[i], right[j]), (left[i], right[j], left[j])])
+    return tris
 
 
 def _prism(sides, top=1.0, radius=0.5):
@@ -59,6 +74,7 @@ MESHES = {
     10009003: [((-0.5, 0, -0.5), (0.5, 0, -0.5), (0.5, 0, 0.5)), ((-0.5, 0, -0.5), (0.5, 0, 0.5), (-0.5, 0, 0.5))],
     10009004: _prism(3), 10009005: _prism(5), 10009006: _prism(3, 0), 10009007: _prism(5, 0),
     10009008: _prism(20), 10009009: _prism(20, 0),
+    ROOF_COMPONENT: _roof_component(),
 }
 
 

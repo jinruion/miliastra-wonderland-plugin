@@ -649,7 +649,8 @@ class Systems:
     def screen(self, ui: dict[str, Any], variables: dict[str, str], timer: str | None) -> tuple[list[str], list[dict[str, Any]]]:
         """The platform's own controls. Returns the names rules may show or hide, and the choices with what each card does."""
         controls, pictures, limits, chosen = [], [], [], []
-        shapes = {'button': ('image', 'picture', 'shapes', 'color', 'font_size', 'look', 'cooldown_seconds'), 'image': ('color', 'opacity'), 'picture': ('shapes',), 'timer': (),
+        shapes = {'button': ('image', 'picture', 'shapes', 'color', 'font_size', 'look', 'cooldown_seconds', 'keyboard_key', 'gamepad_key'),
+                  'image': ('color', 'opacity'), 'picture': ('shapes',), 'timer': (),
                   'bar': ('max', 'min', 'shape', 'shows', 'color', 'back_color', 'back_opacity', 'text_color', 'font_size'), 'scoreboard': ('players',)}
         sizes = {'button': [180, 52], 'image': [100, 100], 'timer': [160, 48], 'bar': [320, 24], 'scoreboard': [260, 160]}
         items = listed(ui['hud'], 'ui.hud', 60) if 'hud' in ui else []

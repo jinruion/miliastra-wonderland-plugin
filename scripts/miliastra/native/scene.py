@@ -204,7 +204,7 @@ def read_templates(root, unresolved=None, creatures=False):
     return templates
 
 
-def spatial_objects(header, root, unresolved=None, creatures=False):
+def spatial_objects(header, root, unresolved=None, creatures=False, *, include_decorations=True):
     """Read calibrated placed/template transforms and owner-local decorations, with CREATURES those of 造物 too."""
     if header[1:4] == STATIC_GIA_HEADER:
         try:
@@ -226,13 +226,15 @@ def spatial_objects(header, root, unresolved=None, creatures=False):
     templates = read_templates(root, unresolved, creatures)
     objects = {('template', ident): detail for ident, detail in templates.items()}
     decoration_rows = []
-    for group in vals(root, 27):
+    for group in vals(root, 27) if include_decorations else ():
         try:
             decoration_rows.extend(fields(group))
         except ValueError as exc:
             if unresolved is not None:
                 unresolved.append({'section': 27, 'error': str(exc)})
     for section, kind in ((4, 'template'), (5, 'entity')):
+        if not include_decorations and kind == 'template':
+            continue
         groups = vals(root, section)
         records = list(identified_records(raw for group in groups for raw in vals(fields(group), 1)))
         counts = Counter(ident for ident, _, _ in records)
@@ -252,6 +254,8 @@ def spatial_objects(header, root, unresolved=None, creatures=False):
                     if len(groups) != 1:
                         detail['transform_editable'] = False
                     objects[kind, ident] = detail
+                if not include_decorations:
+                    continue
                 _, part_ids = decoration_links(raw, section)
             except ValueError as exc:
                 if unresolved is not None and (kind == 'entity' or ident in templates):
