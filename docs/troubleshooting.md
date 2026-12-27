@@ -11,7 +11,7 @@
 | 市场里找不到插件 | ChatGPT/Codex 或 Claude | 核对仓库名和插件 ID，确认市场已经导入。 [市场安装](installation.md#市场安装) |
 | Claude 市场验证失败 | Claude | 查看市场的「同步错误详情」。可以先用 [Claude Code](installation.md#claude-code) 安装并调用本地工具。 |
 | 添加 DeepSeek Harness 插件时报错 | DeepSeek Harness | 核对 [npm 包名](installation.md#deepseek-harness)和 DSH 版本。 |
-| DeepSeek Harness 提示插件与当前版本不兼容 | DeepSeek Harness | 在插件详情里看已安装的版本。DSH 安装和启动时都会检查插件包的 `engines.dsh`。插件 1.4.4 及更早版本无法在 DSH 0.3 加载，请升级到 1.4.5 或更新版本。 [运行要求](installation.md#运行要求) |
+| DeepSeek Harness 提示插件与当前版本不兼容 | DeepSeek Harness | 在插件详情里看已安装的版本。插件 1.7.1 及更早版本只接受到 DSH 0.3，更新插件即可；暂时没有新版时，可以按提示运行 `dsh plugin allow-version` 放行当前这一对版本。插件 1.4.4 及更早版本无法在 DSH 0.3 加载。之后的插件只要求 DSH 不低于 0.2.2-rc.5。新版 DSH 真的改掉了插件用到的部分时，插件详情会标出出错的一项（技能、工具或自检）。 [运行要求](installation.md#运行要求) |
 | Claude 网页对话里有 Skill，但调用不到节点查询 | Claude | 网页对话不能启动本地工具。在 Cowork 新建任务并允许本地工具，或改用 Claude Code。 |
 | 能看到 Skill，但工具没连上 | 所有安装方式 | 确认插件已启用并允许本地 MCP，再运行[安装自检](installation.md#安装自检)。 |
 | MCP 第一次启动超时，或缺少 Python 依赖 | 所有安装方式 | 第一次启动要准备 Python 环境，可能超过客户端的等待时间。先在终端[准备 Python 环境](runtime-environment.md#提前准备-python-环境)，再打开客户端。仍然超时就[调长客户端时限](mcp.md#调整客户端超时)。 |

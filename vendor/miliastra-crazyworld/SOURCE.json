@@ -12,9 +12,10 @@
       "upstream_path": "LICENSE"
     },
     "SKILL.md": {
-      "sha256": "24d593359901d6d37346f0bb306c180458eb6bd1e177588c3669579a3e6036fb",
+      "sha256": "db486de80347333c16142d9f84a5a55c8c63497eb9f319403c7bf968cd354a26",
       "git_blob_sha1": "f19dac170b7761d17f65c5e237d39fc562d2af6c",
-      "upstream_path": "SKILL.md"
+      "upstream_path": "SKILL.md",
+      "changed": "ASCII names for the offline_gia files this links to"
     },
     "assets/gallery/entry.webp": {
       "sha256": "f147411262880e3d10f60b2071b6ec991078588cb80076c2aafcc1c5248cea3d",
@@ -177,9 +178,10 @@
       "upstream_path": "references/art-comparisons.md"
     },
     "references/backend-compatibility.md": {
-      "sha256": "4742354aa371eb13c4084be6342a7cb83c9c0189f449b90f1583e9972733c324",
+      "sha256": "f8a82a59cc826c3fd046904ac5e8e741014fa7316223cc519fdc24e687206f81",
       "git_blob_sha1": "de34cbcec96ee498e8ec717ee0244710c41ddc92",
-      "upstream_path": "references/backend-compatibility.md"
+      "upstream_path": "references/backend-compatibility.md",
+      "changed": "ASCII names for the offline_gia files this links to"
     },
     "references/blender-editor.md": {
       "sha256": "885141d96a5bd0de28297f558469d30552585cb5423e8c925402cd4b89784e66",
@@ -222,19 +224,22 @@
       "upstream_path": "references/gameplay-and-interior-guide.md"
     },
     "references/geometry-and-visual-qa.md": {
-      "sha256": "4bdcb7e9a9206e3dc06c8e809f111c1324f08e734d2eeff6099add878d853232",
+      "sha256": "f691f8d1d2d9ffe2ea4a19083afe24d26c65aaf1082bfbd4334affb150026ddb",
       "git_blob_sha1": "54ce92c169c745c2595d1352ed31c5dd34b71ff2",
-      "upstream_path": "references/geometry-and-visual-qa.md"
+      "upstream_path": "references/geometry-and-visual-qa.md",
+      "changed": "ASCII names for the offline_gia files this links to"
     },
     "references/getting-started.md": {
-      "sha256": "d4957d5bd6f6e3427d35efd25710151700cd7d9e61b7a8ddde0ffb4482384cb9",
+      "sha256": "437e0fc8367ef82077de3ed586361f60497829b5628e050f30c891511bfb4393",
       "git_blob_sha1": "8a38b4d0c27b6eb1edde4694359a03e7239c9e51",
-      "upstream_path": "references/getting-started.md"
+      "upstream_path": "references/getting-started.md",
+      "changed": "ASCII names for the offline_gia files this links to"
     },
     "references/gil-editing.md": {
-      "sha256": "c5639f29ef395e064d278d8428ccf6f24989ce80573d8bdf0471f103f880fbc5",
+      "sha256": "51f1d54bedef2b5e280256ad46f8f1ada505e4bdfcbc6adcf9294903dc7c6a9e",
       "git_blob_sha1": "bf2e25ecdde60e9e0743a78a293f55495c4d34a4",
-      "upstream_path": "references/gil-editing.md"
+      "upstream_path": "references/gil-editing.md",
+      "changed": "ASCII names for the offline_gia files this links to"
     },
     "references/gil-mcp.md": {
       "sha256": "ca3afd51e1fc7cee946fb5c5edcd1c281952403a9095e95ed76ae9e6873248a7",
@@ -317,9 +322,10 @@
       "upstream_path": "references/room-entry-example.md"
     },
     "references/routes-and-capabilities.md": {
-      "sha256": "75b1503f35f7332955983815f187de9b0708dd9a74b66e36f4b62336ca23d033",
+      "sha256": "e91e35cf9e8e71484207d6682cefec4c0e54947902c428845f01f56d67bd6dc5",
       "git_blob_sha1": "8b14a79cfd941cde41c26ee6370b40238f9fbecf",
-      "upstream_path": "references/routes-and-capabilities.md"
+      "upstream_path": "references/routes-and-capabilities.md",
+      "changed": "ASCII names for the offline_gia files this links to"
     },
     "references/scene-craftsmanship.md": {
       "sha256": "06e6a317740a133d625327fcab421c70ff8e5025594395ae054a03ece212f83b",
@@ -496,6 +502,11 @@
       "git_blob_sha1": "f288702d2fa16d3cdf0035b15a9fcbc552cd88e7",
       "upstream_path": "scripts/offline_gia/LICENSE-GPL-3.0.txt"
     },
+    "scripts/offline_gia/example-scene.request": {
+      "sha256": "a55bfe38b53063743af788e4c1fb90277a8317640164f63b2317378971256f18",
+      "git_blob_sha1": "479325d543c3cd8b026d2b068b74affaaa482c08",
+      "upstream_path": "scripts/offline_gia/示例场景.request"
+    },
     "scripts/offline_gia/grouped_export.py": {
       "sha256": "fa911c17b393391ef7a91bf95c905bc4081be12cb32d0d063a4db63d72a5271d",
       "git_blob_sha1": "9dc08e7e313e3e849725e606247aa7ffdc375220",
@@ -505,6 +516,11 @@
       "sha256": "24e28a9d5cf9d6bad4e4ef9f2ce1e2591dcf9e34b387e33d4db9521991cb957f",
       "git_blob_sha1": "ed2472278010e056dbf78d585924d7fa8220922c",
       "upstream_path": "scripts/offline_gia/offline_blend_extract.py"
+    },
+    "scripts/offline_gia/offline_export.py": {
+      "sha256": "124382fa2fdc6aafd717de79a6ed8e4d20bd7ed2aee51dbff07678f09aa44323",
+      "git_blob_sha1": "f32b0d7cc38e2990f154705a41875d4be548ab11",
+      "upstream_path": "scripts/offline_gia/离线导出.py"
     },
     "scripts/offline_gia/prefab_id.py": {
       "sha256": "7b895d075dc4284420248881ab08c4462517f2855a6a9fe7b6a9f6174411c957",
@@ -530,6 +546,12 @@
       "sha256": "26b36ee23c3c36e23b4a35ecfd208e2e1ee76d0cde5807aba94ffdc8b765ba9c",
       "git_blob_sha1": "1a1d046db2fada826ff6f4655a441fb23f31ec4b",
       "upstream_path": "scripts/offline_gia/test_static_export.py"
+    },
+    "scripts/offline_gia/usage.md": {
+      "sha256": "48c45f3a1c9c08f38948473bb57a3f53d00fe74cb4d44956284ed5de4b40ebf7",
+      "git_blob_sha1": "e561d8bd24cb632750a277b65751ccb8edee8ac0",
+      "upstream_path": "scripts/offline_gia/使用说明.md",
+      "changed": "ASCII names for the offline_gia files this links to"
     },
     "scripts/offline_gia/vendor_sources/vendor/format_support/Template/decoration_template.gia": {
       "sha256": "9a2516ec1de7135c147dd44a339c405f665148315863e2ae10d7f65d0d583b42",
@@ -565,21 +587,6 @@
       "sha256": "f2a4cff4648be7bf71a73acdce3275411d26ef87f97540604c8fb067b5fc2e65",
       "git_blob_sha1": "ff23602f71c84a32e379dc3d910e3f6a481f0c87",
       "upstream_path": "scripts/offline_gia/vendor_sources/vendor/format_support/format_core/protobuf/wire.py"
-    },
-    "scripts/offline_gia/使用说明.md": {
-      "sha256": "85adf2cff14146d27762bb7fea67900614337ac7066a278f6cdee5ecbb920f4d",
-      "git_blob_sha1": "e561d8bd24cb632750a277b65751ccb8edee8ac0",
-      "upstream_path": "scripts/offline_gia/使用说明.md"
-    },
-    "scripts/offline_gia/示例场景.request": {
-      "sha256": "a55bfe38b53063743af788e4c1fb90277a8317640164f63b2317378971256f18",
-      "git_blob_sha1": "479325d543c3cd8b026d2b068b74affaaa482c08",
-      "upstream_path": "scripts/offline_gia/示例场景.request"
-    },
-    "scripts/offline_gia/离线导出.py": {
-      "sha256": "124382fa2fdc6aafd717de79a6ed8e4d20bd7ed2aee51dbff07678f09aa44323",
-      "git_blob_sha1": "f32b0d7cc38e2990f154705a41875d4be548ab11",
-      "upstream_path": "scripts/offline_gia/离线导出.py"
     },
     "scripts/output_paths.py": {
       "sha256": "97f3b34cbb75202ea79b8a6a032892d4e66fc6f31db1d7a6d8a4bbdf2af2027c",

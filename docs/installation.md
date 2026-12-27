@@ -11,7 +11,7 @@
 | 操作系统 | Windows x64 提供完整安装包，发布前在该平台做全套验收。云端 Linux 已用于日常开发。其他平台有相应依赖即可尝试开发，尚未逐一验证。 |
 | Python | CPython 3.11–3.14，推荐 3.12。MCP 启动器会复用已装好依赖的 Python，没有时用 PATH 上的 uv 自动准备。自动安装需要当前平台有对应版本的二进制包。Windows PowerShell 安装器需要本机已有 x64 版 CPython。 |
 | Node.js | MCP 启动器和内置界面预览需要 Node.js 22 或以上。DeepSeek Harness 需要 24.9 或以上，并满足所用 DSH 版本自己的 Node.js 要求。 |
-| DeepSeek Harness | 安装范围见 [`engines.dsh`](../package.json)。DSH 0.3 需要插件 1.4.5 或更高版本。正式发布前只验收 npm 的 `latest` 版本。旧版 DSH 运行正常时可继续使用，遇到兼容问题请先升级 DSH。 |
+| DeepSeek Harness | DSH 0.2.2-rc.5 或更新的版本，不设上限。DSH 0.3 需要插件 1.4.5 或更高版本。正式发布前在 npm 的 `latest` 版本上验收，`next` 版本也会试装。遇到兼容问题请先升级插件。 |
 | 客户端 | 要调用工具，客户端得能启动本地 stdio MCP，或者直接在终端运行 CLI。只能载入 Skill 的会话可以用随包资料辅助创作，但调用不了工具，见下表最后一列。 |
 
 Python 版本和依赖以 [`pyproject.toml`](../pyproject.toml) 和 [`uv.lock`](../uv.lock) 为准。界面预览用插件自带的运行时和本机字体，不用另外下载组件。首次准备依赖可能需要联网。 [启动配置](runtime-environment.md)

@@ -41,7 +41,7 @@ Record evidence for every applicable stage in the working directory. For finishe
 |---|---|
 | **T1 – Source** | Accepted input structure, identities, parent links and transform values |
 | **T2 – Export** | The requested `.gia` artifact was written successfully |
-| **T3 – Readback and local QA** | For GIA output, compare the file to its source using the [offline GIA guide](../scripts/offline_gia/%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E.md). For built scenes, verify geometry and rendered views. Test the offline viewer when delivering it. |
+| **T3 – Readback and local QA** | For GIA output, compare the file to its source using the [offline GIA guide](../scripts/offline_gia/usage.md). For built scenes, verify geometry and rendered views. Test the offline viewer when delivering it. |
 
 Record wire readback, live Blender state, and rendered observations separately. For example, a source request may match a saved snapshot while the Blender viewport has later material edits. For a binary-only task, report the wire evidence. The player alone reviews the game client after delivery. Keep that separate from all required local checks.
 

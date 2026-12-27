@@ -19,6 +19,7 @@
 .github/workflows/release.yml
 .gitignore
 .mcp.json
+.minimax-plugin/plugin.json
 CHANGELOG.md
 LICENSE
 PUBLIC_SOURCES.json
@@ -48,6 +49,7 @@ install.ps1
 locale/en.json
 locale/zh.json
 mcp.json
+minimax.mcp.json
 package.json
 plugin.json
 public-files.txt
@@ -590,13 +592,16 @@ vendor/miliastra-crazyworld/scripts/gil_tools.py
 vendor/miliastra-crazyworld/scripts/native_appearance.py
 vendor/miliastra-crazyworld/scripts/offline_asset_preview.py
 vendor/miliastra-crazyworld/scripts/offline_gia/LICENSE-GPL-3.0.txt
+vendor/miliastra-crazyworld/scripts/offline_gia/example-scene.request
 vendor/miliastra-crazyworld/scripts/offline_gia/grouped_export.py
 vendor/miliastra-crazyworld/scripts/offline_gia/offline_blend_extract.py
+vendor/miliastra-crazyworld/scripts/offline_gia/offline_export.py
 vendor/miliastra-crazyworld/scripts/offline_gia/prefab_id.py
 vendor/miliastra-crazyworld/scripts/offline_gia/preserving_export.py
 vendor/miliastra-crazyworld/scripts/offline_gia/preview_identity.py
 vendor/miliastra-crazyworld/scripts/offline_gia/static_export.py
 vendor/miliastra-crazyworld/scripts/offline_gia/test_static_export.py
+vendor/miliastra-crazyworld/scripts/offline_gia/usage.md
 vendor/miliastra-crazyworld/scripts/offline_gia/vendor_sources/vendor/format_support/Template/decoration_template.gia
 vendor/miliastra-crazyworld/scripts/offline_gia/vendor_sources/vendor/format_support/Template/entity_template.gia
 vendor/miliastra-crazyworld/scripts/offline_gia/vendor_sources/vendor/format_support/format_core/__init__.py
@@ -604,9 +609,6 @@ vendor/miliastra-crazyworld/scripts/offline_gia/vendor_sources/vendor/format_sup
 vendor/miliastra-crazyworld/scripts/offline_gia/vendor_sources/vendor/format_support/format_core/export/decoration.py
 vendor/miliastra-crazyworld/scripts/offline_gia/vendor_sources/vendor/format_support/format_core/protobuf/__init__.py
 vendor/miliastra-crazyworld/scripts/offline_gia/vendor_sources/vendor/format_support/format_core/protobuf/wire.py
-vendor/miliastra-crazyworld/scripts/offline_gia/使用说明.md
-vendor/miliastra-crazyworld/scripts/offline_gia/示例场景.request
-vendor/miliastra-crazyworld/scripts/offline_gia/离线导出.py
 vendor/miliastra-crazyworld/scripts/output_paths.py
 vendor/miliastra-crazyworld/scripts/planting.py
 vendor/miliastra-crazyworld/scripts/prefab_bounds.py

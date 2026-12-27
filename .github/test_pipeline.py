@@ -276,6 +276,21 @@ class HostAcceptance(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "digest"):
                 dsh_acceptance.accept(*args, record=False)
 
+    def test_next_is_tried_only_when_ahead_of_latest(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(dsh_acceptance.sys, "platform", "win32"), \
+                patch.object(dsh_acceptance.shutil, "which", return_value="npm.cmd"), \
+                patch.object(dsh_acceptance.subprocess, "check_output") as query, \
+                patch.object(dsh_acceptance, "exercise") as smoke, patch.object(release, "verify"), \
+                patch.dict(dsh_acceptance.os.environ, {"GITHUB_STEP_SUMMARY": ""}):
+            tags = {"next": '"0.4.0-rc.1"', "latest": '"0.3.0"'}
+            query.side_effect = lambda cmd, **kw: tags[cmd[2].rsplit("@", 1)[1]]
+            dsh_acceptance.preview(Path(tmp), "1.2.3", "revision")
+            self.assertEqual(smoke.call_args.args[2], "0.4.0-rc.1")
+            smoke.reset_mock()
+            tags["next"] = tags["latest"]
+            dsh_acceptance.preview(Path(tmp), "1.2.3", "revision")
+            smoke.assert_not_called()
+
 
 class Candidate(unittest.TestCase):
     def setUp(self):

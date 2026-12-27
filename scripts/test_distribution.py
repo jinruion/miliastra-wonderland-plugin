@@ -3,7 +3,7 @@
 from pathlib import Path, PureWindowsPath
 import hashlib, json, shutil, subprocess, sys, tempfile, unittest, zipfile
 from check_repository import check, MANIFESTS, REPO, REQUIRED_FILES
-from marketplace_release import marketplace_files
+from marketplace_release import MINIMAX, MINIMAX_MCP, marketplace_files, minimax_errors
 from package_release import build_release, validate_windows_names
 from install_plugin import AGENTS, extract, read_json
 
@@ -133,6 +133,25 @@ class ReleaseTests(unittest.TestCase):
             (source / 'distribution.json').write_text(json.dumps(policy), encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'literal paths'):
                 marketplace_files(source)
+
+    def test_minimax_package_rules(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            package = Path(tmp)
+            files = {name: text for name, text in marketplace_files(root).items()
+                     if name in (MINIMAX, MINIMAX_MCP) or name.startswith('skills/')}
+            for name, text in files.items():
+                (package / name).parent.mkdir(parents=True, exist_ok=True)
+                (package / name).write_text(text, encoding='utf-8')
+            self.assertEqual(minimax_errors(package, set(files)), [])
+            extra = {'使用说明.md': b'# guide\n', 'list.json': b'[]', 'bom.md': b'\xef\xbb\xbfx',
+                     'tool.node': b'\0', 'skills/extra/SKILL.md': b'---\nname: extra\n---\n'}
+            for name, data in extra.items():
+                (package / name).parent.mkdir(parents=True, exist_ok=True)
+                (package / name).write_bytes(data)
+            errors = '\n'.join(minimax_errors(package, set(files) | set(extra)))
+            for name in ('使用说明.md', 'list.json', 'bom.md', 'tool.node', 'skills/extra/SKILL.md'):
+                self.assertIn(name, errors)
 
     def test_windows_archive_names_and_roundtrip(self):
         for names in (

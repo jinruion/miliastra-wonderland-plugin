@@ -113,7 +113,7 @@ python -B scripts/export_gia.py --backend prefab --verify work/bench.gia --compa
 
 | Task | Check |
 |---|---|
-| Export or verify a GIA with a `.request` or native components | Run the [Python exporter](../scripts/offline_gia/%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E.md) on the data. For a first-time test run `python -B scripts/smoke_test.py --mode primitive-json`. |
+| Export or verify a GIA with a `.request` or native components | Run the [Python exporter](../scripts/offline_gia/usage.md) on the data. For a first-time test run `python -B scripts/smoke_test.py --mode primitive-json`. |
 | Search for prefabs | Use `python -B scripts/search_prefabs.py --role stair --limit 20`. For a name search, pass `--query` with a substring of the actual catalog name. Set `MILIASTRA_ASSET_LIBRARY_ROOT` or pass `--library` if discovery needs a path. |
 | Edit Blender scenes, measure prefabs, or render | Resolve Blender below. Check the catalog and native display meshes as well if building with official prefabs. |
 | Use the optional add-on | Check whether `miliastra_ugc` loads in the selected Blender installation. The native prefab preview and offline GIA routes work without it. |
