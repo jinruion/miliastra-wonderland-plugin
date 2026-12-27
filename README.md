@@ -19,19 +19,15 @@ Miliastra Wonderland 是面向原神「千星奇域」创作者的非官方 AI �
 >
 > **做好了作品？** 希望帮助插件改进和帮助其他创作者开发，欢迎分享你的关卡、资产和节点图（GIL、GIA文件）到[社区资产库](https://savormundane.github.io/miliastra-wonderland-hub/share.html)。
 
-[安装](#安装) · [快速开始](#快速开始) · [更多文档](#更多文档) · [插件官网](https://savormundane.github.io/miliastra-wonderland-plugin/)
+[快速开始](#快速开始) · [安装](#安装) · [可以做什么](#可以做什么) · [更多文档](#更多文档) · [插件官网](https://savormundane.github.io/miliastra-wonderland-plugin/)
 
-## 可以做什么
+## 快速开始
 
-| 你可以这样说 | AI 接手的工作 |
-| --- | --- |
-| 做一个三分钟的双人夺旗，抢到对方的旗子跑回家得一分。 | 设计夺旗规则，搭好场地和旗点，检查抢旗、得分和到时结算。 |
+先[装好插件](#安装)，打开一个空文件夹或已有作品所在的文件夹，直接说想做什么，或者哪里不对。
 
-| 二维：图片拼成界面图标 | 三维：白盒拼成机甲 |
-| --- | --- |
-| [![同一枚翠鸟胸针的三种做法。左为 3350 个矩形逐像素还原，中为 240 个旋转图元拟合，右为 115 个文本框运行挂载脚本的素材预览。下排放大同一处羽翼。](samples/creator-demos/png/kingfisher-comparison.png)](samples/creator-demos/png/README.md#翠鸟胸针) | [![同一台原创机甲的三张插件三维预览。左为按部件拆开的 994 个白盒零件，中为拼成一个元件的整机，拄灯戟、举盾，右为头胸近景，斜面装甲由三棱柱和长方体拼出。](samples/creator-demos/mech/preview.png)](samples/creator-demos/mech/README.md) |
+> 做一个三分钟的双人夺旗，抢到对方的旗子跑回家得一分。
 
-[从翠鸟原图做到翼缘动画](samples/creator-demos/png/README.md#翠鸟胸针) · [用白盒拼一台机甲](samples/creator-demos/mech/README.md) · [审阅并另存 GIL](samples/creator-demos/gil/README.md#审阅并另存) · [排查 Lua 报错](samples/creator-demos/lua/README.md)
+试过以后，想改哪里接着说，每次改动都会另存一份。[跟着教程做](samples/creator-demos/README.md) · [试玩与反馈](references/workflows/playtest-recording.md)
 
 ## 安装
 
@@ -49,19 +45,20 @@ Windows x64 提供最完整的体验。云端 Linux 等环境也可用于开发�
 
 **当前版本 `1.8.1`**。 [发行与下载](https://github.com/savormundane/miliastra-wonderland-plugin/releases/tag/v1.8.1) · [版本记录](CHANGELOG.md)
 
-## 快速开始
+## 可以做什么
 
-打开一个空文件夹或已有作品所在的文件夹，允许当前对话访问它。把玩法或你遇到的现象告诉 AI，不用选技能或找物件编号。
+| Skill | 适用任务 |
+| --- | --- |
+| [Miliastra Editor](skills/miliastra-editor/SKILL.md) | 查平台规则、客户端 Lua API，以及模型、模板、音效和特效资源；定位工程里的对象；从一句话做出可试玩的原型；编写和检查界面 Lua，在浏览器里试玩；搭建静态布景。 |
+| [Miliastra Graph Code](skills/miliastra-graph-code/SKILL.md) | 查节点签名、端口和事件；编写和检查服务端、客户端节点图及复合节点，编译成 GIA；需要时挂进已有关卡。 |
+| [Miliastra GIL](skills/miliastra-gil/SKILL.md) | 查看关卡 GIL 和资源 GIA 里的对象、变量和引用；审计类型、引用和编辑器上限；比较两个版本的差异；把节点图、脚本和界面接进已有关卡，审阅修改计划后另存副本并核对。 |
+| [Miliastra Assets](skills/miliastra-assets/SKILL.md) | 把 PNG 或 GEIMG 图层做成界面图标和拟 L2D 分层动画；按控件预算比较画质和控件数；预览效果，生成可挂载的 Lua。 |
 
-> 做一座傍晚的渡口。踩亮岸灯，桥放下来，过河算赢。
+| 二维：图片拼成界面图标 | 三维：白盒拼成机甲 |
+| --- | --- |
+| [![同一枚翠鸟胸针的三种做法。左为 3350 个矩形逐像素还原，中为 240 个旋转图元拟合，右为 115 个文本框运行挂载脚本的素材预览。下排放大同一处羽翼。](samples/creator-demos/png/kingfisher-comparison.png)](samples/creator-demos/png/README.md#翠鸟胸针) | [![同一台原创机甲的三张插件三维预览。左为按部件拆开的 994 个白盒零件，中为拼成一个元件的整机，拄灯戟、举盾，右为头胸近景，斜面装甲由三棱柱和长方体拼出。](samples/creator-demos/mech/preview.png)](samples/creator-demos/mech/README.md) |
 
-试过以后，接着说「桥落得太快了，再慢两秒」。如果已有作品出了问题，也可以说「我和朋友一起跑，他没动也得分了，帮我修好，原来的路线留着」。
-
-AI 会检查本次能用的工程和工具。可以亲手操作时，先给你试玩入口。只能离线检查时，交付副本和实际检查结果。官方编辑器导入、联机和真机手感要分别验证。
-
-有试玩页时，直接打开 AI 给出的链接。界面小游戏可以点「看一遍」，支持步行的关卡可以点地面、踩机关，双人局可以分屏同玩，也能独自换人体验。想改哪里就说一句，也可以在页面上保存反馈，默认不记录操作。[试玩与反馈](references/workflows/playtest-recording.md)
-
-[试做一局，再改一处](samples/creator-demos/README.md) · [从自己的玩法开始](references/workflows/staged-production.md#从一句话到可试玩的客户端原型) · [试玩月亮棋并改规则](samples/creator-demos/moon/README.md)
+[从翠鸟原图做到翼缘动画](samples/creator-demos/png/README.md#翠鸟胸针) · [用白盒拼一台机甲](samples/creator-demos/mech/README.md) · [审阅并另存 GIL](samples/creator-demos/gil/README.md#审阅并另存) · [排查 Lua 报错](samples/creator-demos/lua/README.md)
 
 ## 参与项目
 

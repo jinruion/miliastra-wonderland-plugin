@@ -19,21 +19,15 @@ Miliastra Wonderland is an unofficial, open-source and free AI development plugi
 >
 > **Made something?** To help improve the plugin and help other creators build, you are welcome to share your levels, assets and node graphs (GIL and GIA files) to the [Community Asset Library](https://savormundane.github.io/miliastra-wonderland-hub/en/share.html).
 
-[Install](#install) · [Quick start](#quick-start) · [More documentation](#more-documentation) · [Plugin website](https://savormundane.github.io/miliastra-wonderland-plugin/en/)
+[Quick start](#quick-start) · [Install](#install) · [What it can do](#what-it-can-do) · [More documentation](#more-documentation) · [Plugin website](https://savormundane.github.io/miliastra-wonderland-plugin/en/)
 
-## What it can do
+## Quick start
 
-| Tell the AI | What it takes care of |
-| --- | --- |
-| Make a three-minute capture the flag for two. Grab the other flag and run it home to score. | Set up the rules, the field and both flags, then check steals, scoring and the time limit. |
+[Install the plugin](#install), open an empty folder or the folder with your level, and say what you want to make or what went wrong.
 
-| 2D: an image becomes a UI icon | 3D: whitebox shapes become a mech |
-| --- | --- |
-| [![The same kingfisher brooch made three ways. Left: 3350 rectangles redrawn pixel by pixel. Middle: 240 fitted shapes. Right: an asset preview of 115 text boxes drawn by the mount script. The bottom row enlarges the same part of the wing.](samples/creator-demos/png/kingfisher-comparison.png)](samples/creator-demos/png/README.md#翠鸟胸针) | [![Three 3D previews of the same original mech. Left: its 994 whitebox parts pulled apart by component. Middle: the whole mech as one element, holding a lantern halberd and a shield. Right: a close-up of the head and chest, with sloped armor made of triangular prisms and cuboids.](samples/creator-demos/mech/preview.png)](samples/creator-demos/mech/README.md) |
+> Make a three-minute capture the flag for two. Grab the other flag and run it home to score.
 
-[From the kingfisher image to a wing-edge animation](samples/creator-demos/png/README.md#翠鸟胸针) · [Build a mech from whitebox shapes](samples/creator-demos/mech/README.md) · [Review a GIL and save a copy](samples/creator-demos/gil/README.md#审阅并另存) · [Fix Lua errors](samples/creator-demos/lua/README.md)
-
-Linked documentation is in Chinese.
+After a first try, just say what to change. Each change is saved as a separate copy. [Follow a tutorial](samples/creator-demos/README.md) · [Playtesting and feedback](references/workflows/playtest-recording.md)
 
 ## Install
 
@@ -51,19 +45,22 @@ Windows x64 offers the full experience. You can also develop on other platforms,
 
 **Current version `1.8.1`**. [Release and downloads](https://github.com/savormundane/miliastra-wonderland-plugin/releases/tag/v1.8.1) · [Changelog](CHANGELOG.md)
 
-## Quick start
+## What it can do
 
-Open an empty folder or a folder containing your level. Grant the current session access and describe the result you want.
+| Skill | Tasks |
+| --- | --- |
+| [Miliastra Editor](skills/miliastra-editor/SKILL.md) | Look up platform rules, the client Lua API, and model, template, sound and effect resources; locate objects in a project; turn one sentence into a playable prototype; write and check UI Lua and try it in the browser; build static scenery. |
+| [Miliastra Graph Code](skills/miliastra-graph-code/SKILL.md) | Look up node signatures, ports and events; write and check server and client node graphs and composite nodes, and compile them to GIA; mount them into an existing level when needed. |
+| [Miliastra GIL](skills/miliastra-gil/SKILL.md) | Inspect objects, variables and references in GIL levels and GIA resources; audit types, references and editor limits; compare two versions; wire node graphs, scripts and UI into an existing level, then review the edit plan, save a separate copy and verify it. |
+| [Miliastra Assets](skills/miliastra-assets/SKILL.md) | Turn PNG or GEIMG layers into UI icons and layered pseudo-L2D animations; compare quality and control count within a control budget; preview the result and generate mountable Lua. |
 
-> Build a ferry landing at dusk. Light the lamp to lower a bridge. Win by crossing the river.
+| 2D: an image becomes a UI icon | 3D: whitebox shapes become a mech |
+| --- | --- |
+| [![The same kingfisher brooch made three ways. Left: 3350 rectangles redrawn pixel by pixel. Middle: 240 fitted shapes. Right: an asset preview of 115 text boxes drawn by the mount script. The bottom row enlarges the same part of the wing.](samples/creator-demos/png/kingfisher-comparison.png)](samples/creator-demos/png/README.md#翠鸟胸针) | [![Three 3D previews of the same original mech. Left: its 994 whitebox parts pulled apart by component. Middle: the whole mech as one element, holding a lantern halberd and a shield. Right: a close-up of the head and chest, with sloped armor made of triangular prisms and cuboids.](samples/creator-demos/mech/preview.png)](samples/creator-demos/mech/README.md) |
 
-After a first look, say “Let the bridge take two more seconds to come down.” For an existing level, try “My friend gets points even if they stand still. Fix that and keep the course.”
+[From the kingfisher image to a wing-edge animation](samples/creator-demos/png/README.md#翠鸟胸针) · [Build a mech from whitebox shapes](samples/creator-demos/mech/README.md) · [Review a GIL and save a copy](samples/creator-demos/gil/README.md#审阅并另存) · [Fix Lua errors](samples/creator-demos/lua/README.md)
 
-The AI checks the tools and permissions in this session. It offers a playable entry when available or a copy with the results of offline checks. Editor import, multiplayer and device behavior need separate tests.
-
-Open the local page for supported games to play a round. Walk through a level, share the screen with a second player, or try the controls in a UI game. Describe a change directly or save feedback for the exact version. Input recording is off by default. [Playtesting and feedback](references/workflows/playtest-recording.md)
-
-[Start with your own gameplay](references/workflows/staged-production.md#从一句话到可试玩的客户端原型) · [Play Moon Chess and revise a rule](samples/creator-demos/moon/README.md)
+Linked documentation is in Chinese.
 
 ## Contributing
 
