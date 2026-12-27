@@ -94,6 +94,51 @@ python scripts/qianxing.py scene pixel-art picture.png --out floor-output --widt
 python scripts/qianxing.py scene pixel-art picture.png --out pixel-output --width 128 --blocks whitebox --colors 64
 ```
 
+## 将三维模型拟合成元件
+
+有静态 OBJ、GLB 或彩色体素时，用 `scene fit` 生成 `model.gia`。可以调整输出的 `model.json`，再用 `scene model` 重建。输出包括四视图、主视图和可旋转的网页预览。
+
+```text
+python scripts/qianxing.py scene fit tower.glb --out tower-fit --resolution 48 --budget 999
+python scripts/qianxing.py scene fit tower.glb --out tower-light --max-elements 1 --max-triangles 6000
+python scripts/qianxing.py scene fit wall.obj --out wall-fit --obj-materials
+python scripts/qianxing.py scene fit bridge.json --out bridge-fit --collision proxy --max-colliders 24
+```
+
+### 外形与采样
+
+- 默认 `--strategy auto` 先从单色网格直接识别任意朝向的长方体、椭球、圆柱、圆锥，并把可拼为矩形的共面片合成薄板。剩余封闭区域尝试局部采样，独立小件可以使用更细的格子。比较候选的占用、颜色、零件和预览面数。遇到预算限制时，还会尝试仅合并矩形或统一采样。固定采样用 `--strategy grid`。
+- 网格按米、Y 轴向上的右手系读取，转入游戏时反转 Z。`--resolution` 指定参考长边格数，默认 48，可选 4–96。封闭分量各自作为实体，嵌套内壳不挖空。开放面或无法稳定采样的面用薄三角板拼出。建议先修复非流形网格，三角化凹多边形并烘焙蒙皮和形变。
+- 体素先按颜色及连通性分块。长方体合并尝试六种轴顺序，曲面可用旋转圆柱、椭球或圆锥，弧形和环形结构还会尝试按截面分层、沿斜向拼条。`--tolerance` 默认 0.04，可选 0–0.2。体素误差按差异格数除以并集格数计算，直接识别曲面时另检查弦高误差（最多 4%）。设为 0 时只合并方块，开放面仍用薄三角板。
+- 支持顶点色和 GLB 2.0 内嵌的静态三角网格、基础材质色及 PNG/JPEG 基色贴图。封闭网格在采样交点按 UV 取色，薄面每个三角形取中心色。导出的是零件颜色，不保留纹理、透明度和动画。只有显式传入 `--obj-materials` 才读取 OBJ 同目录的 MTL（`Kd`、`map_Kd`）及 PNG/JPEG 普通文件，摘要写入清单。贴图单张最多 8 MiB，合计最多 16,777,216 像素。
+- 整件装饰可用 `--native-match auto` 按体素名称或网格文件名匹配内置模型目录，也可把 `auto` 换成关键词。仅在尺寸比例接近时按目录包围盒和枢轴放置，未命中则保留白盒拟合。此选项会替换整个输入，勿用于组合场景。匹配结果没有碰撞，预览可能是替身，需入编辑器核对外形和尺寸。
+
+### 预算与碰撞
+
+总零件上限 `--budget` 默认 999，最高 5,000。每个元件最多 999 件，多个元件需同原点、同朝向摆放。可用 `--max-elements`、`--max-colliders`、`--max-triangles` 分别限制元件、实心零件和标准网页预览的估算三角面数。面数受限时可将曲面换成占用格一致的方块。原生模型面数未知，命中后不能验证面数预算。没有符合限制的方案时停止导出。输入最多 32 MiB、10 万个三角面、15 万个占用格，密集投影还可能触发采样工作量限制。
+
+体素配置示例中，每格从整数坐标开始，边长单位为米。下方两个格子承重，上方格子只作装饰。
+
+```json
+{
+  "schema": 1,
+  "name": "桥沿",
+  "cell_m": 0.5,
+  "voxels": [[0,0,0,[160,120,85]], [1,0,0,[160,120,85]], [0,1,0,[30,140,145]]],
+  "collision_voxels": [[0,0,0], [1,0,0]]
+}
+```
+
+默认只给 `collision_voxels` 列出的格子碰撞，按原颜色合并成实心方块。未列出时整个模型只作装饰。也可显式指定以下模式。
+
+- `--collision none` 关闭所有碰撞。
+- `--collision exact` 为所有占用格生成实心方块。
+- `--collision proxy` 保留彩色外观，另用跨颜色合并的实心方块覆盖指定格。省略列表时覆盖所有占用格，空列表会报错。代理每面内缩格宽的 1%，最多 0.25 毫米，计入总预算。颜色变化多时能减少实心零件，但会增加总件数。
+
+网格启用精确碰撞或代理时使用固定采样，有薄面则拒绝。碰撞只相对于采样格，门洞、楼梯等通行区域建议直接指定体素。
+
+`fit.json` 记录方案、预算、零件、文件大小和回读检查。`grids` 逐区列出格心占用、六向轮廓交并比和前景颜色。仅单个采样区时另提供 `grid_quality`。格点检查不覆盖直接识别部分、网格采样损失、格内曲率差异和薄板厚度。曲面过多时预览会降低细分精度，GIA 不变。预览三角面数不代表实际游戏开销，导入后仍需检查尺寸、通行、碰撞和帧率。
+
 ## 用白盒零件建模
 
 编辑器不能导入外部三维模型，物件的外观只能由官方模型和白盒拼出。`scene model` 把零件清单写成元件 GIA：每个元件以空模型（10005018）为主体，零件作为装饰物挂在上面，一个元件最多 999 个零件。导入后元件进入元件库，可反复摆放。
