@@ -173,7 +173,7 @@ def deliver(stage, layers, mount, inputs, *, control_budget, gil_binding=None):
     if text_layers:
         report.update(textbox_controls=labels, text_utf8_bytes=sum(row['text_utf8_bytes'] for row in text_layers),
                       lua_utf8_bytes=source.stat().st_size, template_kind='layered',
-                      font_calibration='system-font')
+                      font_calibration='block-glyph')
     if gil_binding:
         report['gil_binding'] = gil_binding
     duration = None

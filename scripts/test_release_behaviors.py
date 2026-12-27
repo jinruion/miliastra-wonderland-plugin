@@ -1199,7 +1199,7 @@ class StaticDefinitionGraph:
     def test_indexed_rows_round_trip_long_odd_width_rows_through_lua(self):
         from lua_host import LuaHost
         from miliastra.assets.inspection import inspect
-        from miliastra.client.draw import font_file, render
+        from miliastra.client.draw import render
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -1223,13 +1223,12 @@ class StaticDefinitionGraph:
             with LuaHost(script, templates={11: {'name': 'Row', 'kind': 'textbox'}}) as host:
                 items = host.request('screen')['paint']
                 self.assertEqual([item['text'] for item in items], [t['text'] for t in report['tiles']])
-                # The advance calibration is specific to the Windows preview font.
-                if font_file() and Path(font_file()).name.lower() == 'msyh.ttc':
-                    pixels, layouts = render(items, 1600, 900)
-                    self.assertTrue(all(line['fits'] for line in layouts.values()))
-                    with Image.open(io.BytesIO(pixels)) as shot:
-                        actual = shot.crop((543, 385, 1056, 514))
-                        self.assertEqual(actual.tobytes(), image.tobytes())
+                # █ is drawn by its own measures, so every system shows the same pixels.
+                pixels, layouts = render(items, 1600, 900)
+                self.assertTrue(all(line['fits'] for line in layouts.values()))
+                with Image.open(io.BytesIO(pixels)) as shot:
+                    actual = shot.crop((543, 385, 1056, 514))
+                    self.assertEqual(actual.tobytes(), image.tobytes())
 
     def test_indexed_rows_preserve_alpha_and_bound_error_and_working_size(self):
         from miliastra.assets.rich_rows import indexed_rows

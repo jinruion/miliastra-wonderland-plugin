@@ -190,4 +190,4 @@ def deliver_rows(stage, mount, asset, budget):
     return {'script': script.name, 'sha256': digest, **mount, 'controls': count,
             'control_budget': budget, 'template_kind': 'textbox', 'preview_spec': 'preview.json',
             'lua_utf8_bytes': script.stat().st_size, 'preview_binding': 'explicit_software_template',
-            'font_calibration': 'beyond-windows-32'}
+            'font_calibration': 'block-glyph'}
