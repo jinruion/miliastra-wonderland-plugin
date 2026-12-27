@@ -126,8 +126,10 @@ def resolve_regressions(cases, mapping):
     actions = action_index(instances) if mapping and mapping.get('wiring', {}).get('trace') else None
     result = deepcopy(cases)
     for key, case in result.items():
-        require_fields(case, ('name', 'events', 'asserts', 'dt', 'duration', 'format', 'version', 'playerCount', 'render_checks'),
-                       ('events', 'asserts'))
+        require_fields(case, ('name', 'events', 'asserts', 'dt', 'duration', 'format', 'version', 'playerCount',
+                              'language', 'render_checks'), ('events', 'asserts'))
+        if 'language' in case and (not isinstance(case['language'], str) or not case['language'].strip()):
+            raise ValueError(f'回归用例 {key} 的 language 需要非空文本。')
         if 'render_checks' in case:
             validate_paint(case['render_checks'])
         if 'name' in case and not isinstance(case['name'], str):

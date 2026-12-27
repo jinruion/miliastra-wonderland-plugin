@@ -64,6 +64,22 @@ def leaf_values(spec):
 
 
 class ToolTests(unittest.TestCase):
+    def test_case_language_must_be_nonempty_text(self):
+        from miliastra.client.regressions import resolve_regressions
+
+        for language in (None, 1, '  '):
+            case = {'events': [], 'asserts': [{'kind': 'log', 'contains': 'ready'}], 'language': language}
+            with self.subTest(language=language), self.assertRaisesRegex(ValueError, 'language'):
+                resolve_regressions({'start': case}, None)
+
+    def test_boolean_observations_differ_from_numbers(self):
+        from miliastra.client.observations import first_rule_difference
+
+        row = {'instance': 'Gate', 'action': 'advance', 'accepted': True, 'reason': None, 'before': 0, 'after': 1}
+        self.assertIsNone(first_rule_difference([row], [{**row, 'after': 1.0}]))
+        for change in ({'before': False}, {'after': True}):
+            self.assertEqual(first_rule_difference([row, row], [row, {**row, **change}]), 1)
+
     def test_page_values_follow_the_rules_of_the_description(self):
         from miliastra.client.components import revise
 
@@ -113,7 +129,15 @@ class ToolTests(unittest.TestCase):
                  ['Gate', 'reset', '1', 'b1', 's还原', 'sa', 'b0', '3']]
         logs = [{'level': 'info', 'text': 'note', 'time': 0},
                 *({'level': 'info', 'text': '\t'.join(['MW.ACTION.1', *row]), 'time': i / 10} for i, row in enumerate(lines))]
-        page = tools('readActions', logs)
+        actions = [{'path': 'Gate', 'action': action} for action in ('advance', 'reset')]
+        page = tools('readActions', logs, actions)
+        self.assertEqual(tools('readActions', logs[2:], actions, 1), page[1:])
+        for bad in (logs[2:], [{**logs[1], 'text': logs[1]['text'].replace('advance', 'advane')}],
+                    [{**logs[1], 'text': logs[1]['text'].replace('b1', 'n1')}]):
+            with self.assertRaisesRegex(ValueError, '动作与声明不符'):
+                tools('readActions', bad, actions)
+            with self.assertRaisesRegex(ValueError, '动作与声明不符'):
+                read_actions(bad, mapping)
         plugin = read_actions(logs, mapping)
         keys = ('action', 'occurrence', 'accepted', 'reason', 'before', 'after', 'at')
         self.assertEqual([[row[k] for k in keys] for row in page], [[row[k] for k in keys] for row in plugin])
@@ -172,8 +196,8 @@ class PageTests(unittest.TestCase):
         self.assertEqual([(row['action'], row['occurrence'], row['accepted'], row['after']) for row in report['actions']],
                          [('advance', 1, True, 1), ('advance', 2, True, 2)])
 
-    def test_tried_values_and_kept_cases_become_the_next_version(self):
-        from miliastra.client.serve import make_server, write_back
+    def serving(self):
+        from miliastra.client.serve import make_server
 
         server = make_server(self.work)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -188,13 +212,41 @@ class PageTests(unittest.TestCase):
             with urlopen(request, timeout=300) as response:
                 return json.loads(response.read())[0]
 
+        return server, address, ask
+
+    def test_only_an_open_page_of_the_current_version_keeps_the_server_alive(self):
+        from unittest.mock import patch
+        from miliastra.client.serve import IDLE
+
+        ident = self.packet(self.work)['id']
+        with patch('miliastra.client.serve.time') as clock:
+            clock.monotonic.return_value = 0
+            server, address, ask = self.serving()
+            with urlopen(address, timeout=30) as response:
+                response.read()
+            clock.monotonic.return_value = IDLE - 1
+            self.assertEqual(ask({'type': 'ping', 'id': ident}), {'type': 'pong'})
+            clock.monotonic.return_value = IDLE + 1
+            self.assertFalse(server.idle())
+            for key in ('work_id', 'revision', 'level_sha256'):
+                stale = {**ident, key: '0' * 64}
+                self.assertEqual(ask({'type': 'ping', 'id': stale})['type'], 'failure')
+            clock.monotonic.return_value = 2 * IDLE
+            self.assertTrue(server.idle())
+
+    def test_tried_values_and_kept_cases_become_the_next_version(self):
+        from miliastra.client.serve import write_back
+
+        server, address, ask = self.serving()
         self.assertEqual(urlopen(address, timeout=30).read(), (self.work / 'level/play.html').read_bytes())
         game = self.packet(self.work)
         edit = {'base_script_sha256': game['components']['script_sha256'], 'edits': {'Gate': {'set': {'amount': 3}}}}
+        request = {'type': 'apply', 'id': game['id'], 'export': edit}
         with self.assertRaises(Exception):
-            ask({'type': 'apply', 'export': edit}, origin='http://elsewhere.example')
-        self.assertEqual(ask({'type': 'apply', 'export': {**edit, 'base_script_sha256': '0' * 64}})['type'], 'failure')
-        applied = ask({'type': 'apply', 'export': edit})
+            ask(request, origin='http://elsewhere.example')
+        self.assertEqual(ask({'type': 'apply', 'export': edit})['type'], 'failure')
+        self.assertEqual(ask({**request, 'export': {**edit, 'base_script_sha256': '0' * 64}})['type'], 'failure')
+        applied = ask(request)
         self.assertEqual(applied['type'], 'applied', applied)
         second = Path(applied['folder'])
         self.assertEqual(second.name, '闸门-2')
@@ -202,11 +254,17 @@ class PageTests(unittest.TestCase):
         self.assertEqual(read_json(second / 'source/game.json')['ui']['components']['instances']['Gate']['overrides'], {'amount': 3})
         self.assertEqual(urlopen(address, timeout=30).read(), (second / 'level/play.html').read_bytes())
         self.assertNotIn('overrides', read_json(self.work / 'source/game.json')['ui']['components']['instances']['Gate'])
-        saved = ask({'type': 'feedback', 'value': {'schema': 'miliastra-feedback/v1', 'note': '步子大了'}})
+        # A second tab still showing the old page cannot put its feedback in the new folder.
+        current = self.packet(second)
+        note = {'schema': 'miliastra-feedback/v1', 'note': '步子大了'}
+        for ident in ({}, game['id']):
+            self.assertEqual(ask({'type': 'feedback', 'value': {**note, **ident}})['type'], 'failure')
+        self.assertFalse(list((second / 'feedback').glob('*.json')))
+        saved = ask({'type': 'feedback', 'value': {**note, **current['id']}})
         self.assertEqual(Path(saved['path']).parent, second / 'feedback')
 
         # A case kept from a decision: replayed on every build, and a build that decides otherwise is not delivered.
-        script = self.packet(second)['components']['script_sha256']
+        script = current['components']['script_sha256']
         clicks = [{'kind': 'pointer', 'source': 'desktop', 't': .1, 'payload': {'type': action, 'x': 600, 'y': 450}}
                   for action in ('down', 'up')]
 
@@ -217,8 +275,47 @@ class PageTests(unittest.TestCase):
 
         with self.assertRaises(Exception):
             write_back(second, case(False))
-        third, _ = write_back(second, case(True))
+        # Even with a valid export for the current script, an old tab cannot add a case.
+        self.assertEqual(ask({**request, 'export': case(True)})['type'], 'failure')
+        self.assertEqual(server.current[0], second)
+        kept = ask({'type': 'apply', 'id': current['id'], 'export': case(True)})
+        self.assertEqual(kept['type'], 'applied', kept)
+        third = Path(kept['folder'])
         self.assertIn('first-advance', read_json(third / 'source/game.json')['ui']['regressions'])
+
+    def test_language_and_decisions_survive_write_back_and_comparison(self):
+        from miliastra.client.feedback import review
+        from miliastra.client.serve import write_back
+        from production_core import produce
+
+        # The gate locks at startup in the default language. A replay in the wrong language rejects the click.
+        lock = 'if game.GetLanguageType() == Enum.LanguageType.LanguageChs then g.members.lock.trigger() end'
+        script = SCREEN.replace('print("ready")', lock + '\n    print("ready")')
+        (self.root / 'localized.lua').write_text(script, encoding='utf-8')
+        source = read_json(self.root / 'game.json')
+        source['ui']['script'] = 'localized.lua'
+        source['ui']['case']['language'] = 'LanguageEng'
+        write_json(self.root / 'localized.json', source)
+        first = self.root / 'localized'
+        produce(self.root / 'localized.json', first)
+        game = self.packet(first)
+        clicks = [{'tick': 3, 'action': action, 'x': 600, 'y': 450} for action in ('down', 'up')]
+        path = self.root / 'click.json'
+        write_json(path, {'schema': 'miliastra-feedback/v1', **game['id'], 'note': '推进',
+                          'trace': {'tick': 4, 'events': clicks, 'labels': ['1']}})
+        second, _ = write_back(first, {'base_script_sha256': game['components']['script_sha256'],
+                                       'edits': {'Gate': {'set': {'amount': 3}}}})
+        report = review(second, path, self.root / 'compare', compare=True)
+        self.assertEqual(report['original']['actions'][0]['after'], 1)
+        self.assertEqual(report['actions'][0]['after'], 3)
+        self.assertEqual(report['first_rule_difference'], 0)
+        inputs = report['replay_inputs']
+        self.assertEqual(inputs['language'], 'LanguageEng')
+        self.assertEqual(read_json(self.root / 'compare/replay-inputs.json'), inputs)
+        check = {'kind': 'decision', 'at': 4 / 30, 'action': ['Gate', 'advance'], 'occurrence': 1, 'equals': True}
+        third, _ = write_back(second, {'base_script_sha256': self.packet(second)['components']['script_sha256'],
+                                       'additional_regressions': {'advance': {**inputs, 'asserts': [check]}}})
+        self.assertEqual(read_json(third / 'level/play.json')['regressions']['advance']['language'], 'LanguageEng')
 
 
 if __name__ == '__main__':

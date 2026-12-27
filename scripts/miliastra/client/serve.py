@@ -56,7 +56,12 @@ def make_server(folder, port=0):
 
     from miliastra.play.live import keep
 
-    current, lock, seen = [Path(folder).resolve()], threading.Lock(), [time.time()]
+    current, lock, seen = [Path(folder).resolve()], threading.Lock(), [time.monotonic()]
+
+    def idle():
+        # A build can still be writing when the next heartbeat arrives.
+        with lock:
+            return time.monotonic() - seen[0] >= IDLE
 
     def page():
         folder = current[0]
@@ -68,11 +73,19 @@ def make_server(folder, port=0):
 
     def handle(message):
         kind = message.get('type')
+        # Another tab may have advanced the work while this request waited for the lock.
+        # Even a new version with the same script must keep its own feedback and cases.
+        ident = message.get('value') if kind == 'feedback' else message.get('id')
+        version = read_json(current[0] / 'level/manifest.json').get('version') or {}
+        if not isinstance(ident, dict) or any(not version.get(key) or ident.get(key) != version[key]
+                                             for key in ('work_id', 'revision', 'level_sha256')):
+            raise ValueError('试玩页与当前作品版本不符，请先保存本页内容，再刷新打开当前版本。')
+        if kind == 'ping':
+            return {'type': 'pong'}
         if kind == 'feedback':
-            value = message.get('value')
-            if not isinstance(value, dict) or value.get('schema') != 'miliastra-feedback/v1':
+            if ident.get('schema') != 'miliastra-feedback/v1':
                 raise ValueError('反馈无效')
-            return {'type': 'saved', 'path': keep(current[0] / 'feedback', value)}
+            return {'type': 'saved', 'path': keep(current[0] / 'feedback', ident)}
         if kind == 'apply':
             target, notes = write_back(current[0], message.get('export'))
             version = read_json(target / 'level/manifest.json').get('version') or {}
@@ -99,10 +112,10 @@ def make_server(folder, port=0):
         def do_GET(self):
             if self.path != '/':
                 return self._send(404, b'', 'text/plain')
-            seen[0] = time.time()
             with lock:
                 try:
                     body = page()
+                    seen[0] = time.monotonic()
                 except (OSError, ValueError) as exc:
                     return self._send(500, str(exc).encode('utf-8'), 'text/plain; charset=utf-8')
             self._send(200, body, 'text/html; charset=utf-8')
@@ -116,15 +129,15 @@ def make_server(folder, port=0):
             try:
                 message = json.loads(self.rfile.read(size) or b'{}')
                 with lock:
-                    seen[0] = time.time()
                     replies = [handle(message)]
+                    seen[0] = time.monotonic()
             except Exception as exc:
                 replies = [{'type': 'failure', 'message': str(exc)[:300] or type(exc).__name__}]
             self._send(200, json.dumps(replies, ensure_ascii=False).encode('utf-8'), 'application/json')
 
     page()
     found = ThreadingHTTPServer(('127.0.0.1', port), Handler)
-    found.current, found.seen = current, seen
+    found.current, found.idle = current, idle
     return found
 
 
@@ -133,14 +146,14 @@ def serve(folder, *, port=0, browser=True):
     import webbrowser
 
     server = make_server(folder, port)
-    current, seen = server.current, server.seen
+    current = server.current
     address = f'http://127.0.0.1:{server.server_address[1]}/'
-    print(json.dumps({'status': 'serving', 'url': address, 'stop': 'Ctrl+C，或半小时没有打开页面时自动结束'}, ensure_ascii=False), flush=True)
+    print(json.dumps({'status': 'serving', 'url': address, 'stop': 'Ctrl+C，或当前版本的试玩页离开前台半小时后自动结束'}, ensure_ascii=False), flush=True)
     if browser:
         webbrowser.open(address)
 
     def watch():
-        while time.time() - seen[0] < IDLE:
+        while not server.idle():
             time.sleep(5)
         server.shutdown()
 

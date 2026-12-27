@@ -170,6 +170,10 @@ function runtimeConfig(env) {
 }
 
 function start() {
+  if (process.argv[2] === '--review') {
+    throw startupError('runtime.review', '旧版 --review 复盘入口已移除。',
+      '请用 --play 作品目录 打开浏览器试玩页，保存新反馈后用 game feedback 重放。');
+  }
   if (checking) console.log(`Miliastra Wonderland 安装自检\n插件目录 ${plugin}`);
   const startupFiles = [
     'plugin.json', 'pyproject.toml', 'uv.lock', 'scripts/runtime_policy.py', 'scripts/qianxing.py',

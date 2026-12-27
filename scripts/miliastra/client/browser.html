@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@@HASH@@' blob: 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src blob:; img-src data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@@HASH@@' blob: 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src blob:; img-src data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none';">
 <title>@@TITLE@@ · 试玩</title>
 <style>
 :root{color-scheme:light;--ink:#163734;--mint:#10685b;--line:#cbdad3;--soft:#526d65}
@@ -83,7 +83,8 @@ section .note{display:none}nav{width:auto}#status{font-size:13px}footer{margin-t
   </figure>
   <div id="labels" class="sr" aria-live="polite"></div>
   <section>
-    <div><p id="status" role="status">正在核对这一版的操作结果</p><p class="note" id="hint">通过自检后会自动开始。</p><p class="note" id="tuning" hidden></p></div>
+    <div><p id="status" role="status">正在核对这一版的操作结果</p><p class="note" id="hint">通过自检后会自动开始。</p><p class="note" id="tuning" hidden></p>
+      <p class="note" id="connection" role="status" hidden>本机服务已断开或版本已更新。请先保存本页修改，再重新打开作品。</p></div>
     <nav aria-label="试玩操作">
       <button hidden id="tune">调整参数</button>
       <button hidden id="untune">换回原参数</button>
@@ -144,7 +145,8 @@ const canvas = $('screen'), stage = $('stage'), dot = $('point')
 const context = canvas.getContext('2d')
 const feedback = $('feedback')
 // Opened by `game play --open`, the page can write back into the work folder; opened as a file it saves downloads.
-const served = location.protocol === 'http:'
+const served = location.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(location.hostname)
+let connected = served, checking = false
 const parts = game.components
 let worker, state = 'waiting', mode = 'play', activePointer, lastBeat, pulse, trace, labels = [], tuned = false, decisions = []
 $('title').textContent = game.title
@@ -164,6 +166,25 @@ async function ask(message) {
   const [answer] = await response.json()
   if (!answer || answer.type === 'failure') throw new Error(answer?.message || '本机没有回应')
   return answer
+}
+// While the visible page is in use, keep its own version alive even when the player only tries values.
+async function heartbeat() {
+  if (document.hidden || checking) return
+  checking = true
+  try {
+    connected = (await ask({type: 'ping', id: game.id})).type === 'pong'
+  } catch {
+    connected = false
+  } finally {
+    checking = false
+    $('connection').hidden = connected
+    $('keepParams').textContent = connected ? '写回关卡' : '保存修改'
+    $('checkSave').textContent = connected ? '写回关卡' : '保存用例'
+  }
+}
+if (served) {
+  setInterval(heartbeat, 60000)
+  document.addEventListener('visibilitychange', heartbeat)
 }
 function status(title, hint) {
   $('status').textContent = title
@@ -209,7 +230,12 @@ function rules() {
   const list = $('ruleRows')
   list.replaceChildren()
   if (!parts.trace) {
-    $('ruleHint').textContent = '这个游戏没有打开动作报告，看不到判定。在游戏描述的 ui.components.wiring 里写 "trace": true，重新制作后，这里会列出每次操作被接受还是拒绝、原因和数值的变化。'
+    $('ruleHint').textContent = '这个游戏没有打开动作报告，看不到判定。在游戏描述的 ui.wiring 里写 "trace": true，重新制作后，这里会列出每次操作被接受还是拒绝、原因和数值的变化。'
+    return
+  }
+  if (decisions === null) {
+    $('ruleCount').textContent = ''
+    $('ruleHint').textContent = '脚本报告的动作与声明不符，本局无法记成用例。请检查 observe 的动作名和参数。'
     return
   }
   const rejected = decisions.filter(row => !row.accepted).length
@@ -348,7 +374,7 @@ if (parts) {
   rules()
 }
 async function writeBack(value, name, line, button) {
-  if (!served) {
+  if (!connected) {
     save(name, value)
     line.textContent = '已保存 ' + name + '。把它和作品文件夹一起交给 AI，就能写回关卡。'
     return
@@ -356,11 +382,15 @@ async function writeBack(value, name, line, button) {
   button.disabled = true
   line.textContent = '正在写成新版本，要重新制作一遍，可能要几十秒…'
   try {
-    const answer = await ask({type: 'apply', export: value})
+    const answer = await ask({type: 'apply', id: game.id, export: value})
     line.textContent = '已写成新版本「' + answer.name + '」。' + (answer.notes || []).join('') + (answer.reload ? '马上打开新版本。' : '')
     if (answer.reload) setTimeout(() => location.reload(), 1500)
   } catch (error) {
     line.textContent = '没能写回：' + error.message
+    const download = document.createElement('button')
+    download.textContent = '保存到本地'
+    download.onclick = () => save(name, value)
+    line.append(' ', download)
     button.disabled = false
   }
 }
@@ -388,6 +418,7 @@ $('checkSave').onclick = () => {
     .map(e => ({kind: 'pointer', source: 'desktop', t: e.tick / 30, payload: {type: e.action, x: e.x, y: e.y}}))
   const id = ('check-' + row.action + '-' + row.occurrence + '-' + Date.now().toString(36)).replace(/[^A-Za-z0-9_.-]/g, '-')
   const value = {base_script_sha256: parts.script_sha256, additional_regressions: {[id]: {name: $('checkName').value.trim(), events,
+    ...(game.case.language ? {language: game.case.language} : {}),
     asserts: [{kind: 'decision', at: (row.tick + 1) / 30, action: [row.path, row.action], occurrence: row.occurrence, equals: $('checkExpect').value === 'yes'}]}}}
   writeBack(value, 'regression-addition.json', $('checkStatus'), $('checkSave'))
 }
@@ -423,6 +454,9 @@ function message({data}) {
     mode = data.mode
     controls(false)
     setMode(data.mode)
+    rules()
+  } else if (data.type === 'invalidActions') {
+    decisions = null
     rules()
   } else if (data.type === 'actions') {
     decisions.push(...data.rows.map(row => ({...row, tick: data.tick})))
@@ -468,7 +502,7 @@ $('save').onclick = async () => {
   if (trace) value.trace = {...trace, labels}
   $('note').value = ''
   feedback.close()
-  if (served) {
+  if (connected) {
     try {
       await ask({type: 'feedback', value})
       $('hint').textContent = '反馈已存进作品文件夹的 feedback，告诉 AI 去看就行。'
@@ -478,7 +512,7 @@ $('save').onclick = async () => {
     }
   }
   save('feedback-' + game.id.revision.slice(0,8) + '.json', value)
-  if (!served) $('hint').textContent = '反馈已交给浏览器保存，请将文件发给 AI。'
+  if (!connected) $('hint').textContent = '反馈已交给浏览器保存，请将文件发给 AI。'
 }
 function input(e) {
   if (state !== 'running' || mode === 'demo' || feedback.open || $('check').open) return

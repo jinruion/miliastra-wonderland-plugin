@@ -16,11 +16,17 @@ function observed(value) {
 }
 
 // The decisions in LOGS reported by the component script, in order. A plain print never counts as one.
-export function readActions(logs) {
+export function readActions(logs, actions, previous = 0) {
   const rows = []
   for (const log of logs) {
     if (log.level !== 'info' || !log.text.startsWith(ACTION)) continue
-    const [, path, action, occurrence, accepted, reason, before, after] = log.text.split('\t')
+    const fields = log.text.split('\t')
+    const [, path, action, occurrence, accepted, reason, before, after, number] = fields
+    if (fields.length !== 9 || number !== String(previous + rows.length + 1) ||
+        !/^[1-9]\d*$/.test(occurrence) || !['b0', 'b1'].includes(accepted) ||
+        !actions.some(port => port.path === path && port.action === action)) {
+      throw new Error('脚本报告的动作与声明不符。请检查 observe 的动作名和参数。')
+    }
     rows.push({path, action, occurrence: Number(occurrence), accepted: observed(accepted), reason: observed(reason),
       before: observed(before), after: observed(after), at: log.time})
   }

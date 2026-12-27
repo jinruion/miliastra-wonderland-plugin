@@ -1,7 +1,7 @@
 // Local-only worker: the plugin's client runtime, packed into the page by browser.py.
 // Project data goes to the Lua VM, never to JavaScript's module loader.
 let Session, normalizeCase, layers, apply, drawPaint, game, play, timer, lastPaint, tick, demo, recording, wasm, surface
-let paused = false, scripts, reported = 0
+let paused = false, scripts, reported = 0, actionCount = 0
 
 async function load(runtime) {
   wasm = Uint8Array.from(atob(runtime.wasm), c => c.charCodeAt(0))
@@ -14,8 +14,7 @@ async function load(runtime) {
 
 async function fresh() {
   play = new Session({wasm, project: game.project, scripts: scripts || game.scripts})
-  await play.start()
-  if (game.case.language) play.rt.language = game.case.language
+  await play.start(game.case.language)
   // A click by name must land on a real point of that control, through what covers it.
   play.clickAt = name => {
     const rt = play.rt
@@ -34,13 +33,23 @@ async function fresh() {
   lastPaint = null
   paused = false
   reported = 0
+  actionCount = 0
 }
 
 // The rule decisions the script reported since the last look, with the tick they came in.
 function report() {
   const logs = play.rt.logs
-  if (!game.components?.trace || reported === logs.length) return
-  const rows = readActions(logs.slice(reported))
+  if (!game.components?.trace || reported === logs.length || actionCount === null) return
+  let rows
+  try {
+    rows = readActions(logs.slice(reported), game.components.actions, actionCount)
+  } catch {
+    // Keep the game playable, but never turn an invalid report into a regression.
+    actionCount = null
+    postMessage({type: 'invalidActions'})
+    return
+  }
+  actionCount += rows.length
   reported = logs.length
   if (rows.length) postMessage({type: 'actions', tick, rows})
 }
