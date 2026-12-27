@@ -3,10 +3,12 @@ from pathlib import Path
 import textwrap
 import unittest
 
+from level_authoring import msg
 from level_inventory import fields, vals
 from miliastra.native.core import audit, get, model
 from miliastra.native.graph_edit import apply_edit, edit
-from miliastra.native.graph_file import read_variable, variable_bytes, with_version, write
+from miliastra.native.graph_file import Variable, read_variable, variable_bytes, with_version, write
+from miliastra.native.graph_ir import Constant, decode
 from miliastra.native.graph_source import SourceError
 from miliastra.native.graph_file import kind_of
 from miliastra.native.graph_words import Words
@@ -116,6 +118,51 @@ class EditTests(unittest.TestCase):
         self.assertEqual(1, again.count('打印字符串(self.game, 字符串="收尾")'))
         places = {(get(raw, 5, 5), get(raw, 6, 5)) for raw in graph['nodes'].values()}
         self.assertEqual(len(graph['nodes']), len(places))
+
+    def again_the_same(self, graph, words):
+        """Read back unchanged, the graph keeps every byte."""
+        code = write(graph, words)[0]
+        raw, report = edit(graph, code, words)
+        self.assertEqual(graph['raw'], raw)
+        self.assertFalse(any(report.values()))
+        return code
+
+    def test_what_no_case_matches_goes_on_after_the_match(self):
+        _, graph, words, _ = self.level.put(self.level.code + event('''
+            总数 = 获取列表长度(self.game, 列表=[3, 5])
+            match 总数:
+                case 3:
+                    打印字符串(self.game, 字符串="三")
+                    return
+            打印字符串(self.game, 字符串="其余")
+        '''))
+        stored = decode(graph['raw'], words.definitions, words.rows)
+        switch = next(node for node in stored.values() if node.row['zh'] == '多分支' and node.flows)
+        after = next(ident for ident, node in stored.items() if node.inputs.get(0) == Constant('其余'))
+        self.assertEqual([(after, 0)], switch.flows.get(0))
+        self.again_the_same(graph, words)
+
+    def test_a_value_of_a_loop_item_also_read_after_the_loop(self):
+        _, graph, words, _ = self.level.put(self.level.code + event('''
+            for 值 in [1, 2, 3]:
+                大 = 值 > 1
+                if 大:
+                    打印字符串(self.game, 字符串="循环里")
+            if 大:
+                打印字符串(self.game, 字符串="最后一项")
+        '''))
+        # Read before the loop line, the item goes by self.名字.
+        self.assertIn('self.迭代值 = 迭代值', self.again_the_same(graph, words))
+
+    def test_a_stored_variable_name_may_be_longer_than_a_new_one(self):
+        level = Level(editor_level('variables'))
+        long = '一个名字很长很长很长很长很长很长的节点图变量'
+        record = {**level.record, 'raw': b''.join(part for number, _, _, part in fields(level.record['raw']) if number != 6)
+                  + msg(6, variable_bytes(Variable(long, 'Int', 3), level.words))}
+        code = self.again_the_same(record, level.words)
+        self.assertIn(long, code)
+        with self.assertRaisesRegex(SourceError, '超过 20 个字'):
+            edit(record, code.replace(long, long + 'B'), level.words)
 
     def test_a_changed_value_touches_one_node(self):
         _, graph, _, _ = self.level.put(self.level.code + event('打印字符串(self.game, 字符串="一")\n打印字符串(self.game, 字符串="二")'))

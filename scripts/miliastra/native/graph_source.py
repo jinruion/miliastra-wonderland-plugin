@@ -246,6 +246,9 @@ class Reader:
             for parameter in parameters:
                 if (item.name, parameter.arg) in self.kept:
                     self.keep(parameter.arg, self.env[parameter.arg], parameter)
+            for decorator in item.decorator_list:
+                if isinstance(decorator, ast.Call) and getattr(decorator.func, 'id', '') == INPUTS:
+                    self.event_inputs(node, decorator)
         elif self.composite is not None and item.name.startswith(ENTRY + '_'):
             node = self.edge_node(ENTRY, 'flow_in', item.name.removeprefix(ENTRY + '_'), item)
             if node.id == method.event or node.flows:
@@ -257,6 +260,16 @@ class Reader:
                 raise SourceError('只有事件方法能带参数，其他方法请直接用 self.名字 取值。', item)
             self.pending = [('entry', item.name)]
         self.block(item.body)
+
+    def event_inputs(self, node, item):
+        """@输入(端口=值, …) above a composite that opens a chain gives its inputs."""
+        ports = {name: index for index, name in self.words.ports(node.row['id'])['in'].items()}
+        if item.args:
+            raise SourceError('@输入 里每个输入都写成 端口=值。', item)
+        for keyword in item.keywords:
+            if keyword.arg not in ports:
+                raise SourceError(f"「{node.row['zh']}」没有输入「{keyword.arg}」，可用：{'、'.join(ports) or '没有输入'}。", keyword)
+            self.give(node, ports[keyword.arg], self.expression(keyword.value))
 
     def edge_node(self, part, side=None, name=None, item=None):
         """A pin of the composite this graph is the inside of."""
@@ -590,7 +603,7 @@ class Reader:
             node = self.new(switch, item)
             self.give(node, 0, value)
         self.connect(node.id)
-        values, after = [], []
+        values, after, matched = [], [], []
         for case in item.cases:
             outputs = []
             for pattern in case.pattern.patterns if isinstance(case.pattern, ast.MatchOr) else [case.pattern]:
@@ -604,6 +617,9 @@ class Reader:
                 else:
                     raise SourceError('case 后面写一个整数或字符串，默认分支写 case _。', pattern)
             after += self.inside(case.body, [(node.id, output) for output in outputs])
+            matched += outputs
+        if 0 not in matched:       # no case _: what matches nothing goes on after the match, as in Python
+            after.append((node.id, 0))
         if values:
             node.inputs[1] = Literal(values)
         self.pending = after

@@ -517,7 +517,9 @@ SHOP = View(usual={'sells_from': 'list'}, sells_from=at('4[48].58.1.4', Choice({
             buy=Rows('4[48].58.1.5.1', View(usual={'on_sale': True, 'order': 1}, order=at('2', Whole()), on_sale=at('3', Flag()), item=at('1', Ref(*ITEM)), currency=at('4.1', Ref('currency')), price=at('4.2', Whole(0))), make=bought),
             backpack_items=One(Rows('4[48].58.1.7.1', View(item=at('1', Ref(*ITEM)))), 'item'))
 AFFIX = View(text=at('4[43].51.1.501.501', Text(100)), least=at('4[43].51.1.4.1', Real()), most=at('4[43].51.1.4.2', Real()), status=at('4[43].51.1.1.53.1', Ref('status')))
-EQUIPMENT_SLOTS = View(slots=Rows('4[46].56.1.2.1', View(name=at('5', Text(20)), type=at('4', Ref('equipment_type')), icon_id=at('3', Whole(1)))))
+# The editor keeps slots in groups, so they read as a list of lists.
+EQUIPMENT_SLOTS = View(groups=One(Rows('4[46].56.1.2', View(slots=Rows('1', View(name=at('5', Text(20)), type=at('4', Ref('equipment_type')),
+                                                                                  icon_id=at('3', Whole(1)))))), 'slots'))
 
 
 # ---- classes ----
