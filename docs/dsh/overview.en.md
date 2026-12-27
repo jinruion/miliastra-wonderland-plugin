@@ -2,7 +2,7 @@ Describe a Miliastra Wonderland game in DeepSeek Harness. Let AI build and test 
 
 ## Start with your idea
 
-Authorize an empty folder or an existing project. Try “Make a garden post office. Match the symbols and allow retries.” Then say “Let me play again after the third letter.”
+Authorize an empty folder or an existing project. Try “Make a three-minute capture the flag for two. Grab the other flag and run it home to score.” Then say “First to three points wins.”
 
 The AI checks the tools available in this session. Opening a playable window, testing in the editor and checking in-game behavior each require their own verification.
 

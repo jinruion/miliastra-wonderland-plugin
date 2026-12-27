@@ -19,7 +19,7 @@ Miliastra Wonderland is an unofficial, open-source and free AI development plugi
 >
 > **Made something?** To help improve the plugin and help other creators build, you are welcome to share your levels, assets and node graphs (GIL and GIA files) to the [Community Asset Library](https://savormundane.github.io/miliastra-wonderland-hub/en/share.html).
 
-[Quick start](#quick-start) · [Install](#install) · [What it can do](#what-it-can-do) · [More documentation](#more-documentation) · [Plugin website](https://savormundane.github.io/miliastra-wonderland-plugin/en/)
+[Quick start](#quick-start) · [What it can do](#what-it-can-do) · [Install](#install) · [More documentation](#more-documentation) · [Plugin website](https://savormundane.github.io/miliastra-wonderland-plugin/en/)
 
 ## Quick start
 
@@ -28,6 +28,19 @@ Miliastra Wonderland is an unofficial, open-source and free AI development plugi
 > Make a three-minute capture the flag for two. Grab the other flag and run it home to score.
 
 After a first try, just say what to change. Each change is saved as a separate copy. [Follow a tutorial](samples/creator-demos/README.md) · [Playtesting and feedback](references/workflows/playtest-recording.md)
+
+## What it can do
+
+| Skill | Tasks |
+| --- | --- |
+| [Miliastra Editor](skills/miliastra-editor/SKILL.md) | Look up platform rules, the client Lua API, and model, template, sound and effect resources; locate objects in a project; turn one sentence into a playable prototype; write and check UI Lua and try it in the browser; build static scenery. |
+| [Miliastra Graph Code](skills/miliastra-graph-code/SKILL.md) | Look up node signatures, ports and events; write and check server and client node graphs and composite nodes, and compile them to GIA; mount them into an existing level when needed. |
+| [Miliastra GIL](skills/miliastra-gil/SKILL.md) | Inspect objects, variables and references in GIL levels and GIA resources; audit types, references and editor limits; compare two versions; wire node graphs, scripts and UI into an existing level, then review the edit plan, save a separate copy and verify it. |
+| [Miliastra Assets](skills/miliastra-assets/SKILL.md) | Turn PNG or GEIMG layers into UI icons and layered pseudo-L2D animations; compare quality and control count within a control budget; preview the result and generate mountable Lua. |
+
+[From the kingfisher image to a wing-edge animation](samples/creator-demos/png/README.md#翠鸟胸针) · [Build a mech from whitebox shapes](samples/creator-demos/mech/README.md) · [Review a GIL and save a copy](samples/creator-demos/gil/README.md#审阅并另存) · [Fix Lua errors](samples/creator-demos/lua/README.md)
+
+Linked documentation is in Chinese.
 
 ## Install
 
@@ -44,23 +57,6 @@ The plugin supports three protocols: **Agent Plugins, Claude and DSH**. [Protoco
 Windows x64 offers the full experience. You can also develop on other platforms, including Linux in the cloud. [Requirements](docs/installation.md#运行要求) · [Installation check](docs/installation.md#安装自检)
 
 **Current version `1.8.1`**. [Release and downloads](https://github.com/savormundane/miliastra-wonderland-plugin/releases/tag/v1.8.1) · [Changelog](CHANGELOG.md)
-
-## What it can do
-
-| Skill | Tasks |
-| --- | --- |
-| [Miliastra Editor](skills/miliastra-editor/SKILL.md) | Look up platform rules, the client Lua API, and model, template, sound and effect resources; locate objects in a project; turn one sentence into a playable prototype; write and check UI Lua and try it in the browser; build static scenery. |
-| [Miliastra Graph Code](skills/miliastra-graph-code/SKILL.md) | Look up node signatures, ports and events; write and check server and client node graphs and composite nodes, and compile them to GIA; mount them into an existing level when needed. |
-| [Miliastra GIL](skills/miliastra-gil/SKILL.md) | Inspect objects, variables and references in GIL levels and GIA resources; audit types, references and editor limits; compare two versions; wire node graphs, scripts and UI into an existing level, then review the edit plan, save a separate copy and verify it. |
-| [Miliastra Assets](skills/miliastra-assets/SKILL.md) | Turn PNG or GEIMG layers into UI icons and layered pseudo-L2D animations; compare quality and control count within a control budget; preview the result and generate mountable Lua. |
-
-| 2D: an image becomes a UI icon | 3D: whitebox shapes become a mech |
-| --- | --- |
-| [![The same kingfisher brooch made three ways. Left: 3350 rectangles redrawn pixel by pixel. Middle: 240 fitted shapes. Right: an asset preview of 115 text boxes drawn by the mount script. The bottom row enlarges the same part of the wing.](samples/creator-demos/png/kingfisher-comparison.png)](samples/creator-demos/png/README.md#翠鸟胸针) | [![Three 3D previews of the same original mech. Left: its 994 whitebox parts pulled apart by component. Middle: the whole mech as one element, holding a lantern halberd and a shield. Right: a close-up of the head and chest, with sloped armor made of triangular prisms and cuboids.](samples/creator-demos/mech/preview.png)](samples/creator-demos/mech/README.md) |
-
-[From the kingfisher image to a wing-edge animation](samples/creator-demos/png/README.md#翠鸟胸针) · [Build a mech from whitebox shapes](samples/creator-demos/mech/README.md) · [Review a GIL and save a copy](samples/creator-demos/gil/README.md#审阅并另存) · [Fix Lua errors](samples/creator-demos/lua/README.md)
-
-Linked documentation is in Chinese.
 
 ## Contributing
 
@@ -82,11 +78,6 @@ Documentation is in Chinese.
 - **Technical reference.** Platform sources, file formats, tool workflows and verification scope. [Reference index](references/README.md)
 
 ## Acknowledgements
-
-**3D scenes and animation**
-
-- Thanks to Interverse for sharing [view selection and texture sampling](https://github.com/Interverse/miliastra-3d-model-to-gia), [decoration splitting](https://github.com/Interverse/miliastra-decoration-splitter) and [animation baking](https://github.com/Interverse/miliastra-animator).
-- Thanks to [XingGou](https://github.com/Crazyfourrrrrrrrrrr/XingGou) for testing static placement and [Miliastra-Tools](https://github.com/Ayn1631/Miliastra-Tools) for documenting group pivots. [Research credits](THIRD_PARTY_NOTICES.md#参考研究)
 
 **Platform reference**
 
@@ -126,6 +117,8 @@ Documentation is in Chinese.
 - Thanks to XingGou for sharing research on static GIA and coordinate conversion. [XingGou](https://github.com/Crazyfourrrrrrrrrrr/XingGou)
 - Thanks to Miliastra-Tools for sharing the white-box pivot approach. [Miliastra-Tools](https://github.com/Ayn1631/Miliastra-Tools)
 - Thanks to miliastra-3d-model-to-gia for publishing element GIA samples exported by the editor. [miliastra-3d-model-to-gia](https://github.com/Interverse/miliastra-3d-model-to-gia)
+- Thanks to miliastra-decoration-splitter for sharing how decorations inside an element are split into standalone objects. [miliastra-decoration-splitter](https://github.com/Interverse/miliastra-decoration-splitter)
+- Thanks to miliastra-animator for sharing the idea of baking linked animation into independent tracks. [miliastra-animator](https://github.com/Interverse/miliastra-animator)
 
 </details>
 

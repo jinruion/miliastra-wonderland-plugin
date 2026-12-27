@@ -41,7 +41,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--teal);outline-offse
 .tools .menu{display:none}
 .tools svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .hero{background:var(--night);color:#fff;padding:56px 0 64px}
-.hero .w{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.65fr);gap:48px;align-items:center}
+.hero .w{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:48px;align-items:center}
 .hero h1{font-size:clamp(32px,5vw,50px);line-height:1.15;margin:0 0 18px;text-wrap:balance}
 .hero p{color:#d9dcf0;margin:0 0 26px;max-width:36em}
 .hero figure{margin:0;text-align:center}.hero figcaption{color:#b9c6d8}
@@ -50,9 +50,9 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--teal);outline-offse
 .btn.ghost{background:transparent;color:#fff;border:1.5px solid var(--teal)}
 .hero .btns{align-items:stretch}.btn.sub{flex-direction:column;justify-content:center;gap:2px;line-height:1.3;padding:7px 22px;text-align:center}.btn small{font-size:12px;font-weight:500;color:#b9c6d8;text-wrap:balance}
 .btn:hover{color:var(--navy);filter:brightness(1.05)}.btn.ghost:hover{color:#fff;background:rgba(44,224,194,.12)}
-.shot img{display:block;width:100%;max-width:340px;height:auto;aspect-ratio:5/6;object-fit:cover;filter:drop-shadow(0 14px 32px rgba(8,10,40,.4))}
+.shot img{display:block;width:100%;max-width:640px;height:auto;filter:drop-shadow(0 14px 32px rgba(8,10,40,.4))}
 .hero .shot img{margin:0 auto}
-figure.shot{margin:28px 0}figure.shot img{max-width:300px;border:0;border-radius:0;filter:drop-shadow(0 8px 20px rgba(24,29,70,.18))}
+figure.shot{margin:28px 0}figure.shot img{max-width:640px;border:0;border-radius:0;filter:drop-shadow(0 8px 20px rgba(24,29,70,.18))}
 .band{padding:64px 0}.band.alt{background:var(--soft)}.band.alt .card{background:var(--bg)}
 .head{max-width:52em;margin-bottom:28px}.head h2{margin:0 0 8px}.head p{margin:0;color:var(--mut)}
 .page{padding:40px 0 72px}
@@ -146,8 +146,8 @@ footer .w{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-betwee
 .pn a:hover{border-color:var(--gold);color:inherit}.pn small{display:block;color:var(--mut);font-size:13px}.pn .nx{text-align:right;grid-column:2}
 footer .cols{display:flex;flex-wrap:wrap;gap:10px 28px}
 @media(max-width:960px){.doc{grid-template-columns:minmax(0,1fr)}.toc{display:none}}
-@media(max-width:800px){.hero{padding:32px 0 40px}.hero .w{grid-template-columns:minmax(0,1fr);gap:24px}.hero .shot img{max-width:180px}.hero figcaption{font-size:13px}.band{padding:44px 0}}
-@media(max-width:700px){.nav .w{column-gap:8px;padding:0 16px}.nav .brand{font-size:15px;gap:8px}.nav img{width:26px;height:26px}.tools{gap:4px}.tools a,.tools button{min-width:32px;padding:0 6px}.tools{order:1}.js .tools .menu{display:inline-flex}.links{order:2;flex-basis:100%;flex-direction:column;gap:0;padding:0 0 10px;overflow:visible}.js .links{display:none}.js .nav.open .links{display:flex}.links a{font-size:15px;padding:11px 2px;border-bottom:0;border-top:1px solid #2b3360}.links a[aria-current]{color:var(--gold)}.hero .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hero .btns .btn{justify-content:center;padding:0 12px;text-align:center}.hero .btns .btn:first-child{grid-column:1/-1}.hero .btns .btn.sub{padding:6px 8px}.tl{display:grid;grid-template-columns:1fr 1fr;overflow:visible}.tl button{white-space:normal}.cmd code{font-size:12.5px}th:first-child,td:first-child{min-width:6.5em}th,td{padding:10px 12px}.demo pre{white-space:pre-wrap;font-size:12.5px;padding:18px}h2{font-size:23px}.pn{grid-template-columns:minmax(0,1fr)}.pn .nx{grid-column:1}.client{padding:16px}.tp{padding:16px}}
+@media(max-width:800px){.hero{padding:32px 0 40px}.hero .w{grid-template-columns:minmax(0,1fr);gap:24px}.hero figcaption{font-size:13px}.band{padding:44px 0}}
+@media(max-width:700px){.nav .w{column-gap:8px;padding:0 16px}.nav .brand{font-size:15px;gap:8px}.nav img{width:26px;height:26px}.tools{gap:4px}.tools a,.tools button{min-width:32px;padding:0 6px}.tools{order:1}.js .tools .menu{display:inline-flex}.links{order:2;flex-basis:100%;flex-direction:column;gap:0;padding:0 0 10px;overflow:visible}.js .links{display:none}.js .nav.open .links{display:flex}.links a{font-size:15px;padding:11px 2px;border-bottom:0;border-top:1px solid #2b3360}.links a[aria-current]{color:var(--gold)}.hero .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hero .btns .btn{justify-content:center;padding:0 12px;text-align:center}.hero .btns .btn:first-child{grid-column:1/-1}.hero .btns .btn.sub{padding:6px 8px}.tl{scrollbar-width:none;padding-right:32px;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent)}.tl::-webkit-scrollbar{display:none}.cmd code{font-size:12.5px}th:first-child,td:first-child{min-width:6.5em}th,td{padding:10px 12px}.demo pre{white-space:pre-wrap;font-size:12.5px;padding:18px}h2{font-size:23px}.pn{grid-template-columns:minmax(0,1fr)}.pn .nx{grid-column:1}.client{padding:16px}.tp{padding:16px}}
 @media(max-width:420px){.bx{display:none}}
 @media(max-width:340px){.nav .brand img{display:none}.nw{white-space:normal}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -191,7 +191,9 @@ JS = r'''
         b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1;
         document.getElementById(b.getAttribute('aria-controls')).hidden = !on;
       });
-      if (focus) t.focus();
+      if (focus) t.focus({preventScroll: true});
+      var row = t.parentNode;
+      row.scrollLeft = t.offsetLeft - row.offsetLeft - (row.clientWidth - t.offsetWidth) / 2;
     }
     tabs.forEach(function (b, i) {
       b.addEventListener('click', function () { show(b); });
@@ -503,8 +505,8 @@ MORE = [
  ('cursor', 'Cursor', f'''<ol><li>在 Cursor 的插件设置里，选择从 GitHub 仓库添加，填入：</li></ol>{cmd(REPO)}<ol start="2"><li>安装 <b>Miliastra Wonderland</b>，然后开一个新的 Agent 对话。</li></ol>''', ('https://cursor.com/docs/plugins', 'Cursor 插件说明')),
  ('kiro', 'Kiro', f'''<ol><li>打开 Powers 面板，添加自定义 Power，选择从 GitHub 导入，填入仓库地址：</li></ol>{cmd(GH)}<p>也可以<a href="{ZIP}">下载 ZIP</a> 解压，选里面有 <code>plugin.json</code> 的那个文件夹安装。</p>''', ('https://kiro.dev/docs/powers/installation/', 'Kiro Powers 安装说明')),
  ('antigravity', 'Google Antigravity', f'''<ol><li>在插件（Plugins）设置里选择从 GitHub 地址安装，填入：</li></ol>{cmd(GH)}<p>也可以<a href="{ZIP}">下载 ZIP</a> 解压后，从本地文件夹安装。</p>''', ('https://antigravity.google/docs/plugins', 'Antigravity 插件说明')),
- ('zcode', '智谱 ZCode', f'''<ol><li><a href="{ZIP}">下载 ZIP</a> 并解压到一个单独的文件夹。</li>
-<li>在设置的「插件」页添加市场，选择刚才解压的文件夹，然后安装 <b>Miliastra Wonderland</b>。</li><li>开一个新会话。</li></ol>''', None),
+ ('minimax', 'MiniMax Code', f'''<ol><li>打开插件市场，选择从 Git 仓库导入，填入仓库地址：</li></ol>{cmd(GH)}<ol start="2"><li>装好后开一个新对话。</li></ol>''', ('https://code.minimax.io/docs/code/agents/extensions.md', 'MiniMax Code 扩展说明')),
+ ('zcode', 'ZCode', f'''<ol><li>打开「插件市场」，点「添加 → 添加插件市场」，填入：</li></ol>{cmd(REPO)}<ol start="2"><li>在「个人」里找到 <b>Miliastra Wonderland</b>，点「安装」。</li><li>开一个新会话。</li></ol>''', ('https://zcode.z.ai/cn/docs/plugin', 'ZCode 插件说明')),
  ('other', '其他客户端', f'''<p>支持 Agent Plugins 插件标准、又能启动本地 MCP 的客户端，一般都能装：能填 GitHub 地址就填 <code>{REPO}</code>；只能导入文件的话，<a href="{ZIP}">下载 ZIP</a>，直接导入或解压后选有 <code>plugin.json</code> 的文件夹。</p>''', ('https://agent-plugins.org/', 'Agent Plugins 标准')),
 ]
 MORE_NAMES = '、'.join(n for i, n, _, _ in MORE if i != 'other')
@@ -512,6 +514,7 @@ CLIENT_LIST = 'ChatGPT/Codex、Claude 和 DeepSeek Harness（DSH），以及其�
 
 # ---------- index ----------
 DL = GH + '/raw/main/'
+SHORT = {'chatgpt': 'ChatGPT/Codex', 'claude': 'Claude', 'dsh': 'DSH', 'vscode': 'VS Code', 'antigravity': 'Antigravity'}
 hero = f'''<div class="hero"><div class="w"><div>
 <span class="eyebrow">Miliastra Wonderland · 开源 · 免费</span>
 <h1>用 AI 制作和开发<span class="nw">原神「千星奇域」关卡</span></h1>
@@ -552,17 +555,16 @@ body += band('准备', '开始前你需要', '三样东西，缺一样都用不�
 <div class="card"><b>2. 能使用本机工具的 AI</b><span>选择支持插件的客户端，允许当前会话访问作品文件夹。<a href="install.html#更多">可用客户端</a></span></div>
 <div class="card"><b>3. 要进游戏时再用编辑器</b><span>本地可以先检查玩法和界面。编辑器导入、联机和真机表现各自需要实测。</span></div>
 </div>''')
-TABS = [('chatgpt', 'ChatGPT/Codex'), ('claude', 'Claude'), ('dsh', 'DSH')]
-tabs = ''.join(f'<button type="button" role="tab" id="t-{i}" aria-controls="p-{i}" aria-selected="false">{n}</button>' for i, n in TABS) + '<button type="button" role="tab" id="t-more" aria-controls="p-more" aria-selected="false">更多</button>'
+TABS = [(c[0], SHORT.get(c[0], c[1])) for c in MAIN + MORE]
+tabs = ''.join(f'<button type="button" role="tab" id="t-{i}" aria-controls="p-{i}" aria-selected="false">{n}</button>' for i, n in TABS)
 panels = ''.join(f'<div class="tp" role="tabpanel" id="p-{i}" aria-labelledby="t-{i}"><h3>{n}</h3>{steps}</div>' for i, n, _, steps, _ in MAIN)
-panels += f'''<div class="tp" role="tabpanel" id="p-more" aria-labelledby="t-more"><h3>更多客户端</h3><p class="plain">{MORE_NAMES}，以及其他兼容 Agent Plugins 的客户端，都能装这个插件。每个客户端的步骤见<a href="install.html#更多">安装页</a>。</p>
-<p class="plain">客户端只能导入文件的话，<a href="{ZIP}">下载 ZIP</a>，直接导入，或者解压后选有 <code>plugin.json</code> 的文件夹。</p></div>'''
+panels += ''.join(f'<div class="tp" role="tabpanel" id="p-{i}" aria-labelledby="t-{i}"><h3>{n}</h3>{steps}<p>没有逐一实测，菜单名称以客户端自己的说明为准。</p></div>' for i, n, steps, _ in MORE)
 body += band('安装', '安装', f'选你用的 AI 客户端。装好后开一个新对话就能用。装之前先确认电脑上有 <a href="install.html#准备">Node.js 和 uv</a>，装不上看<a href="install.html#装不上">这里</a>。',
     f'<div class="itabs"><div class="tl" role="tablist" aria-label="选择 AI 客户端">{tabs}</div>{panels}</div>', ' alt')
 body += band('怎么开始', '把你的想法告诉 AI', '授权空文件夹或已有作品后，直接说需求。下面是同一段对话里可以接着说的话。', f'''<div class="grid">
-<div class="card"><b>先试一局</b><span>从你最想玩的部分开始。</span>{q('做个小朋友也能玩的花园邮局。看图案投信，送错不扣分。')}</div>
-<div class="card"><b>换一条规则</b><span>把不想变的感觉也告诉 AI。</span>{q('改成每局五封。送错时只摇一下，别扣分。')}</div>
-<div class="card"><b>说哪里不对</b><span>让 AI 按你遇到的情况重试。</span>{q('我连点两下好像多送了一封。帮我修好，其他规则都留着。')}</div>
+<div class="card"><b>先试一局</b><span>从你最想玩的部分开始。</span>{q('做一个三分钟的双人夺旗，抢到对方的旗子跑回家得一分。')}</div>
+<div class="card"><b>换一条规则</b><span>把不想变的感觉也告诉 AI。</span>{q('改成每局五分钟，得分规则别动。')}</div>
+<div class="card"><b>说哪里不对</b><span>让 AI 按你遇到的情况重试。</span>{q('我抢了一面旗跑回家，好像加了两分。帮我修好，其他规则都留着。')}</div>
 </div>''')
 body += band('常见问题', '还有疑问？', '会不会改坏关卡、支不支持 Mac、要不要联网、是不是官方插件……都在常见问题里。', '<div class="btns"><a class="btn" href="faq.html">看常见问题</a><a class="btn ghost" href="glossary.html">名词解释</a></div>', ' alt cta')
 ld_app = {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "千星奇域开发插件",
@@ -918,8 +920,8 @@ MORE_EN = [
  ('cursor', 'Cursor', f'''<ol><li>In Cursor's plugin settings, choose to add from a GitHub repository and enter:</li></ol>{cmd(REPO)}<ol start="2"><li>Install <b>Miliastra Wonderland</b>, then start a new Agent conversation.</li></ol>''', ('https://cursor.com/docs/plugins', 'Cursor plugins')),
  ('kiro', 'Kiro', f'''<ol><li>Open the Powers panel, add a custom Power, choose to import from GitHub and enter the repository URL:</li></ol>{cmd(GH)}<p>You can also <a href="{ZIP}">download the ZIP</a>, extract it, and install the folder that contains <code>plugin.json</code>.</p>''', ('https://kiro.dev/docs/powers/installation/', 'Kiro Powers installation')),
  ('antigravity', 'Google Antigravity', f'''<ol><li>In the Plugins settings, choose to install from a GitHub URL and enter:</li></ol>{cmd(GH)}<p>You can also <a href="{ZIP}">download the ZIP</a>, extract it and install from the local folder.</p>''', ('https://antigravity.google/docs/plugins', 'Antigravity plugins')),
- ('zcode', 'Zhipu ZCode', f'''<ol><li><a href="{ZIP}">Download the ZIP</a> and extract it to a folder of its own.</li>
-<li>On the Plugins page in settings, add a marketplace, choose the folder you just extracted, then install <b>Miliastra Wonderland</b>.</li><li>Start a new session.</li></ol>''', None),
+ ('minimax', 'MiniMax Code', f'''<ol><li>Open the plugin marketplace, choose to import from a Git repository and enter the repository URL:</li></ol>{cmd(GH)}<ol start="2"><li>When it is installed, start a new conversation.</li></ol>''', ('https://code.minimax.io/docs/code/agents/extensions.md', 'MiniMax Code extensions')),
+ ('zcode', 'ZCode', f'''<ol><li>Open Plugin Marketplace, choose "Add → Add plugin marketplace" and enter:</li></ol>{cmd(REPO)}<ol start="2"><li>Find <b>Miliastra Wonderland</b> under "Personal" and click "Install".</li><li>Start a new session.</li></ol>''', ('https://zcode.z.ai/en/docs/plugin', 'ZCode plugins')),
  ('other', 'Other clients', f'''<p>Clients that support the Agent Plugins standard and can start a local MCP server can usually install it: if you can enter a GitHub address, enter <code>{REPO}</code>; if you can only import files, <a href="{ZIP}">download the ZIP</a> and import it directly, or extract it and choose the folder that contains <code>plugin.json</code>.</p>''', ('https://agent-plugins.org/', 'Agent Plugins standard')),
 ]
 MORE_NAMES_EN = ', '.join(n for i, n, _, _ in MORE_EN if i != 'other')
@@ -962,16 +964,15 @@ body += band('prepare', 'What you need', 'Three things. Without any one of them 
 <div class="card"><b>2. AI with local tools</b><span>Choose a compatible client and authorize the project folder. <a href="install.html#more">More clients</a></span></div>
 <div class="card"><b>3. The editor for in-game tests</b><span>Try a local preview first. Import, multiplayer and device behavior need separate verification.</span></div>
 </div>''')
-tabs = ''.join(f'<button type="button" role="tab" id="t-{i}" aria-controls="p-{i}" aria-selected="false">{n}</button>' for i, n in TABS) + '<button type="button" role="tab" id="t-more" aria-controls="p-more" aria-selected="false">More</button>'
+tabs = ''.join(f'<button type="button" role="tab" id="t-{i}" aria-controls="p-{i}" aria-selected="false">{n}</button>' for i, n in ((c[0], SHORT.get(c[0], c[1])) for c in MAIN_EN + MORE_EN))
 panels = ''.join(f'<div class="tp" role="tabpanel" id="p-{i}" aria-labelledby="t-{i}"><h3>{n}</h3>{steps}</div>' for i, n, _, steps, _ in MAIN_EN)
-panels += f'''<div class="tp" role="tabpanel" id="p-more" aria-labelledby="t-more"><h3>More clients</h3><p class="plain">{MORE_NAMES_EN}, and other clients compatible with Agent Plugins, can all install this plugin. See the <a href="install.html#more">install page</a> for each client's steps.</p>
-<p class="plain">If your client can only import files, <a href="{ZIP}">download the ZIP</a> and import it, or extract it and choose the folder that contains <code>plugin.json</code>.</p></div>'''
+panels += ''.join(f'<div class="tp" role="tabpanel" id="p-{i}" aria-labelledby="t-{i}"><h3>{n}</h3>{steps}<p>Not tested one by one. Menu names follow the client\'s own documentation.</p></div>' for i, n, steps, _ in MORE_EN)
 body += band('install', 'Install', 'Choose your AI client. Once installed, start a new conversation and it\'s ready. Before installing, make sure <a href="install.html#prepare">Node.js and uv</a> are on your computer. If it won\'t install, look <a href="install.html#troubleshoot">here</a>.',
     f'<div class="itabs"><div class="tl" role="tablist" aria-label="Choose an AI client">{tabs}</div>{panels}</div>', ' alt')
 body += band('start', 'Tell the AI what you want to play', 'Open an empty folder or your project. Follow up in the same conversation.', f'''<div class="grid">
-<div class="card"><b>Start small</b><span>Describe what matters to you.</span>{q("Make a garden post office. Match pictures on the letters and boxes. A mistake costs nothing.")}</div>
-<div class="card"><b>Revise a rule</b><span>Keep the good parts.</span>{q("Give me five letters per round. Shake the box on a mistake, with no penalty.")}</div>
-<div class="card"><b>Describe a problem</b><span>Ask AI to reproduce what you saw.</span>{q("I think a double tap delivers two letters. Fix that and keep the other rules.")}</div>
+<div class="card"><b>Start small</b><span>Describe what matters to you.</span>{q("Make a three-minute capture the flag for two. Grab the other flag and run it home to score.")}</div>
+<div class="card"><b>Revise a rule</b><span>Keep the good parts.</span>{q("Make each round five minutes. Keep the scoring as it is.")}</div>
+<div class="card"><b>Describe a problem</b><span>Ask AI to reproduce what you saw.</span>{q("I ran one flag home and got two points. Fix that and keep the other rules.")}</div>
 </div>''')
 body += band('questions', 'Still have questions?', 'Will it break my level, does it support Mac, does it need the internet, is it official… it\'s all in the FAQ.', '<div class="btns"><a class="btn" href="faq.html">Read the FAQ</a><a class="btn ghost" href="glossary.html">Glossary</a></div>', ' alt cta')
 ld_app_en = dict(ld_app, name="Miliastra Wonderland Plugin", alternateName=["千星奇域开发插件", "千星奇域插件", "dsh-miliastra-wonderland"],
@@ -1284,7 +1285,7 @@ RAW = 'https://raw.githubusercontent.com/savormundane/miliastra-wonderland-plugi
 
 - 仓库：{GH}
 - 每个页面都有 Markdown 版：把网址末尾的 .html 换成 .md，目录页用 index.md（例如 {BASE}index.md、{BASE}tutorials/index.md）。英文页在 en/ 下。
-- 支持的客户端：主要支持 ChatGPT/Codex、Claude/Claude Code、DeepSeek Harness（DSH），每次发版实测；更多客户端（VS Code/GitHub Copilot、Cursor、Kiro、Google Antigravity、智谱 ZCode 等兼容 Agent Plugins 标准的）也能安装。
+- 支持的客户端：主要支持 ChatGPT/Codex、Claude/Claude Code、DeepSeek Harness（DSH），每次发版实测；更多客户端（VS Code/GitHub Copilot、Cursor、Kiro、Google Antigravity、MiniMax Code、ZCode 等兼容 Agent Plugins 标准的）也能安装。
 - 开发需要 Node.js 22+（DSH 需 24.9+）、CPython 3.11–3.14 和适用于当前平台的依赖二进制包。可用 uv 自动准备 Python 和依赖。
 - 无桌面环境可生成预览和回放，运行自动试玩。亲手试玩在本机浏览器里打开。
 - DSH 安装：在 DeepSeek Harness「插件 → 添加插件」输入 npm 包名 dsh-miliastra-wonderland 并启用；DSH 0.3 需要插件 1.4.5 或更新版本。

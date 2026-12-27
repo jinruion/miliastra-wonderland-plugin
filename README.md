@@ -19,7 +19,7 @@ Miliastra Wonderland 是面向原神「千星奇域」创作者的非官方 AI �
 >
 > **做好了作品？** 希望帮助插件改进和帮助其他创作者开发，欢迎分享你的关卡、资产和节点图（GIL、GIA文件）到[社区资产库](https://savormundane.github.io/miliastra-wonderland-hub/share.html)。
 
-[快速开始](#快速开始) · [安装](#安装) · [可以做什么](#可以做什么) · [更多文档](#更多文档) · [插件官网](https://savormundane.github.io/miliastra-wonderland-plugin/)
+[快速开始](#快速开始) · [可以做什么](#可以做什么) · [安装](#安装) · [更多文档](#更多文档) · [插件官网](https://savormundane.github.io/miliastra-wonderland-plugin/)
 
 ## 快速开始
 
@@ -28,6 +28,17 @@ Miliastra Wonderland 是面向原神「千星奇域」创作者的非官方 AI �
 > 做一个三分钟的双人夺旗，抢到对方的旗子跑回家得一分。
 
 试过以后，想改哪里接着说，每次改动都会另存一份。[跟着教程做](samples/creator-demos/README.md) · [试玩与反馈](references/workflows/playtest-recording.md)
+
+## 可以做什么
+
+| Skill | 适用任务 |
+| --- | --- |
+| [Miliastra Editor](skills/miliastra-editor/SKILL.md) | 查平台规则、客户端 Lua API，以及模型、模板、音效和特效资源；定位工程里的对象；从一句话做出可试玩的原型；编写和检查界面 Lua，在浏览器里试玩；搭建静态布景。 |
+| [Miliastra Graph Code](skills/miliastra-graph-code/SKILL.md) | 查节点签名、端口和事件；编写和检查服务端、客户端节点图及复合节点，编译成 GIA；需要时挂进已有关卡。 |
+| [Miliastra GIL](skills/miliastra-gil/SKILL.md) | 查看关卡 GIL 和资源 GIA 里的对象、变量和引用；审计类型、引用和编辑器上限；比较两个版本的差异；把节点图、脚本和界面接进已有关卡，审阅修改计划后另存副本并核对。 |
+| [Miliastra Assets](skills/miliastra-assets/SKILL.md) | 把 PNG 或 GEIMG 图层做成界面图标和拟 L2D 分层动画；按控件预算比较画质和控件数；预览效果，生成可挂载的 Lua。 |
+
+[从翠鸟原图做到翼缘动画](samples/creator-demos/png/README.md#翠鸟胸针) · [用白盒拼一台机甲](samples/creator-demos/mech/README.md) · [审阅并另存 GIL](samples/creator-demos/gil/README.md#审阅并另存) · [排查 Lua 报错](samples/creator-demos/lua/README.md)
 
 ## 安装
 
@@ -44,21 +55,6 @@ Miliastra Wonderland 是面向原神「千星奇域」创作者的非官方 AI �
 Windows x64 提供最完整的体验。云端 Linux 等环境也可用于开发。 [运行要求](docs/installation.md#运行要求) · [安装自检](docs/installation.md#安装自检)
 
 **当前版本 `1.8.1`**。 [发行与下载](https://github.com/savormundane/miliastra-wonderland-plugin/releases/tag/v1.8.1) · [版本记录](CHANGELOG.md)
-
-## 可以做什么
-
-| Skill | 适用任务 |
-| --- | --- |
-| [Miliastra Editor](skills/miliastra-editor/SKILL.md) | 查平台规则、客户端 Lua API，以及模型、模板、音效和特效资源；定位工程里的对象；从一句话做出可试玩的原型；编写和检查界面 Lua，在浏览器里试玩；搭建静态布景。 |
-| [Miliastra Graph Code](skills/miliastra-graph-code/SKILL.md) | 查节点签名、端口和事件；编写和检查服务端、客户端节点图及复合节点，编译成 GIA；需要时挂进已有关卡。 |
-| [Miliastra GIL](skills/miliastra-gil/SKILL.md) | 查看关卡 GIL 和资源 GIA 里的对象、变量和引用；审计类型、引用和编辑器上限；比较两个版本的差异；把节点图、脚本和界面接进已有关卡，审阅修改计划后另存副本并核对。 |
-| [Miliastra Assets](skills/miliastra-assets/SKILL.md) | 把 PNG 或 GEIMG 图层做成界面图标和拟 L2D 分层动画；按控件预算比较画质和控件数；预览效果，生成可挂载的 Lua。 |
-
-| 二维：图片拼成界面图标 | 三维：白盒拼成机甲 |
-| --- | --- |
-| [![同一枚翠鸟胸针的三种做法。左为 3350 个矩形逐像素还原，中为 240 个旋转图元拟合，右为 115 个文本框运行挂载脚本的素材预览。下排放大同一处羽翼。](samples/creator-demos/png/kingfisher-comparison.png)](samples/creator-demos/png/README.md#翠鸟胸针) | [![同一台原创机甲的三张插件三维预览。左为按部件拆开的 994 个白盒零件，中为拼成一个元件的整机，拄灯戟、举盾，右为头胸近景，斜面装甲由三棱柱和长方体拼出。](samples/creator-demos/mech/preview.png)](samples/creator-demos/mech/README.md) |
-
-[从翠鸟原图做到翼缘动画](samples/creator-demos/png/README.md#翠鸟胸针) · [用白盒拼一台机甲](samples/creator-demos/mech/README.md) · [审阅并另存 GIL](samples/creator-demos/gil/README.md#审阅并另存) · [排查 Lua 报错](samples/creator-demos/lua/README.md)
 
 ## 参与项目
 
@@ -78,11 +74,6 @@ Windows x64 提供最完整的体验。云端 Linux 等环境也可用于开发�
 - **技术参考**。平台资料来源、文件格式、工具流程和验证范围。[参考目录](references/README.md)
 
 ## 致谢
-
-**3D 场景与动画**
-
-- 感谢 Interverse 分享[多视角与贴图处理](https://github.com/Interverse/miliastra-3d-model-to-gia)、[装饰拆分](https://github.com/Interverse/miliastra-decoration-splitter)和[动画烘焙](https://github.com/Interverse/miliastra-animator)的做法。
-- 感谢[星构](https://github.com/Crazyfourrrrrrrrrrr/XingGou)记录静态布设的验证过程，感谢 [Miliastra-Tools](https://github.com/Ayn1631/Miliastra-Tools)展示整组锚点的处理。[研究参考](THIRD_PARTY_NOTICES.md#参考研究)
 
 **平台资料**
 
@@ -122,6 +113,8 @@ Windows x64 提供最完整的体验。云端 Linux 等环境也可用于开发�
 - 感谢 XingGou 分享静态 GIA 和坐标转换的研究。[XingGou](https://github.com/Crazyfourrrrrrrrrrr/XingGou)
 - 感谢 Miliastra-Tools 分享白盒枢轴的做法。[Miliastra-Tools](https://github.com/Ayn1631/Miliastra-Tools)
 - 感谢 miliastra-3d-model-to-gia 公开编辑器导出的元件 GIA 样本。[miliastra-3d-model-to-gia](https://github.com/Interverse/miliastra-3d-model-to-gia)
+- 感谢 miliastra-decoration-splitter 分享把元件里的装饰拆成独立物件的做法。[miliastra-decoration-splitter](https://github.com/Interverse/miliastra-decoration-splitter)
+- 感谢 miliastra-animator 分享把联动动画烘焙成独立轨迹的思路。[miliastra-animator](https://github.com/Interverse/miliastra-animator)
 
 </details>
 
