@@ -62,7 +62,9 @@ def named(token, value, words):
         key, content = split_types(token[2:-1])
         return {named(key, one, words): named(content, two, words) for one, two in value or ()}
     if struct_of(token) and not token.startswith('L<'):
-        return {name: named(kind, item, words) for (name, kind), item in zip(members(words, struct_of(token)), value or ())}
+        # An entity member, like an entity variable, has no initial value to show.
+        return {name: named(kind, item, words) for (name, kind), item in zip(members(words, struct_of(token)), value or ())
+                if kind not in ENTITIES}
     return bool(value) if token == 'Bol' else value
 
 
@@ -273,7 +275,9 @@ def read(code, record, words, *, new=False):
     """The nodes and variables an edited file stands for. A new graph has no earlier state to name."""
     composite = owner(words, record['id']) if record['kind'] != 'ordinary' else None
     head, tree = heading_of(code), ast.parse(code)
-    listed = read_variables(tree, words)
+    # Names already stored stand as they are, however long: levels made outside the editor hold longer ones.
+    stored = set() if new else {read_variable(raw, words).name for raw in vals(fields(record['raw']), 6) if raw}
+    listed = read_variables(tree, words, stored)
     reader = Reader(code, words, kind_of(record), composite, listed, new if isinstance(new, ast.Module) else tree, bool(new),
                     FILTERS.get(get(get(record['raw'], 1, default=b''), 2, 0)))
     if new:
@@ -288,7 +292,7 @@ def read(code, record, words, *, new=False):
     return File(reader.read(), listed, head, reader)
 
 
-def read_variables(tree, words):
+def read_variables(tree, words, stored=frozenset()):
     found = []
     for item in tree.body:
         target = item.targets[0] if isinstance(item, ast.Assign) else item.target if isinstance(item, ast.AnnAssign) else None
@@ -306,7 +310,7 @@ def read_variables(tree, words):
                     kind = f"{kind}:{given['struct_name']}"
                 token = words.type_token(kind)
                 variable = Variable(given['name'], token, starting(token, given.get('default_value')), bool(given.get('is_exposed')))
-                if len(variable.name) > 20:
+                if len(variable.name) > 20 and variable.name not in stored:
                     raise ValueError(f'变量名「{variable.name}」超过 20 个字。')
                 if variable.name in {other.name for other in found}:
                     raise ValueError(f'变量「{variable.name}」写了两次。')

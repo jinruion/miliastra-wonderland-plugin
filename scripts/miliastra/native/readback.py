@@ -17,6 +17,7 @@ from level_inventory import container, fields, unique, vals
 from miliastra.native.component_views import PARTS, PLACED, UNIT
 from miliastra.native.components import Problem
 from miliastra.native.core import get
+from miliastra.native.scene import CHARACTER_MODEL, LEVEL_ENTITY, PLAYER_MODEL  # noqa: F401 (named here for readers of a level)
 from miliastra.native.record_views import ACHIEVEMENT, CAMERA, CONFIGS, LEADERBOARD, PATH, SCORE_GROUP, TIMER
 from miliastra.native.scene_edits import patch_fields
 from miliastra.native.section_views import CONTROL, SETTINGS
@@ -68,7 +69,6 @@ class Names:
 
 # ---- where every kind of record is kept ----
 
-LEVEL_ENTITY, PLAYER_MODEL, CHARACTER_MODEL = 1094713345, 1000000, 1000001
 # table: (section, the page inside it, the field of its rows, the field of a row's number)
 TABLES = {'template': (4, None, 1, 1), 'entity': (5, None, 1, 1), 'stage': (8, None, 1, 1), 'config': (15, None, 1, 1), 'mirror': (16, None, 1, 2), 'camera': (18, None, 1, 1),
           'path': (32, None, 1, 1), 'timer': (12, None, 1, None), 'score_group': (25, 2, 501, 1), 'achievement': (25, 3, 4, 1), 'leaderboard': (25, 4, 3, 1),

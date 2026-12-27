@@ -375,14 +375,14 @@ def index_with_records(data, namespace='level', *, include_scene, include_gamepl
 
 def build_scene(data, namespace='level'):
     """Index the scene and serialized mounts without interpreting graph ports."""
-    from miliastra.native.scene import GIL_HEADER, STATIC_GIA_HEADER, identified_records, spatial_objects, typed_record
+    from miliastra.native.scene import GIL_HEADER, STATIC_GIA_HEADER, builtin_role, identified_records, spatial_objects, typed_record
 
     header, root = container(data)
     if header[1:4] not in (GIL_HEADER, STATIC_GIA_HEADER):
         raise ValueError('Scene scope requires calibrated GIL or GIA framing')
     fmt = 'gil' if header[1:4] == GIL_HEADER else 'gia'
     unresolved = []
-    spatial = spatial_objects(header, root, unresolved)
+    spatial = spatial_objects(header, root, unresolved, creatures=True)
     objects, references, issues = [], [], []
     seen = set()
 
@@ -428,7 +428,8 @@ def build_scene(data, namespace='level'):
                         name = get(get(label or b'', 11, default=b''), 1, default=b'').decode('utf-8')
                     except ValueError as exc:
                         unresolved.append({'section': section, 'id': ident, 'error': str(exc)})
-                source = obj(kind, ident, name, section=section, spatial=detail)
+                role = None if detail else builtin_role(section, raw)
+                source = obj(kind, ident, name, section=section, spatial=detail, **({'builtin': role} if role else {}))
                 for part in (detail or {}).get('decorations', []):
                     target = obj('decoration', part['id'], part['name'], (kind, ident),
                                  section=27, owner_section=section, owner_id=ident, spatial=part)
