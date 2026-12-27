@@ -828,6 +828,30 @@ class NativeWorkflowTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_asset_detail_shows_both_fits_even_when_a_grid_is_exact(self):
+        source = self.project / 'badge.png'
+        badge = Image.new('RGBA', (12, 10), '#498abc')
+        badge.paste('#fedcba', (3, 4, 9, 8))
+        badge.save(source)
+
+        async def run():
+            async with Client(self.server) as client:
+                result = await client.call_tool('asset_preview', {
+                    'input': source.name, 'output': 'review', 'max_controls': 6,
+                    'detail': {'regions': [[0, 0, 1, 1, 2], [3, 4, 6, 4, 3]]},
+                })
+                self.assertFalse(result.is_error, result)
+                review = result.structured_content['result']
+                self.assertEqual(review['detail'], {'side': 640, 'regions': [[0, 0, 1, 1, 2], [3, 4, 6, 4, 3]]})
+                self.assertIn('普通图元 · shapes-6', result.content[0].text)
+                self.assertIn('高精度图元 · shapes-detail-6', result.content[0].text)
+                self.assertIn('原图区域 [3, 4, 6, 4]', result.content[0].text)
+                self.assertEqual(result.content[1].type, 'image')
+                with Image.open(BytesIO(b64decode(result.content[1].data))) as sheet:
+                    self.assertEqual(sheet.getpixel((15, sheet.height - 39)), (254, 220, 186))
+
+        asyncio.run(run())
+
     def test_asset_generate_uses_reviewed_candidate_and_protects_inputs(self):
         source = self.project / "透明 检查点.png"
         shutil.copyfile(PLUGIN / "samples/creator-demos/png/checkpoint-marker.png", source)

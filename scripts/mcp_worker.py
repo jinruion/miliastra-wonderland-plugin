@@ -49,7 +49,7 @@ def asset_comparison(output, report):
     """Compare the rasterized source and candidates on the same display canvas."""
     from io import BytesIO
     from PIL import Image, ImageDraw, ImageFont
-    from miliastra.assets.pipeline import candidate_is_usable
+    from miliastra.assets.pipeline import candidate_is_usable, display_box
 
     candidates = report['candidates']
     foreground = report['has_foreground']
@@ -63,7 +63,17 @@ def asset_comparison(output, report):
         best_label = ('Offline preview', '离线参考')
     panels = [('Source', '输入原图', output / report['display_source'], None),
               (*best_label, output / best['display_preview'], best)]
-    if report['target'] == 'compare' and picks:
+    refined = next((row for row in candidates if 'detail' in row['parameters']), None)
+    if refined:
+        normal = next(row for row in candidates if row['name'] == f"shapes-{refined['parameters']['max_controls']}")
+        panels = [panels[0], ('Standard', '普通图元', output / normal['display_preview'], normal),
+                  ('Detail', '高精度图元', output / refined['display_preview'], refined)]
+        for name in (picks if report['target'] == 'compare' else picks[:1]):
+            if name not in (normal['name'], refined['name']):
+                row = next(row for row in candidates if row['name'] == name)
+                label = ('Text data', '文本编码参考') if 'text_mode' in row['parameters'] else best_label
+                panels.append((*label, output / row['display_preview'], row))
+    elif report['target'] == 'compare' and picks:
         panels = panels[:1]
         for kind, en, zh in [('image','Image template','图片模板'), ('textbox','Text data','文本编码参考')]:
             name = report['by_template'].get(kind)
@@ -84,8 +94,17 @@ def asset_comparison(output, report):
     padding, gap = 14, 1
     width, height = report['display_size']
     size, scale_note = _chat_image_size(width, height)
-    panel_width = max(144, size[0] + padding * 2)
-    board = Image.new('RGB', ((panel_width + gap) * len(panels) - gap, size[1] + 74), '#26323b')
+    views = [(None, size)]
+    regions = report.get('detail', {}).get('regions')
+    if regions:
+        region = max(regions, key=lambda r: r[4])
+        box = display_box(region, report['source_size'], report['display_size'])
+        spans = box[2] - box[0], box[3] - box[1]
+        views.append((box, tuple(max(1, round(n * 224 / max(spans))) for n in spans)))
+        scale_note += f'。下排为权重最高的原图区域 {region[:4]} 的局部对照'
+    panel_width = max(144, max(view[0] for _, view in views) + padding * 2)
+    panel_height = sum(view[1] for _, view in views) + 74 + (len(views) - 1) * padding
+    board = Image.new('RGB', ((panel_width + gap) * len(panels) - gap, panel_height), '#26323b')
     draw = ImageDraw.Draw(board)
     font_path = _comparison_font_path()
     try:
@@ -99,17 +118,21 @@ def asset_comparison(output, report):
         left = i * (panel_width + gap)
         draw.rectangle((left, 0, left + panel_width - 1, board.height - 1), fill='#152129')
         draw.text((left + padding, 9), role if font_path else label, font=title, fill='#f5f8f8')
-        canvas = Image.new('RGB', size, '#c5cdce')
-        squares = ImageDraw.Draw(canvas)
-        tile = 14
-        for y in range(0, size[1], tile):
-            for x in range((y // tile % 2) * tile, size[0], tile * 2):
-                squares.rectangle((x, y, x + tile - 1, y + tile - 1), fill='#b9c2c3')
+        top = 37
         with Image.open(path) as image:
-            method = Image.Resampling.BOX if max(image.size) > max(size) else Image.Resampling.NEAREST
-            layer = image.convert('RGBA').resize(size, method)
-            canvas.paste(layer, (0, 0), layer)
-        board.paste(canvas, (left + (panel_width - size[0]) // 2, 37))
+            for crop, view in views:
+                canvas = Image.new('RGB', view, '#c5cdce')
+                squares = ImageDraw.Draw(canvas)
+                tile = 14
+                for y in range(0, view[1], tile):
+                    for x in range((y // tile % 2) * tile, view[0], tile * 2):
+                        squares.rectangle((x, y, x + tile - 1, y + tile - 1), fill='#b9c2c3')
+                part = image.crop(crop) if crop else image
+                method = Image.Resampling.BOX if max(part.size) > max(view) else Image.Resampling.NEAREST
+                layer = part.convert('RGBA').resize(view, method)
+                canvas.paste(layer, (0, 0), layer)
+                board.paste(canvas, (left + (panel_width - view[0]) // 2, top))
+                top += view[1] + padding
         if row is None:
             w, h = report['source_size']
             detail = f'显示 {width} × {height}' if font_path else f'{width} x {height} px'
@@ -132,7 +155,7 @@ def asset_comparison(output, report):
                 caption += ' · 全透明'
             elif not count:
                 caption += ' · 未保留前景'
-        draw.text((left + padding, size[1] + 47), detail, font=small, fill='#c9d7d8')
+        draw.text((left + padding, board.height - 27), detail, font=small, fill='#c9d7d8')
         captions.append(caption)
     with BytesIO() as data:
         board.save(data, format='PNG')
@@ -430,7 +453,7 @@ def main():
         elif op == 'asset_preview':
             from miliastra.assets.pipeline import preview
             output = Path(args['output'])
-            settings = {key: args[key] for key in ('max_controls', 'display', 'alpha_min', 'control_context', 'target', 'max_bytes') if key in args}
+            settings = {key: args[key] for key in ('max_controls', 'display', 'alpha_min', 'control_context', 'target', 'max_bytes', 'detail') if key in args}
             try:
                 image_format = None if Path(args['input']).suffix.lower() == '.json' else 'PNG'
                 result = preview(args['input'], output, image_format=image_format, explore=True,

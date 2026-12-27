@@ -300,6 +300,50 @@ class WiderLevelTests(unittest.TestCase):
 class PictureTests(unittest.TestCase):
     """Pictures of the interface: on the screen and as the face of a button, drawn with controls and changed in place."""
 
+    def test_picture_detail_is_part_of_the_saved_drawing(self):
+        from unittest.mock import patch
+        from PIL import Image
+        from miliastra.assets import shapes
+
+        with tempfile.TemporaryDirectory() as folder:
+            tmp = Path(folder)
+            Image.new('RGB', (40, 20), '#224466').save(tmp / 'mark.png')
+            mark = {'picture': 'mark.png', 'size': [80, 40], 'shapes': 8}
+            left = {'side': 640, 'regions': [[0, 0, 10, 12, 3]]}
+            right = {'side': 640, 'regions': [[30, 0, 10, 12, 3]]}
+            hud = [{**mark, 'name': '图案', 'detail': left}, {**mark, 'name': '按钮', 'button': '选取', 'detail': right}]
+            game = {'schema': 'miliastra-game/v1', 'name': '图案', 'ui': {'hud': hud}}
+            write_json(tmp / 'game.json', game)
+            with patch.object(shapes, 'drawing', wraps=shapes.drawing) as draw:
+                expand(tmp / 'game.json', tmp / 'first')
+                self.assertCountEqual([c.kwargs['detail']['regions'] for c in draw.call_args_list], [left['regions'], right['regions']])
+                hud[0]['detail'] = {'side': 512, 'regions': left['regions']}
+                write_json(tmp / 'game.json', game)
+                draw.reset_mock()
+                expand(tmp / 'game.json', tmp / 'second', tmp / 'first')
+                draw.assert_called_once()
+                self.assertEqual(draw.call_args.kwargs['detail']['side'], 512)
+            operations = read_json(tmp / 'second/native.json')['operations']
+            self.assertNotIn('detail', next(op for op in operations if op['op'] == 'native_hud')['controls'][0])
+
+    def test_picture_detail_requires_a_bitmap_and_source_coordinates(self):
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as folder:
+            tmp = Path(folder)
+            Image.new('RGB', (16, 16), '#448866').save(tmp / 'mark.png')
+            write_json(tmp / 'mark.json', {'elements': [{'type': 'rectangle', 'size': [16, 16]}]})
+            for n, (item, reason) in enumerate((
+                ({'picture': 'mark.png', 'detail': None}, 'detail'),
+                ({'picture': 'mark.png', 'size': [80, 80], 'detail': {'regions': [[0, 0, 18, 9, 2]]}}, 'picture'),
+                ({'picture': 'mark.json', 'detail': {}}, 'detail'),
+                ({'button': '开始', 'detail': {}}, 'detail'),
+                ({'picture': 'mark.png', 'shapes': 1001, 'detail': {}}, '1000'),
+            )):
+                with self.subTest(item=item), self.assertRaisesRegex(ValueError, reason):
+                    expand(tmp / 'game.json', tmp / str(n), candidate={
+                        'schema': 'miliastra-game/v1', 'name': '图案', 'ui': {'hud': [{'name': '图案', **item}]}})
+
     def test_pictures_go_into_the_level_and_change_under_the_same_ids(self):
         from PIL import Image, ImageDraw
         from game_build import build

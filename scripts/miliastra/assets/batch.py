@@ -38,7 +38,7 @@ def preview(path, output):
         if type(weight) not in (int, float) or not 0 < weight <= sys.float_info.max:
             raise ValueError('Asset weight must be positive and finite: ' + item['key'])
         schema(item.get('options', {}), ('target', 'width', 'height', 'step', 'colors', 'alpha_min',
-                                         'max_controls', 'columns', 'max_bytes', 'cell', 'fit'))
+                                         'max_controls', 'columns', 'max_bytes', 'cell', 'fit', 'detail'))
 
     inputs = ProductionInputs({str(path): sha(raw)})
     with output_directory(output) as stage:

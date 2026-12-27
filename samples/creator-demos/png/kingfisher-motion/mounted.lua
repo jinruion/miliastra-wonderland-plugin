@@ -17,17 +17,28 @@ end)(),
 return {["w"]=192,["h"]=192,["palette"]={{255,191,86,65},{255,222,150,140},{255,247,212,232},{242,255,249,207},{255,255,246,252}},["shapes"]={{100002,19.0,62.0,17.6,8.2,-13.750987083139757,1},{100002,19.0,62.0,10.8,4.7,-13.750987083139757,2},{100002,19.0,62.0,13.6,1.7,-13.750987083139757,3},{100002,19.0,62.0,9.4,1.52,75.63042895726866,4},{100002,19.0,62.0,3.1,3.1,-0.0,5}}}
 end)(),
 }
--- Calibrated with the Windows Beyond block glyph at font size 32.
+-- Block glyph metrics measured in the Windows software preview.
 local function layoutTextRow(control, row, cellX, cellY, width, height)
-    local singlePixel = cellY == 1
-    local advance, inkHeight = 22.67, singlePixel and 32 or 34
-    local sx, sy = cellX / advance, cellY / inkHeight
-    local px = row.x * cellX - width / 2 - 2 * sx
-    local py = height / 2 - row.y * cellY + (singlePixel and 4 or 2.5) * sy
+    -- Snap shared grid boundaries to pixels, including rows that span a fractional
+    -- number of display pixels. Keep the entire block centred as a unit.
+    local x, y = row.x * cellX, row.y * cellY
+    local left, top = width / 2, height / 2
+    if cellX >= 1 and cellY >= 1 then
+        local x0, y0 = math.floor(x + 0.5), math.floor(y + 0.5)
+        cellX = (math.floor((row.x + row.width) * cellX + 0.5) - x0) / row.width
+        cellY = math.floor((row.y + 1) * cellY + 0.5) - y0
+        x, y = x0, y0
+        left, top = math.floor(left + 0.5), math.floor(top + 0.5)
+    end
+    local compact = row.fontSize == 28
+    local advance = MOUNT.glyph_advance or (compact and 20 or 23)
+    local sx, sy = cellX / advance, cellY / (compact and 32 or 34)
+    local px = x - left
+    local py = top - y + (compact and 10 or 11) * sy
     control:SetAnchorMin(0.5, 0.5)
     control:SetAnchorMax(0.5, 0.5)
     control:SetPivot(0, 1)
-    control:SetSizeDelta(row.width * advance + 6, 54)
+    control:SetSizeDelta(row.width * math.max(23, advance) + 6, 54)
     control:SetLocalScale(sx, sy, 1)
     control:SetAnchoredPosition(px, py)
     control.horizontalAlignment = Enum.TextHorizontalAlignment.Left
