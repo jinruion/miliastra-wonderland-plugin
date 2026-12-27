@@ -263,19 +263,23 @@ class NativeWorkflowTests(unittest.TestCase):
                                'mcp', 'schema', *operation]
                     exported = await asyncio.to_thread(subprocess.check_output, command, encoding='utf-8')
                     self.assertEqual(json.loads(exported), expected)
+                builders = {"scene_preview", "scene_build", "produce", "verify"}
+                writes = {
+                    "graph_build", "scene_catalogue", "asset_preview", "asset_generate", "asset_fit",
+                    "test_creation", "create_game", "native_apply", "native_plan", "simulate", "experiment_run",
+                }
+                self.assertTrue((builders | writes) <= tools.keys())
                 for tool in tools.values():
                     with self.subTest(tool=tool.name):
                         self.assertTrue(tool.description)
                         self.assertIsNotNone(tool.annotations)
+                        hints = tool.annotations.model_dump(by_alias=True)
+                        self.assertIs(hints["readOnlyHint"], tool.name not in (builders | writes))
+                        self.assertIs(hints["openWorldHint"], tool.name in builders)
+                        self.assertIs(hints["destructiveHint"], tool.name in builders)
                         for name, schema in tool.input_schema["properties"].items():
                             self.assertTrue(schema.get("description"), name)
 
-                annotations = {name: tool.annotations.model_dump(by_alias=True) for name, tool in tools.items()}
-                self.assertTrue(annotations["docs_search"]["readOnlyHint"])
-                self.assertFalse(annotations["asset_preview"]["readOnlyHint"])
-                self.assertFalse(annotations["asset_preview"]["destructiveHint"])
-                self.assertFalse(annotations["experiment_run"]["readOnlyHint"])
-                self.assertTrue(annotations["experiment_compare"]["readOnlyHint"])
                 self.assertIn("observations.json", tools["experiment_run"].description)
                 self.assertIn("配对比较", tools["experiment_compare"].description)
 
@@ -1313,6 +1317,18 @@ class NativeWorkflowTests(unittest.TestCase):
                 self.assertEqual(result["inputs_sha256"]["input"], sha(self.raw))
 
         asyncio.run(run())
+
+    def test_render_worker_does_not_inherit_proxy_settings(self):
+        from miliastra.mcp.bridge import Bridge
+
+        proxies = {"HTTP_PROXY": "http://proxy.invalid", "HTTPS_PROXY": "http://proxy.invalid", "NO_PROXY": "*"}
+        bridge = Bridge(self.project, self.outputs)
+        with patch.dict(os.environ, proxies), patch("asyncio.create_subprocess_exec", side_effect=OSError("probe")) as spawn:
+            with self.assertRaisesRegex(OSError, "probe"):
+                asyncio.run(bridge.call("test_creation", {}))
+        spawn.assert_awaited_once()
+        env = spawn.await_args.kwargs["env"]
+        self.assertTrue(proxies.keys().isdisjoint(key.upper() for key in env))
 
     def test_timeout_points_to_the_matching_setting(self):
         from miliastra.mcp.bridge import Bridge

@@ -14,9 +14,10 @@ from miliastra.mcp.bridge import BUILTIN_OPERATIONS
 from runtime_policy import REQUIREMENTS
 
 
-READ_ONLY = types.ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+READ_ONLY = types.ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 NEW_OUTPUT = types.ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
-MAY_DOWNLOAD = types.ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True)
+# A project may supply a Python model builder. File dependency checks are not a sandbox.
+PROJECT_CODE = types.ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True)
 
 InputChecksum = Annotated[str, Field(description='input 文件的 SHA-256 校验值，用 64 个小写十六进制字符。')]
 OptionalInputChecksum = Annotated[
@@ -27,7 +28,7 @@ OptionalSpecChecksum = Annotated[str | None, Field(description='spec 文件的 S
 TargetVersion = Annotated[str, Field(description='要查阅或面向的千星奇域版本。')]
 TargetMode = Annotated[str, Field(description='目标模式，可用 classic 或 beyond。')]
 OutputDirectory = Annotated[str, Field(description='已授权输出目录下的新目录名或绝对路径。')]
-AssetRender = Annotated[bool, Field(description='运行本次生成的挂载 Lua，把素材实际绘制的画面直接返回对话。首次渲染可能下载画布依赖。')]
+AssetRender = Annotated[bool, Field(description='运行本次生成的挂载 Lua，把素材实际绘制的画面直接返回对话。')]
 
 
 class ControlContext(BaseModel):
@@ -191,7 +192,7 @@ def server(bridge):
         """查关卡：一次读出结构、节点图与挂载、对象和变量、场景布局和客户端绑定。"""
         return await call('level_inspect',ctx,input=input,sha256=sha256,terrain_id=terrain_id)
 
-    @app.tool(structured_output=True, annotations=NEW_OUTPUT)
+    @app.tool(structured_output=True, annotations=PROJECT_CODE)
     async def scene_preview(
         input: Annotated[str, Field(description='场景草案 JSON 或当前布局 GIL 文件路径。')],
         output: OutputDirectory,
@@ -200,7 +201,7 @@ def server(bridge):
         sha256: OptionalInputChecksum = None,
         before_sha256: Annotated[str | None, Field(description='before 文件的 SHA-256 校验值。')] = None,
     ) -> Annotated[types.CallToolResult, dict[str, Any]]:
-        """将场景草案或 GIL 布局画成俯视图和侧视图，另存图片和报告。可按同一比例对比旧版布局。
+        """将场景草案或 GIL 布局画成俯视图和侧视图，另存图片和报告。可按同一比例对比旧版布局。场景配置可能执行 Python 建模脚本，仅在审阅并获准执行后使用此类配置。
 
         有可用的关卡积木时附外观图。只展示与委托有关的画面，AI 自行核对位置、外观和差异。
         """
@@ -224,14 +225,14 @@ def server(bridge):
         """从选定的原生样本提取静态布景模板，保存模板目录和来源依据。"""
         return await call('scene_catalogue',ctx,input=input,sha256=sha256,version=version,mode=mode,output=output)
 
-    @app.tool(structured_output=True, annotations=NEW_OUTPUT)
+    @app.tool(structured_output=True, annotations=PROJECT_CODE)
     async def scene_build(
         spec: Annotated[str, Field(description='绑定布局与已见证模板 ID 的布景配置 JSON 路径。')],
         sha256: SpecChecksum,
         output: OutputDirectory,
         ctx: Context,
     ) -> dict[str, Any]:
-        """按照布景配置导出独立静态 GIA。"""
+        """按照布景配置导出独立静态 GIA。配置可能执行 Python 建模脚本，仅在审阅并获准执行后使用此类配置。"""
         return await call('scene_build',ctx,spec=spec,sha256=sha256,output=output)
 
     @app.tool(structured_output=True, annotations=NEW_OUTPUT)
@@ -254,7 +255,7 @@ def server(bridge):
                               control_context=control_context.model_dump(exclude_none=True) if control_context else None)
         return _preview_result(response, images_first=True)
 
-    @app.tool(structured_output=True, annotations=MAY_DOWNLOAD)
+    @app.tool(structured_output=True, annotations=NEW_OUTPUT)
     async def asset_generate(
         input: Annotated[str, Field(description='与试算报告绑定的 PNG 或素材图形源 JSON 路径。')],
         sha256: Annotated[str, Field(description='asset_preview 返回的 inputs_sha256.input。')],
@@ -272,7 +273,7 @@ def server(bridge):
                               template_index=template_index, preview=preview)
         return _asset_delivery_result(response, preview)
 
-    @app.tool(structured_output=True, annotations=MAY_DOWNLOAD)
+    @app.tool(structured_output=True, annotations=NEW_OUTPUT)
     async def asset_fit(
         input: Annotated[str, Field(description='图片、图形 JSON 或分层清单。清单可混用图片、图形与 GEIMG v1 图元；图片和基础图形层可设 render="rgba-rows"。')],
         spec: Annotated[str, Field(description='写明控件预算、挂载目标和图层动画的 JSON 路径。')],
@@ -339,11 +340,11 @@ def server(bridge):
         return await call('client_check',ctx,input=input,sha256=sha256,contract=contract,
                           contract_sha256=contract_sha256,mapping=mapping,check_api=check_api,
                           check_types=check_types,source_map=source_map,source_map_sha256=source_map_sha256)
-    @app.tool(structured_output=True, annotations=MAY_DOWNLOAD)
+    @app.tool(structured_output=True, annotations=NEW_OUTPUT)
     async def test_creation(ctx: Context) -> dict[str, Any]:
-        """在授权输出区临时制作月亮棋，回读成品、按位置下两局并检查画面。自动清理，首次渲染可能下载画布。"""
+        """在授权输出区临时制作月亮棋，回读成品、按位置下两局并检查画面。完成后自动清理。"""
         return await call('test_creation', ctx)
-    @app.tool(structured_output=True, annotations=MAY_DOWNLOAD)
+    @app.tool(structured_output=True, annotations=NEW_OUTPUT)
     async def create_game(
         game: Annotated[dict[str, Any], Field(description='自包含的 miliastra-game/v1 描述。界面用 ui.labels，或 ui.script 固定为 screen.lua。不可引用外部文件。')],
         output: OutputDirectory,
@@ -355,7 +356,7 @@ def server(bridge):
         """没有通用文件编辑工具时制作或续改自包含作品。续改请先用 project_inspect 读取 version 和清单摘要。优先给出可访问的 continuation.playtest.path。已有文件用 produce。"""
         result = await call('create_game', ctx, game=game, output=output, screen_lua=screen_lua, input=input, sha256=sha256)
         return _preview_result(result, images_first=True, error_on_failure=False)
-    @app.tool(structured_output=True, annotations=MAY_DOWNLOAD)
+    @app.tool(structured_output=True, annotations=PROJECT_CODE)
     async def produce(
         spec: Annotated[str, Field(description='描述制作步骤及输入文件的任务配置 JSON 路径。')],
         sha256: SpecChecksum,
@@ -363,11 +364,11 @@ def server(bridge):
         ctx: Context,
         summary: Annotated[bool, Field(description='只返回制作概览，详细报告仍保存到输出目录。')] = False,
     ) -> Annotated[types.CallToolResult, dict[str, Any]]:
-        """按可信的任务配置制作产物并另存。提交前取消会停止交付。
+        """按可信的任务配置制作产物并另存。场景制作可能执行 Python 建模脚本，仅在审阅并获准执行后使用此类配置。提交前取消会停止交付。
 
         交付时优先给出 continuation.playtest.path 供本地试玩。若只有 continuation.replay.path，明确为操作回放。否则只说明已有的预览或关卡副本。
         continuation 给出原制作配置、读取的工程输入与交付关卡，供下一轮修改。任务已生成画面时会附图，
-        并标明其来自本次关卡或独立场景。首次渲染可能下载依赖。信号和结构体使用静态声明。
+        并标明其来自本次关卡或独立场景。信号和结构体使用静态声明。
         交付到已发布关卡时，改动存档模板或结构体可能让老玩家读档重置，交付前先向创作者说明。
         """
         response = await call('produce', ctx, spec=spec, sha256=sha256, output=output, summary=summary)
@@ -418,7 +419,7 @@ def server(bridge):
         计划改动已发布关卡的存档模板或结构体时，可能让老玩家读档重置，先向创作者说明受影响的字段。
         """
         return await call('native_plan',ctx,input=input,sha256=sha256,output=output,patch=patch,spec=spec,spec_sha256=spec_sha256,summary=summary)
-    @app.tool(structured_output=True, annotations=MAY_DOWNLOAD)
+    @app.tool(structured_output=True, annotations=NEW_OUTPUT)
     async def simulate(
         spec: Annotated[str, Field(description='GIL 会自动试玩整个关卡，写了 mapping 时只检查那个脚本的启动。Lua 直接检查启动。联合场景或界面预览使用对应的配置 JSON。')],
         sha256: SpecChecksum,
@@ -431,7 +432,7 @@ def server(bridge):
         compare: Annotated[bool, Field(description='默认在原版复现。对照网页反馈时 spec 用新版 level/manifest.json，只接受紧邻上一版的操作。桌面记录要求相同画布。')] = False,
         routes: Annotated[dict[str, Any] | None, Field(description='自动试玩成品 GIL 时一起走的具名路线：每条写 players 和 steps，步骤用 to、walk、wait、press、reconnect 和 expect，可加 faults 模拟消息丢失、重复或延迟。')] = None,
     ) -> Annotated[types.CallToolResult, dict[str, Any]]:
-        """自动试玩关卡 GIL，报告走不到的结局、出错的节点和没有运行的图。给 routes 时同时走这些路线。也可检查 Lua 启动或按场景配置运行联合模拟。preview=true 时按预览配置绘制界面。联合模拟可用 screen 取画面，tap 点画面，expect 核对已绘制的文字，restart_client 重开客户端。截图本身不算通过。绘制或坐标点击可能下载渲染依赖。
+        """自动试玩关卡 GIL，报告走不到的结局、出错的节点和没有运行的图。给 routes 时同时走这些路线。也可检查 Lua 启动或按场景配置运行联合模拟。preview=true 时按预览配置绘制界面。联合模拟可用 screen 取画面，tap 点画面，expect 核对已绘制的文字，restart_client 重开客户端。截图本身不算通过。
 
         先展示附带的图，再说明检查结果或失败原因和下一步。失败时也可能附图，是否通过看 status。
         """
@@ -533,7 +534,7 @@ def server(bridge):
     ) -> dict[str, Any]:
         """分析支持的日志文件，结合产物校验值定位问题。"""
         return await call('logs_diagnose',ctx,spec=spec,sha256=sha256)
-    @app.tool(structured_output=True, annotations=MAY_DOWNLOAD)
+    @app.tool(structured_output=True, annotations=PROJECT_CODE)
     async def verify(
         input: Annotated[str, Field(description='交付目录内的 manifest.json 路径。')],
         sha256: InputChecksum,
@@ -543,7 +544,7 @@ def server(bridge):
         trusted_inputs_sha256: Annotated[str | None, Field(description='重建时显式确认的可信输入集 SHA-256 校验值。')] = None,
         artifacts_only: Annotated[bool, Field(description='仅校验产物。与 portable、rebuild 及 trusted_inputs_sha256 互斥。')] = False,
     ) -> dict[str, Any]:
-        """校验产物与来源。可从已确认可信的输入重建，重建可能下载并缓存渲染依赖。"""
+        """校验产物与来源。重建可能执行工程内的 Python 建模脚本，仅在审阅并获准执行后使用 rebuild。"""
         return await call('verify',ctx,input=input,sha256=sha256,rebuild=rebuild,portable=portable,
                           trusted_inputs_sha256=trusted_inputs_sha256,artifacts_only=artifacts_only)
     return app
