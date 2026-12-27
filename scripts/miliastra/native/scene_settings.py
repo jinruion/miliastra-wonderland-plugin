@@ -1,17 +1,126 @@
 """Read and edit scoped native camera, preset point, terrain and environment records."""
 import struct
 
-from authoring_io import schema
+from authoring_io import DiagnosticError, schema
 from level_authoring import flt, integer, msg, set_section, text
 from level_inventory import container, fields, unique, vals
 from miliastra.native.core import get, replace_message
-from miliastra.native.scene import encode_vector, read_vector, typed_record, vector
+from miliastra.native.scene import encode_vector, read_vector, singular, spatial_objects, typed_record, vector
 from miliastra.native.scene_edits import patch_fields, patch_vectors, select_record
 
 TERRAIN_MATERIALS = {'grass': 0, 'tile': 1, 'sand': 2, 'stone_wall': 4, 'snow': 5}
 STRAIGHT_SLOPES = {'flat': 0, '+z': 16, '+x': 17, '-z': 18, '-x': 19}
 CELL_METRES = 5
 LAYER_METRES = 2.5
+SCENE_PRESETS = (100, 500, 1000)
+
+
+def scene_preset(value):
+    if type(value) is not int or value not in SCENE_PRESETS:
+        raise ValueError('scene_size_m 须为场景生效范围的边长，支持 100、500 或 1000 米')
+    return value
+
+
+def preset_box(side):
+    return {'size_m': [scene_preset(side)] * 3, 'center_m': [0, 0, 0]}
+
+
+def _is_preset(box):
+    return (box is not None and box['center_m'] == [0, 0, 0]
+            and any(box['size_m'] == [s] * 3 for s in SCENE_PRESETS))
+
+
+def scene_box(root):
+    """Read the scene bounds, independent of the terrain cells in section 7."""
+    level = singular(root, 11, default=b'')
+    config = fields(singular(fields(level), 1, default=b''))
+    size = singular(config, 1)
+    if size is None:
+        return None
+    axes = read_vector(size, require_axes=True)
+    if min(axes) <= 0:
+        raise ValueError('场景生效范围的边长无效')
+    return {'size_m': axes, 'center_m': read_vector(singular(config, 2, default=b''))}
+
+
+def set_scene_size(data, side):
+    side = scene_preset(side)
+    _, root = container(data)
+    box = scene_box(root)
+    if not _is_preset(box):
+        raise ValueError('保留现有关卡的自定义场景范围，请在编辑器中调整')
+    level = unique(root, 11)
+    config = get(level, 1)
+    changed = patch_vectors(config, {1: [side]*3})
+    result = set_section(data, 11, replace_message(level, 1, config, changed))
+    if scene_box(container(result)[1]) != {**box, 'size_m': [side]*3}:
+        raise ValueError('场景生效范围回读不一致')
+    return result
+
+
+def range_report(box, placements, points):
+    """Only world pivots and player starts, never template or owner-local positions."""
+    if box is None:
+        return {'status': 'unknown'}
+    checked = [('entity', ident, name, xyz) for ident, name, xyz in placements]
+    checked.extend(('spawn', p['point_id'], p['name'], p['position_m']) for p in points if p['spawn'])
+    outside = []
+    required = 0
+    for kind, ident, name, pos in checked:
+        distance = [abs(v-c) for v, c in zip(pos, box['center_m'])]
+        required = max(required, 2 * max(distance))
+        excess = [max(d - side / 2, 0) for d, side in zip(distance, box['size_m'])]
+        if any(excess):
+            outside.append({'kind': kind, 'id': ident, 'name': name, 'position_m': pos, 'excess_m': excess})
+    return {**box, 'status': 'outside' if outside else 'inside', 'checked': len(checked),
+            'required_side_m': required, 'recommended_side_m': next((s for s in SCENE_PRESETS if s >= required), None),
+            'outside': outside}
+
+
+def level_range(data):
+    header, root = container(data)
+    box = scene_box(root)
+    if box is None:
+        return {'status': 'unknown'}
+    unresolved = []
+    objects = spatial_objects(header, root, unresolved, creatures=True, include_decorations=False)
+    placements = ((ident, o['name'], o['transform']['position_m'])
+                  for (kind, ident), o in objects.items() if kind == 'entity')
+    result = range_report(box, placements, scene_points(unique(root, 11)))
+    missing = [row for row in unresolved if row.get('section') == 5]
+    if missing:
+        result['unresolved'] = missing
+        if not result['outside']:
+            result['status'] = 'partial'
+    return result
+
+
+def fit_scene_range(data, *, auto=True, previous=None):
+    """Grow a generated preset, never resize terrain, relocate entities or rewrite a custom box."""
+    report = level_range(data)
+    outside = report.get('outside', [])
+    if not outside:
+        return data, report
+    if previous is not None:
+        # Unrelated edits must not rewrite a pre-existing layout or newly reject it.
+        before = level_range(previous)
+        prior = {(r['kind'], r['id']): r['position_m'] for r in before.get('outside', [])}
+        if (before.get('size_m') == report['size_m'] and before.get('center_m') == report['center_m']
+                and all(prior.get((r['kind'], r['id'])) == r['position_m'] for r in outside)):
+            return data, report
+    target = report['recommended_side_m']
+    if auto and target and _is_preset(report):
+        data = set_scene_size(data, target)
+        verified = level_range(data)
+        if verified['outside'] or verified['checked'] != report['checked']:
+            raise ValueError('场景范围调整后的布设回读不一致')
+        return data, {**verified, 'expanded_from_m': report['size_m']}
+    first = max(outside, key=lambda row: max(row['excess_m']))
+    hint = (f'可选 {target} 米档' if target else
+            f"当前中心至少需要 {report['required_side_m']:g} 米，超过已支持的 1000 米预设，请调整布局或在编辑器中设置自定义范围")
+    raise DiagnosticError('scene.out_of_range',
+                          f"有 {len(outside)} 处超出场景生效范围，{first['name']}（{first['id']}）位于 {first['position_m']}，{hint}",
+                          scene_range=report)
 
 
 def single_float(data, number):
@@ -77,6 +186,11 @@ def point_settings(record, spawns):
 
 def spawn_references(section):
     return {get(entry, 2, 0) for entry in vals(fields(get(section, 3, default=b'')), 2)}
+
+
+def scene_points(level):
+    spawns = spawn_references(level)
+    return [point_settings(r, spawns) for r in vals(fields(get(level, 5, default=b'')), 1)]
 
 
 def add_scene_points(data, op):
@@ -355,11 +469,10 @@ def add_point_light(data, op):
 
 def inspect_settings(root):
     level = unique(root, 11, default=b'')
-    spawns = spawn_references(level)
     shared = vals(fields(unique(root, 15, default=b'')), 1)
     return {
         'cameras': [camera_settings(r) for r in vals(fields(unique(root, 18, default=b'')), 1)],
-        'points': [point_settings(r, spawns) for r in vals(fields(get(level, 5, default=b'')), 1)],
+        'points': scene_points(level),
         'terrains': [terrain_settings(r) for r in vals(fields(unique(root, 7, default=b'')), 1)],
         'environments': [environment_settings(r) for r in shared if get(r, 2, 0) == 26],
         'point_lights': [report for r in shared if get(r, 2, 0) == 27 and (report := light_settings(r))],

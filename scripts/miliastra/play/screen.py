@@ -10,6 +10,45 @@ OPENS = 1767268800                    # noon of a day in 2026, as for the graphs
 PRESSED, CHOSEN, PAGE = 316, 633, 826
 BY_PLAYER, TIMED_OUT, CALLED_OFF, BY_GRAPH = 3500, 3501, 3504, 3505
 BUTTONS = ('button', 'custom_button', 'item_button', 'custom_switch', 'switch', 'toggle')
+CANVAS = (1600, 900)
+
+
+def _button_box(control):
+    """The PC frame in canvas coordinates, clipped to the screen. Groups made here have no transform."""
+    place = control['row'].get('place', {})
+    if place.get('rotation_deg'):
+        return None
+    axes = []
+    for i, extent in enumerate(CANVAS):
+        anchor = place.get('anchor', (.5, .5))[i]
+        stretch = (place.get('anchor_to', (.5, .5))[i] - anchor) * extent
+        pivot = place.get('pivot', (.5, .5))[i]
+        at = extent * anchor + stretch * pivot + place.get('position_px', (0, 0))[i]
+        size = (stretch + place.get('size_px', (0, 0))[i]) * place.get('scale', (1, 1))[i]
+        low, high = sorted((at - pivot * size, at + (1 - pivot) * size))
+        axes.append((max(0, low), min(extent, high)))
+    return axes
+
+
+def _listens(event, group, ident):
+    """Rule out a missing listener or a chain of generated ID tests that all skip this button.
+
+    Handwritten graphs with other expressions must run to find out what happens.
+    """
+    todo, seen = list(event.flows.get(0, ())), set()
+    while todo:
+        site, _ = todo.pop()
+        if site in seen:
+            continue
+        seen.add(site)
+        test = site.args[0][0] if site.name == '双分支' and site.args else None
+        if not test or test.name != '是否相等' or len(test.args) != 2:
+            return True
+        (source, pin), (other, expected) = test.args
+        if source is not event or pin not in (2, 3) or other is not None:
+            return True
+        todo.extend(site.flows.get(0 if (group if pin == 2 else ident) == expected else 1, ()))
+    return False
 
 
 class Held(dict):
@@ -88,6 +127,8 @@ class Screen:
         self.state, self.added, self.cards, self.pages, self.shop, self.host, self.time = {}, set(), [], {}, None, None, world.now
         self.deaf, self.heard = set(), set()     # controls that wait for clicks while there is no pointer, and those that get them
         self.unfit = set()                       # controls whose text did not fit when last looked
+        self.cooldowns, self.button_checks, self.key_conflicts = {}, {}, set()
+        self.native = [i for i, row in self.controls.items() if row['kind'] in BUTTONS]
         self.text = None                     # what the scripts write, as long as nothing happened to them
         self.looked = 0.0                    # when a player last looked for something to click
         self.scripts, self.shown, self.sent, self.quiet, self.up = scripts, {}, 0, False, {}
@@ -118,18 +159,78 @@ class Screen:
 
     def buttons(self):
         """(number, name) of every button the player can press now."""
-        return [(ident, self._words(ident)) for ident, row in self.controls.items() if row['kind'] in BUTTONS and self.visible(ident)]
+        return [(ident, self._words(ident)) for ident, check in self.targets().items() if 'hit_px' in check]
 
     def _words(self, ident):
         row = self.controls[ident]
         return row['text'] or row['name']
 
+    def _order(self, ident):
+        """The first native child stands in front. Use the same order within a group."""
+        path = [ident]
+        while (parent := self.controls[path[0]]['in']) in self.controls and not self.controls[parent]['layout']:
+            path.insert(0, parent)
+        return tuple(self.controls[i].get('order', 0) for i in path), path[0]
+
+    def targets(self):
+        """Reachable spots on visible native buttons. Never count an editor key code as an actual key press."""
+        found, above, keys = {}, [], {}
+        for ident in sorted((i for i in self.native if self.visible(i)), key=self._order):
+            row = self.controls[ident]
+            order, top = self._order(ident)
+            check = found[ident] = {'control_id': ident, 'group_id': top, 'name': row['name'], 'kind': row['kind']}
+            if row['kind'] == 'custom_button':
+                for field in ('key', 'gamepad_key'):
+                    value = row['row'].get(field)
+                    if value:
+                        check[field] = value
+                        if (field, value) in keys:
+                            self.key_conflicts.add((field, value, keys[field, value], row['name']))
+                        keys[field, value] = row['name']
+            box = _button_box(row)
+            if box is None:
+                check['blocked'] = '无法确认旋转后的点击区域'
+            elif any(lo >= hi for lo, hi in box):
+                check['blocked'] = '点击区域不在画面内'
+            elif self.cooldowns.get(ident, 0) > self.world.now + 1e-6:
+                check['blocked'] = '还在冷却'
+            elif not any(_listens(site, top, ident) for _, site in self.player.listeners.get(PRESSED, ())):
+                check['blocked'] = '玩家节点图没有处理这个按钮的触发事件'
+            else:
+                spot = self._hit_spot(box, above, order)
+                if spot:
+                    check['hit_px'] = spot
+                else:
+                    check['blocked'] = '点击采样点被其他控件遮挡'
+            if box:
+                above.append(box)
+            if ident not in self.button_checks or 'hit_px' in check:
+                self.button_checks[ident] = check
+        return found
+
+    def _hit_spot(self, box, above, order):
+        # Prefer the centre, then try exposed portions of a partially covered button.
+        for u in (.5, .1, .9):
+            for v in (.5, .1, .9):
+                point = [a + t * (b - a) for t, (a, b) in zip((u, v), box)]
+                if any(all(a <= p <= b for p, (a, b) in zip(point, other)) for other in above):
+                    continue
+                if self.host:
+                    layer = self._ask('hit', x=point[0], y=point[1], blocker=True).get('layer')
+                    if layer in self.controls and self._order(layer)[0] < order:
+                        continue
+                return point
+
     def press(self, ident):
-        """The event names the control and the outermost group it lies in."""
-        top, at = ident, self.controls[ident]['in']
-        while at in self.controls and not self.controls[at]['layout']:
-            top, at = at, self.controls[at]['in']
-        self.world.emit(self.player, PRESSED, self.player, self.player.guid, top, ident)
+        """Check the current layout and the actual hit area before raising the editor event."""
+        target = self.targets().get(ident)
+        if not target:
+            raise ValueError('按钮不在当前画面上')
+        if 'blocked' in target:
+            raise ValueError(f"按钮「{target['name']}」{target['blocked']}")
+        self.cooldowns[ident] = self.world.now + self.controls[ident]['row'].get('cooldown_seconds', 0)
+        self.world.emit(self.player, PRESSED, self.player, self.player.guid, target['group_id'], ident)
+        return target
 
     # ---- cards ----
 
@@ -276,8 +377,8 @@ class Screen:
                 if not fits:
                     self.unfit.add(name)
 
-    def click(self, ident, share=(.5, .5)):
-        self._ask('press', id=ident, share=list(share))
+    def click(self, ident, share=None, point=None):
+        return self._ask('press', id=ident, share=list(share) if share is not None else None, point=point)
 
     def key(self, name):
         self._ask('key', name=name)

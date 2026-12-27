@@ -3,6 +3,7 @@ from authoring_io import write_json
 from miliastra.play.book import Book
 from miliastra.play.live import LONGEST, Session
 from miliastra.play.routes import same
+from miliastra.play.screen import CANVAS
 
 
 def _validate(trace, seats):
@@ -15,6 +16,10 @@ def _validate(trace, seats):
         raise ValueError('反馈人数或记录时长与关卡不符')
     elapsed = 0
     for row in actions:
+        if isinstance(row, list) and len(row) == 4 and row[0] == 'tap':
+            if type(row[1]) is not int or not 1 <= row[1] <= n or any(type(v) not in (int, float) or not 0 <= v < extent for v, extent in zip(row[2:], CANVAS)):
+                raise ValueError('无效的点击记录')
+            continue
         if isinstance(row, list) and len(row) == 3 and row[0] == 'press':
             if type(row[1]) is not int or not 1 <= row[1] <= n or not isinstance(row[2], str) or not 0 < len(row[2]) <= 80:
                 raise ValueError('无效的按键记录')
@@ -42,16 +47,18 @@ def _validate(trace, seats):
 def replay(raw, trace, stage):
     """Press the same keys on the same level tick by tick, and say where it came out the same."""
     session = Session(Book(raw), '', {})
-    _validate(trace, session.scene['seats'])
-    session.fresh(trace['players'], False)
-    game = session.game
-    stops, last, played = [], {}, []
+    stops, last, played, missed = [], {}, [], []
     try:
+        _validate(trace, session.scene['seats'])
+        session.fresh(trace['players'], False)
+        game = session.game
         for row in trace['actions']:
             if game.world.ended is not None:
                 break
-            if row[0] == 'press':
-                session.press(game.world.players[row[1] - 1], row[2])
+            if row[0] in ('press', 'tap'):
+                apply = session.press if row[0] == 'press' else session.tap
+                if reason := apply(game.world.players[row[1] - 1], *row[2:]):
+                    missed.append({'player': row[1], 'field': row[0], 'action': len(played) + 1, 'reason': reason})
                 played.append(row)
                 continue
             count, *directions = row
@@ -61,7 +68,7 @@ def replay(raw, trace, stage):
                     break
                 ways = [directions[i:i + 2] for i in range(0, len(directions), 2)]
                 for number, reason in enumerate(session.advance(ways), 1):
-                    if reason not in ('obstacle', 'gap', 'step'):      # only what stood in the way
+                    if reason not in ('obstacle', 'gap', 'step', 'unknown'):
                         last.pop(number, None)
                         continue
                     where = session.stops[number - 1]
@@ -77,6 +84,7 @@ def replay(raw, trace, stage):
         actual = session.observed()
         differences = [{'player': i, 'field': key} for i, (a, b) in enumerate(zip(actual, trace['observed']), 1)
                        for key in a if not same(a[key], b[key])]
+        differences.extend(missed)
         if session.tick != trace['ticks']:
             differences.append({'field': 'ticks'})
         crossings = [e for e in game.events if e['kind'] in ('enter', 'exit')]
@@ -84,7 +92,7 @@ def replay(raw, trace, stage):
                                           'events': game.events, 'interruptions': stops, 'observed': actual})
         at = round(game.world.now, 3)
     finally:
-        game.close()
+        session.game.close()
     return {'replay': 'different_walk' if differences else 'matched_walk',
             'at': at, 'ticks': session.tick, 'players': len(actual),
             'reported': trace['observed'], 'observed': actual, 'differences': differences,

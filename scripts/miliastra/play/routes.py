@@ -14,6 +14,7 @@ from miliastra.play.values import NOWHERE
 
 ACTIONS = ('to', 'walk', 'wait', 'press', 'reconnect')
 WHY = {'obstacle': '挡住去路', 'gap': '脚下没有足够的支撑', 'step': '地面高差超出可迈范围', 'missed': '到了地方却没有进入区域',
+       'unknown': '无法确定碰撞或地形，需在编辑器中检查',
        'teleported': '途中被传送走了', 'settled': '途中关卡已经结算'}
 RESULTS = {4101: 'win', 4102: 'lose'}
 
@@ -218,26 +219,22 @@ class Run:
         ground, character = self.ground, player.character
         self.world.space.catch_up()
         self.blocked = {}
-        if ground.unknown:
-            ay = character.pos[1]
-        else:
-            at, standing = self.footing.get(player, (None, None))
-            if at != character.pos:            # put down or moved by the level: find the ground again
-                standing, status, under = ground.stand(character.pos[0], character.pos[2], character.pos[1], start=True)
-                if standing is None:
-                    self.blocked = {'blocked_at_m': [round(character.pos[0], 3), round(character.pos[2], 3)], 'blocked_by': ground.named(under)}
-                    return 'gap' if status == 'gap' else status
-            ay, status, under = ground.stand(ax, az, standing)
-            if ay is None:
-                self.blocked = {'blocked_at_m': [round(ax, 3), round(az, 3)], 'blocked_by': ground.named(under)}
+        at, standing = self.footing.get(player, (None, None))
+        if at != character.pos:            # put down or moved by the level: find the ground again
+            standing, status, under = ground.stand(character.pos[0], character.pos[2], character.pos[1], start=True)
+            if standing is None:
+                self.blocked = {'blocked_at_m': [round(character.pos[0], 3), round(character.pos[2], 3)], 'blocked_by': ground.named(under)}
                 return status
-            self.carried |= under
-            point = (ax, ay + .02, az)
-            interrupted = self._place(player, point)
-            if not interrupted:
-                self.footing[player] = character.pos, ay
-            return interrupted
-        return self._place(player, (ax, ay, az))
+        ay, status, under = ground.stand(ax, az, standing)
+        if ay is None:
+            self.blocked = {'blocked_at_m': [round(ax, 3), round(az, 3)], 'blocked_by': ground.named(under)}
+            return status
+        self.carried |= under
+        point = (ax, ay + .02, az)
+        interrupted = self._place(player, point)
+        if not interrupted:
+            self.footing[player] = character.pos, ay
+        return interrupted
 
     def walk(self, player, where):
         """Walk there at 4 metres a second, on what carries and around nothing."""
@@ -251,6 +248,7 @@ class Run:
         count = max(1, math.ceil(distance / STRIDE))
         seconds = distance / (count * SPEED)
         self.carried, status, reached = set(), 'clear', False
+        ground.near_hosts.clear()
         for k in range(1, count + 1):
             was = character.pos
             w.run(w.now + seconds)
@@ -262,14 +260,16 @@ class Run:
                 status = reason
                 break
             reached = k == count
-        if area:
+        if area and status != 'unknown':
             reached = character in area[0].inside[area[1]]
             if not reached and status == 'clear':
                 status = 'missed'
-        movement = {'reached': reached, 'reason': status, **(self.blocked if status in ('gap', 'step', 'obstacle') else {}),
+        movement = {'reached': reached, 'reason': status, **(self.blocked if status in ('gap', 'step', 'obstacle', 'unknown') else {}),
                     'surfaces': sorted({ground.shapes[ident]['name'] for ident in self.carried})}
-        if ground.unknown:
-            movement['ground'] = ground.unknown
+        if status == 'unknown':
+            movement['ground'] = '物件的碰撞范围或开关无法确认' if self.blocked['blocked_by'] else '地形有坡或水面'
+        if ground.near_hosts:
+            movement['nearby_solid_hosts'] = ground.named(ground.near_hosts)
         self.log('walk', player=player.number, target=where, reached=reached, reason=status)
         return movement
 
@@ -277,12 +277,23 @@ class Run:
         """Press a button of the editor or a control a script draws, by its words or its name."""
         screen = self.world.screens[player]
         screen.settle()
-        buttons = [ident for ident, said in screen.buttons() if said == words or screen.controls[ident]['name'] == words]
+        native = screen.targets()
+        buttons = [ident for ident in native if words in (screen.controls[ident]['text'], native[ident]['name'])]
         drawn = [row for row in screen.offers()['controls'] if words in (row.get('text'), row.get('name'))]
+        eligible = [ident for ident in buttons if 'hit_px' in native[ident]]
+        reachable = [row for row in drawn if not row['covered']]
+        if eligible or reachable:
+            buttons, drawn = eligible, reachable
         if len(buttons) + len(drawn) != 1:
             raise Stop(f'画面上{"没有" if not buttons and not drawn else "有几个"}写着「{words}」的按钮')
-        screen.press(buttons[0]) if buttons else screen.click(drawn[0]['id'])
-        self.log('press', player=player.number, control=words)
+        if buttons:
+            hit = screen.press(buttons[0])
+        else:
+            spot = screen.click(drawn[0]['id'])
+            if not spot.get('pressed'):
+                raise Stop(f'点击没有命中「{words}」，请检查画面范围、光标和遮挡')
+            hit = {'kind': 'client', 'control_id': drawn[0]['id'], 'hit_px': spot['hit_px']}
+        self.log('press', player=player.number, control=words, hit=hit)
         self.world.settle_queue()
         self.world.settle_screens()
 
@@ -363,6 +374,11 @@ def run(book, name, route):
             if movement:
                 row['state']['movement'] = movement
                 wanted = expect.get('movement', {})
+                if not isinstance(wanted, dict):
+                    raise Stop('movement 写要核对的各项')
+                if movement['reason'] == 'unknown' and wanted.get('reason') != 'unknown':
+                    raise Stop(f"在 {movement['blocked_at_m']} 附近无法判断能否走到「{step['walk']}」，{movement['ground']}",
+                               {'field': 'movement.reason', 'expected': wanted.get('reason'), 'actual': 'unknown', 'movement': movement})
                 if not movement['reached'] and wanted.get('reached') is not False:
                     where = f"在 {movement['blocked_at_m']} 附近" if 'blocked_at_m' in movement else ''
                     names = '、'.join(f"「{b['name']}」" + (f"的「{b['part']}」" if 'part' in b else '') for b in movement.get('blocked_by', ()))

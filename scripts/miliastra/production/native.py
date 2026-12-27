@@ -73,7 +73,8 @@ def run(ctx):
             if ctx.p is None:
                 # Same run as the level: bind the spec to the GIL just generated.
                 ctx.spec = {**ctx.spec, 'base_sha256': sha(ctx.raw)}
-                ctx.raw, ctx.r = ctx.apply(ctx.raw, ctx.spec, ctx.sp.parent, bindings=ctx.bindings)
+                ctx.raw, ctx.r = ctx.apply(ctx.raw, ctx.spec, ctx.sp.parent, bindings=ctx.bindings,
+                                          defer_scene_range='level' in ctx.job)
             else:
                 ctx.raw, ctx.r = ctx.apply(ctx.read_input(ctx.p, 'native'), ctx.spec, ctx.sp.parent)
         ctx.bindings.merge(ctx.r.get('bindings', {}).get('bindings', {}))

@@ -385,6 +385,67 @@ class PlayTests(unittest.TestCase):
         self.assertEqual((problem['level'], problem['kind']), ('error', 'no_pointer'))
         self.assertIn('B1', problem['text'])
 
+    def test_walk_only_stops_at_the_slope_or_water_it_encounters(self):
+        from level_authoring import compile_spec
+        from level_inventory import container
+        from miliastra.native.scene_settings import inspect_settings, set_terrain_cells
+        from miliastra.play.book import Book
+        from miliastra.play.routes import play as walk
+
+        raw = compile_spec({'schema': 'miliastra-level-spec/v1'}, '.')[0]
+        terrain = inspect_settings(container(raw)[1])['terrains'][0]
+        cells = {tuple(cell['center_xz_m']): cell['index'] for cell in terrain['cells']}
+        raw, _ = set_terrain_cells(raw, {
+            'op': 'set_terrain_cells', 'terrain_id': terrain['terrain_id'], 'version': '7.2', 'mode': 'beyond',
+            'cells': [{'index': cells[7.5, 2.5], 'water_layers': 1}, {'index': cells[2.5, 7.5], 'layers': 2, 'slope': '+x'}]})
+        # Unknown footing proves neither that we can walk through, nor that the way is blocked.
+        flat, wet, slope = walk(Book(raw), {
+            '平路': {'steps': [{'walk': [-3, -3]}]},
+            '水面': {'steps': [{'walk': [8, 2]}]},
+            '斜坡': {'steps': [{'walk': [2, 8], 'expect': {'movement': {'reached': False}}}]}})
+        self.assertEqual(flat['status'], 'passed')
+        for row in (wet, slope):
+            self.assertEqual(row['status'], 'failed')
+            move = row['steps'][0]['state']['movement']
+            self.assertEqual((move['reason'], move['reached']), ('unknown', False))
+            self.assertGreater(max(move['blocked_at_m']), 4)
+
+    def test_walk_checks_each_part_and_only_nearby_model_bounds(self):
+        from miliastra.play.book import Book
+        from miliastra.play.routes import play as walk
+
+        # A raised deck ends at +Z. At -Z a horizontal plane continues it.
+        # The roof extends from its pivot at Z=2 towards -Z, across the path at Z=0.
+        elements = [
+            {'key': 'roof', 'parts': [{'shape': 'cube', 'solid': False},
+                                       {'template_id': 20001925, 'name': '屋顶', 'position_m': [2, 0, 2]}]},
+            {'key': 'prism', 'parts': [{'shape': 'prism', 'name': '三棱柱', 'position_m': [0, .5, 0]}]},
+            {'key': 'sheet', 'parts': [{'shape': 'plane', 'scale': [3, 9, 4]}]},
+        ]
+        objects = [
+            {'key': 'deck', 'name': '高台', 'shape': 'cube', 'position_m': [0, 3.5, 0], 'scale': [8, 1, 6]},
+            {'key': 'a', 'name': '混合', 'model': 'roof', 'position_m': [0, 4, 0]},
+            {'key': 'b', 'name': '柱子', 'model': 'prism', 'position_m': [-2, 4, 0]},
+            {'key': 'c', 'name': '薄桥', 'model': 'sheet', 'position_m': [0, 4, -5]},
+        ]
+        for i, part in enumerate([{'shape': shape} for shape in (
+                'plane', 'prism', 'pentagonal_prism', 'pyramid', 'pentagonal_pyramid')] + [{'template_id': 20001925}]):
+            key = f'prop{i}'
+            elements.append({'key': key, 'parts': [{**part, 'solid': False}]})
+            objects.append({'key': key, 'name': key, 'model': key, 'position_m': [10 + i, 4, 10]})
+        made(self.tmp, {'schema': 'miliastra-game/v1', 'name': '脚下检查', 'spawn': {'position_m': [0, 4.1, 0]},
+                        'scene': {'models': {'schema': 1, 'elements': elements}, 'objects': objects}})
+        book = Book((self.tmp / 'out/level/level.gil').read_bytes())
+        rows = walk(book, {name: {'steps': [{'walk': point}]} for name, point in
+                           [('断口', [0, 6]), ('薄桥', [0, -6]), ('柱子', [-3, 0]), ('未知', [3, 0])]})
+        gap, sheet, prism, roof = [r['steps'][0]['state']['movement'] for r in rows]
+        self.assertEqual([r['status'] for r in rows], ['failed', 'passed', 'failed', 'failed'], rows)
+        self.assertEqual((gap['reason'], gap['reached'], gap['surfaces']), ('gap', False, ['高台']))
+        self.assertEqual(gap['nearby_solid_hosts'][0]['name'], '混合')
+        self.assertIn('薄桥', sheet['surfaces'])
+        self.assertEqual((prism['reason'], prism['blocked_by'][0]['part']), ('obstacle', '三棱柱'))
+        self.assertEqual((roof['reason'], roof['reached'], roof['blocked_by'][0]['part']), ('unknown', False, '屋顶'))
+
     def test_routes_walk_the_level_as_whoever_made_it_says(self):
         from miliastra.play.book import Book
         from miliastra.play.routes import play as walk
@@ -427,6 +488,92 @@ class PlayTests(unittest.TestCase):
                          ({'a': {'faults': [{'signal': 'x', 'occurrence': 1, 'action': 'delay'}], 'steps': [{'wait': 1}]}}, 'seconds')):
             with self.assertRaisesRegex(ValueError, why):
                 play(self.tmp / 'out', routes=bad)
+
+    def test_native_press_uses_visible_hit_area_cooldown_and_player_graph(self):
+        from level_inventory import fields, vals
+        from miliastra.native.core import get
+        from miliastra.play.book import Book
+        from miliastra.play.routes import play as walk
+        from miliastra.play.screen import controls
+
+        def button(name, x=0, **more):
+            return {'name': name, 'button': name, 'offset_px': [x, 0], 'do': [{'add': 'hits'}], **more}
+
+        made(self.tmp, {'schema': 'miliastra-game/v1', 'name': '指针', 'players': {'variables': [{'name': 'hits', 'type': 'integer'}]},
+                        'ui': {'fullscreen': True, 'labels': [{'name': '提示', 'text': '点一下', 'size': [250, 30]}],
+                               'hud': [button('前', cooldown_seconds=1), button('后'), button('左', -90), button('隐藏', 200, hidden=True),
+                                       button('外', 200, anchor='right'), {'name': '空', 'button': '空', 'offset_px': [400, 0]},
+                                       button('甲', -400, keyboard_key=23, gamepad_key=3), button('乙', -600, keyboard_key=23, gamepad_key=0)]}})
+        level = self.tmp / 'out' / 'level'
+        book = Book((level / 'level.gil').read_bytes())
+        layout = {row['name']: row for row in controls(book).values() if row['in'] == 1073741825}
+        # Built-in HUD widgets use their own display component, distinct from custom controls.
+        skill = next(block for block in vals(fields(layout['技能区'].record), 505) if get(block, 502, 0) == 18)
+        self.assertEqual(get(get(get(skill, 503), 14), 502, 0), 1)
+        self.assertIn('退出按钮', layout)
+        self.assertEqual((layout['前']['row']['key'], layout['前']['row']['gamepad_key']), (31, 1))
+        self.assertFalse({'key', 'gamepad_key'} & layout['左']['row'].keys())
+        self.assertEqual((layout['甲']['row']['key'], layout['甲']['row']['gamepad_key']), (23, 3))
+        self.assertNotIn('gamepad_key', layout['乙']['row'])
+        trial = read_json(level / 'trial.json')
+        self.assertIn('button_key_conflict', {r['kind'] for r in trial['problems']})
+        self.assertEqual({r['name'] for r in trial['native_buttons'] if 'blocked' in r}, {'后', '外', '空'})
+        cases = {name: {'steps': [{'press': name}]} for name in ('隐藏', '空', '后', '外')}
+        cases['冷却'] = {'steps': [{'press': '前'}, {'press': '前'}]}
+        cases['点到'] = {'steps': [{'press': '前'}, {'wait': 1}, {'press': '前'}, {'press': '左', 'expect': {'variables': {'hits': 3}}}]}
+        rows = {r['name']: r for r in walk(book, cases)}
+        for name, reason in [('隐藏', '没有'), ('空', '玩家节点图'), ('后', '遮挡'), ('外', '画面内'), ('冷却', '冷却')]:
+            self.assertEqual(rows[name]['status'], 'failed')
+            self.assertIn(reason, rows[name]['message'])
+        self.assertEqual(rows['点到']['status'], 'passed', rows['点到'])
+        hits = [event['hit']['hit_px'] for event in rows['点到']['events'] if event['kind'] == 'press']
+        self.assertEqual(hits[0], [800, 450])
+        self.assertLess(hits[-1][0], 710)
+
+    def test_a_script_cannot_be_clicked_by_name_through_another_control(self):
+        from miliastra.play.book import Book
+        from miliastra.play.routes import play as walk
+
+        made(self.tmp, ORDER, {'order.lua': ORDER_SCRIPT.replace('k * 200 - 400', '0')})
+        book = Book((self.tmp / 'out' / 'level' / 'level.gil').read_bytes())
+        hidden, top = walk(book, {'挡住': {'steps': [{'press': 'B1'}]}, '顶层': {'steps': [{'press': 'B3'}]}})
+        self.assertEqual(hidden['status'], 'failed')
+        self.assertIn('没有命中', hidden['message'])
+        self.assertEqual(top['status'], 'passed', top)
+
+    def test_tap_preserves_the_visible_edge_and_exact_target_in_replay(self):
+        from miliastra.play.book import Book
+        from miliastra.play.feedback import _validate, replay
+        from miliastra.play.live import Session
+
+        script = ORDER_SCRIPT.replace('"B" .. k', 'k == 2 and "cover" or "same"').replace('k * 200 - 400', '({-200, -160, 805})[k]')
+        made(self.tmp, ORDER, {'order.lua': script})
+        raw = (self.tmp / 'out' / 'level' / 'level.gil').read_bytes()
+        session = Session(Book(raw), '边缘', {})
+        try:
+            frame, = session.handle({'type': 'fresh', 'players': 1, 'record': True})
+            seat = frame['seats'][0]
+            self.assertIn({'x': 1572.5, 'y': 450, 'w': 55, 'h': 120}, seat['screen']['hot'])
+            screen = session.game.world.screens[session.game.world.players[0]]
+            edge = screen.hit(1598, 450)['id']
+            self.assertFalse(screen.click(edge, (.5, .5))['pressed'])  # explicit centre is outside
+            self.assertTrue(screen.click(edge)['pressed'])
+            self.assertEqual(session.observed()[0]['text']['Text'], '第1')
+            session.handle({'type': 'fresh', 'players': 1, 'record': True})
+            frame, = session.handle({'type': 'tap', 'seat': 0, 'x': 550.25, 'y': 450})
+            self.assertEqual(frame['seats'][0]['text']['Text'], '没点对')
+            session.handle({'type': 'press', 'seat': 0, 'words': 'Again'})
+            session.handle({'type': 'step', 'directions': [[0, 0]]})
+            frame, = session.handle({'type': 'tap', 'seat': 0, 'x': 1598, 'y': 450})
+            self.assertEqual(frame['seats'][0]['text']['Text'], '第1')
+            trace = session.handle({'type': 'save'})[0]['value']['trace']
+        finally:
+            session.game.close()
+        self.assertEqual(trace['actions'], [['tap', 1, 550.25, 450], ['press', 1, 'Again'], [1, 0, 0], ['tap', 1, 1598, 450]])
+        self.assertEqual(replay(raw, trace, self.tmp)['replay'], 'matched_walk')
+        for tap in (['tap', 0, 2, 1], ['tap', 1, True, 1], ['tap', 1, float('nan'), 2], ['tap', 1, -1, 1], ['tap', 1, 0, 900], ['tap', 1, 1600, 2]):
+            with self.assertRaisesRegex(ValueError, '点击记录'):
+                _validate(dict(trace, actions=[tap]), [1])
 
     def test_a_screen_is_played_by_pressing_what_it_shows(self):
         from miliastra.play.book import Book

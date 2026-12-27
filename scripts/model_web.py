@@ -96,12 +96,15 @@ def glb(parts, sizes=None, moving=(), ground=()):
 
 def _official_note(parts, sizes):
     """Corner-panel lines that say how official (non-whitebox) models are drawn."""
+    lines = []
+    if any(p['template_id'] == model_preview.ROOF_COMPONENT for p in parts):
+        lines.append('屋顶构件按社区测量的直角边与枢轴近似绘制，厚度参考目录尺寸')
     official = [p['template_id'] for p in parts if p['template_id'] not in model_preview.MESHES]
     if not official:
-        return []
+        return lines
     known = lambda t: isinstance(sizes.get(t), dict) and sizes[t].get('look')
     unknown = sum(1 for t in official if not known(t))
-    lines = ['官方物件按编辑器实拍缩略图量出的轮廓和颜色绘制，形状是近似的']
+    lines.append('官方物件按编辑器实拍缩略图量出的轮廓和颜色绘制，形状是近似的')
     if unknown:
         lines.append(f'灰色方块：{unknown} 个没有实拍资料的官方物件，只画出真实大小')
     return lines

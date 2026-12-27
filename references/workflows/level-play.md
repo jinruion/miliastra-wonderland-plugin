@@ -70,7 +70,7 @@ python scripts/qianxing.py game play BUILD_DIR
   - `walk`：按每秒 4 米走过去，看脚下有没有支撑、台阶迈不迈得上、有没有东西挡着。目标写唯一的触发区或物件名称、`@spawn` 或水平坐标 `[x,z]`。
   - `to`：直接放到那里，也可以写三维坐标 `[x,y,z]`。途中经过的触发区照常进出，不花时间，不看路。
   - `wait`：等几秒。
-  - `press`：按画面上的按钮，按按钮上的字或控件名找，脚本画的控件也算。
+  - `press` 按文字或名称找按钮，检查可见性和点击命中后派发事件。原生按钮还检查冷却和玩家节点图监听。试玩记录里的 `hit_px` 是离线命中坐标，真实设备的焦点、手柄与键盘响应要在游戏中验证。
   - `reconnect: true`：重开这名玩家的界面。
 - `expect` 核对玩家变量 `variables`、关卡变量 `level`、界面文字 `text`、所在区域 `inside`、位置 `position_m`、结局 `result`（`playing`、`win`、`lose`），按名称核对物件 `objects` 的 `visible`、`collision`、`moving`、`position_m`、`rotation_deg`，以及 `walk` 的 `movement`。只写 `expect` 不做动作也行。
 - `walk` 没走到又没有预期走不到时，这条路线失败。`movement` 写明原因 `reason`（`obstacle` 挡路、`gap` 脚下没有支撑、`step` 台阶太高、`settled` 途中已结算），以及停在哪儿 `blocked_at_m`、被哪个物件的哪个零件挡住 `blocked_by`。
@@ -84,7 +84,9 @@ python scripts/qianxing.py game play LEVEL.gil --routes ROUTES.json
 
 MCP 的 `simulate` 用 `routes` 参数传同样的内容。
 
-走路的检查是近似的：脚下取几个点看支撑，静止的平板能站，其他实心物件按外框避让，正在动的东西不能站，不算跳跃、斜坡滑动和玩家相撞。关卡里有非白盒的模型，或者地形有坡度、水面时，不检查脚下和挡路，报告会写明。
+走路时在脚下取多个点检查支撑，静止的水平平板和长方体可供站立，其他实心白盒按外框避让。忽略无碰撞装饰。遇到无法判定的地形或碰撞时，`movement.reason` 为 `unknown`，只有明确预期这个结果才可通过。沿途靠近的碰撞空模型会列在 `nearby_solid_hosts`，实际支撑面仍需实机检查。走测不模拟跳跃、斜坡滑动和玩家相撞。
+
+试玩报告的 `native_buttons` 列出观察到的原生按钮、键位和命中结果。用 `button_unresponsive` 排查遮挡、画面外控件和缺少监听的按钮，用 `button_key_conflict` 检查重复快捷键。
 
 ## 亲手玩
 

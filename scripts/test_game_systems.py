@@ -75,6 +75,36 @@ class RuleWritingTests(unittest.TestCase):
 
 
 class DescriptionTests(unittest.TestCase):
+    def test_shortcuts_belong_to_layout_instances_and_survive_a_relabel(self):
+        from game_build import build
+        from game_update import update
+        from level_authoring import compile_spec
+        from miliastra.play.book import Book
+        from miliastra.play.screen import controls
+
+        def buttons(raw):
+            return {row['name']: (ident, row['row'].get('key'), row['row'].get('gamepad_key'))
+                    for ident, row in controls(Book(raw)).items() if row['in'] == 1073741825 and row['kind'] == 'custom_button'}
+
+        self.assertEqual(buttons(compile_spec({'schema': 'miliastra-level-spec/v1'}, '.')[0]), {})
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            game = {'schema': 'miliastra-game/v1', 'name': '快捷键', 'ui': {'hud': [
+                {'name': '默认', 'button': '继续'}, {'name': '手柄', 'button': '装备', 'keyboard_key': 0, 'gamepad_key': 3},
+                {'name': '键鼠', 'button': '背包', 'keyboard_key': 17, 'gamepad_key': 0}]}}
+            write_json(root / 'game.json', game)
+            build(root / 'game.json', root / 'first')
+            first = buttons((root / 'first/level/level.gil').read_bytes())
+            self.assertEqual({k: v[1:] for k, v in first.items()}, {'默认': (31, 1), '手柄': (None, 3), '键鼠': (17, None)})
+            refs = read_json(root / 'first/level/bindings.json')['bindings']
+            self.assertEqual({k: refs['control:' + k]['id'] for k in first}, {k: v[0] for k, v in first.items()})
+            game['ui']['hud'] = [{'name': k, 'button': k} for k in first] + [{'name': '新增', 'button': '再来'}]
+            write_json(root / 'game.json', game)
+            update(root / 'game.json', root / 'first', root / 'next')
+            changed = buttons((root / 'next/level/level.gil').read_bytes())
+            self.assertEqual(changed.pop('新增')[1:], (None, None))
+            self.assertEqual(changed, first)
+
     def expand(self, edit=lambda value: None):
         value = copy.deepcopy(GAME)
         edit(value)

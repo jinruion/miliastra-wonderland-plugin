@@ -212,6 +212,11 @@ class CiPlan(unittest.TestCase):
             "joint_simulator.py": {"test_play", "test_playtest", "test_creator_journeys"},
             "game_update.py": {"test_game_versions", "test_game_existing", "test_game_systems"},
             "miliastra/play/routes.py": {"test_play"},
+            "miliastra/native/hud.py": {"test_game_systems", "test_play"},
+            "miliastra/native/world.py": {"test_play"},
+            "miliastra/native/scene_settings.py": {"test_game_build"},
+            "model_preview.py": {"test_art_capabilities"},
+            "model_web.py": {"test_art_capabilities"},
             "miliastra/native/readback.py": {"test_game_existing", "test_native_lint"},
         }.items():
             with self.subTest(path=path):

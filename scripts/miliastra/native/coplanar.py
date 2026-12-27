@@ -1,9 +1,9 @@
 """Find and separate coplanar whitebox faces, the cause of flickering (z-fighting) in the game.
 
 Two parts flicker when faces pointing the same way lie in the same plane and overlap: a trim flush with
-the panel it sits on, a cap flush with its base, two flat water discs at one height. The fix moves the
-later part's face out by a few millimetres, so it wins the depth test everywhere and nothing visible
-changes. Only whitebox boxes and the caps of cylinders and cones are checked; other models have meshes
+the panel it sits on, a cap flush with its base, two flat water discs at one height. Keep collision
+surfaces fixed and move only a decorative face out by a few millimetres. Only whitebox boxes and
+the caps of cylinders and cones are checked; other models have meshes
 the plugin does not know.
 """
 import math
@@ -111,7 +111,7 @@ def _bounds(faces):
     return [min(p[i] for p in pts) for i in range(3)], [max(p[i] for p in pts) for i in range(3)]
 
 
-def find(parts):
+def find(parts, *, first_movable=0):
     """Pairs (earlier index, later index, later face axis, later face sign, overlap m2) that would flicker."""
     faces = [_faces(p) for p in parts]
     boxes = [_bounds(f) if f else None for f in faces]
@@ -123,7 +123,7 @@ def find(parts):
     for k in order:
         lo_k = boxes[k][0][0]
         active = [a for a in active if boxes[a][1][0] + PLANE_TOLERANCE >= lo_k]
-        candidates += [(min(a, k), max(a, k)) for a in active]
+        candidates += [(min(a, k), max(a, k)) for a in active if a >= first_movable or k >= first_movable]
         active.append(k)
     for i, j in sorted(candidates, key=lambda pair: (pair[1], pair[0])):
         if True:
@@ -148,11 +148,18 @@ def find(parts):
 
 
 def separate(parts, passes=3):
-    """Return (new parts, findings) with each flickering face of the later part moved out by PUSH."""
-    parts = [dict(p, scale=list(p['scale']), position_m=list(p['position_m'])) for p in parts]
+    """Move visual faces only. Never commit a partial adjustment that would drift on the next export."""
+    original = parts
+    # Keep native collision surfaces fixed even if the decoration was listed first. Standalone
+    # scene objects without a collision field retain their previous visual adjustment policy.
+    order = sorted(range(len(parts)), key=lambda i: parts[i].get('solid') is not True)
+    first = sum(p.get('solid') is True for p in parts)
+    if first == len(parts):
+        return original, []
+    parts = [dict(parts[i], scale=list(parts[i]['scale']), position_m=list(parts[i]['position_m'])) for i in order]
     fixed = []
     for _ in range(passes):
-        pairs = find(parts)
+        pairs = find(parts, first_movable=first)
         if not pairs:
             break
         done = set()
@@ -167,5 +174,13 @@ def separate(parts, passes=3):
             shift = _rotate(local, part['rotation_deg'])
             part['position_m'] = [_f32(part['position_m'][k] + shift[k]) for k in range(3)]
             part['scale'] = [_f32(v) for v in part['scale']]
-            fixed.append({'part': j, 'under': i, 'overlap_m2': overlap})
-    return parts, fixed
+            fixed.append({'part': order[j], 'under': order[i], 'overlap_m2': overlap})
+    else:
+        # Dense stacks can keep pushing the same face outward. Prefer the authored
+        # geometry to progressively enlarging parts on every rebuild.
+        if find(parts, first_movable=first):
+            return original, []
+    result = list(original)
+    for i, part in zip(order, parts):
+        result[i] = part
+    return result, fixed

@@ -100,7 +100,8 @@ def run(ctx):
             ctx.fp, ctx.patch = ctx.final_patch
             ctx.baseline = (ctx.stage / 'level.gil').read_bytes()
             ctx.bound = {**ctx.patch, 'base_sha256': sha(ctx.baseline)}
-            ctx.raw, ctx.report = ctx.apply(ctx.baseline, ctx.bound, ctx.fp.parent, bindings=ctx.bindings)
+            ctx.raw, ctx.report = ctx.apply(ctx.baseline, ctx.bound, ctx.fp.parent, bindings=ctx.bindings,
+                                           defer_scene_range='level' in ctx.job)
             ctx.bindings.merge(ctx.report.get('bindings', {}).get('bindings', {}))
             ctx.layout_keys.update(ctx.report.get('layout_bindings', {}).get('bindings', {}))
             for ctx.operation in ctx.report['operations']:
@@ -116,7 +117,19 @@ def run(ctx):
         from miliastra.native.core import audit
         ctx.audit = audit
 
-        ctx.result = ctx.audit((ctx.stage / 'level.gil').read_bytes())
+        finished = (ctx.stage / 'level.gil').read_bytes()
+        if 'level' in ctx.job:
+            # Native operations may place objects or move the spawn after scene assembly.
+            from miliastra.native.scene_settings import fit_scene_range
+
+            fitted, bounds = fit_scene_range(finished, auto=ctx.auto_scene_range)
+            if fitted != finished:
+                (ctx.stage / 'level.gil').write_bytes(fitted)
+                finished = (ctx.stage / 'level.gil').read_bytes()
+                if finished != fitted:
+                    raise ValueError('成品场景范围写入后不一致')
+            ctx.evidence['level_generation']['scene_range'] = bounds
+        ctx.result = ctx.audit(finished)
         write_json(ctx.stage / 'native-audit.json', ctx.result)
         if ctx.result['status'] != 'passed':
             from project_index import write_audit_error

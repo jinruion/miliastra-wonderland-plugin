@@ -20,6 +20,55 @@ BENCH = {'schema': 1, 'name': '长凳', 'parts': [
 
 
 class ElementGiaTests(unittest.TestCase):
+    def test_host_collision_follows_the_parts_unless_explicit(self):
+        marker = {'shape': 'cube', 'solid': False}
+        solid = {'shape': 'sphere'}
+        elements = model_gia.normalize({'schema': 1, 'elements': [
+            {'parts': [marker]}, {'parts': [marker, solid]},
+            {'host_solid': True, 'parts': [marker]}, {'host_solid': False, 'parts': [solid]}]})
+        decoded = model_gia.decode(model_gia.encode(elements))
+        self.assertEqual([e['host_solid'] for e in decoded], [False, True, True, False])
+        self.assertEqual([p['solid'] for e in decoded for p in e['parts']], [False, False, True, False, True])
+        for field in ('host_solid', 'separate_coplanar'):
+            with self.assertRaisesRegex(ValueError, field):
+                model_gia.normalize({**BENCH, field: 1})
+            with self.assertRaisesRegex(ValueError, field):
+                model_gia.normalize({'schema': 1, field: True, 'elements': [{'parts': [marker]}]})
+
+    def test_wrapped_trigger_keeps_its_box_without_inheriting_solid_collision(self):
+        from game_build import build
+        from miliastra.native.scene import spatial_objects, typed_record
+        from miliastra.native.scene_edits import read_box_trigger, select_record
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root / 'game.json', {
+                'schema': 'miliastra-game/v1', 'name': '触发区',
+                'scene': {'models': {**BENCH, 'host_solid': False}, 'objects': [
+                    {'key': 'bench', 'name': '长凳', 'model': 'model', 'position_m': [4, 0, 2]},
+                    {'key': 'mark', 'name': '标记', 'shape': 'cube', 'solid': False, 'position_m': [0, 0, 2]}]},
+                'behaviors': [{'object': 'mark', 'trigger': {'size_m': [2, 3, 2]}}]})
+            build(root / 'game.json', root / 'out')
+            raw = (root / 'out/level/level.gil').read_bytes()
+            header, gil = container(raw)
+            objects = {o['name']: (ident, o) for (kind, ident), o in spatial_objects(header, gil).items()
+                       if kind == 'entity'}
+            for name in ('标记', '长凳'):
+                ident, obj = objects[name]
+                template = select_record(unique(gil, 4), 1, obj['template']['id'], name)
+                placed = select_record(unique(gil, 5), 1, ident, name)
+                self.assertEqual(typed_record(template, 7, 5), model_gia.collision(False))
+                self.assertEqual(typed_record(placed, 6, 5), model_gia.collision(False))
+            ident, obj = objects['标记']
+            part = select_record(unique(gil, 27), 2, obj['decorations'][0]['id'], '标记')
+            self.assertEqual(typed_record(part, 5, 5), model_gia.collision(False))
+            self.assertEqual(read_box_trigger(raw, ident, 1)[1], [2, 3, 2])
+            from scene_authoring import inspect
+            rows = {row['name']: row for row in inspect(root / 'out/level/level.gil')['host_collisions']}
+            self.assertFalse(rows['标记']['host_solid'])
+            self.assertEqual(rows['标记']['solid_parts'], 0)
+            self.assertGreater(rows['长凳']['solid_parts'], 0)
+
     def test_parts_read_back_with_colour_and_collision(self):
         elements = model_gia.normalize(BENCH)
         back = model_gia.decode(model_gia.encode(elements))
@@ -192,6 +241,23 @@ class BuilderScriptTests(unittest.TestCase):
 
 
 class CoplanarTests(unittest.TestCase):
+    def test_collision_surfaces_stay_fixed_and_visual_offsets_do_not_accumulate(self):
+        from miliastra.native import coplanar
+
+        box = {'template_id': 10009001, 'position_m': [0, 1, 0], 'rotation_deg': [0, 0, 0],
+               'scale': [2, 2, 2], 'solid': True}
+        trim = dict(box, scale=[1, 1, 1], position_m=[0, 1.5, 0], solid=False)
+        for original in ([box, trim], [trim, box]):
+            fixed, moves = coplanar.separate(original)
+            self.assertEqual(len(moves), 1)
+            self.assertEqual(fixed[original.index(box)], box)
+            self.assertEqual(moves[0]['part'], original.index(trim))
+            self.assertEqual(coplanar.separate(fixed), (fixed, []))
+        self.assertEqual(coplanar.separate([box, box]), ([box, box], []))
+        # More coincident layers than the pass budget must not drift on successive builds.
+        stack = [trim] * 6
+        self.assertEqual(coplanar.separate(stack), (stack, []))
+
     def test_flush_faces_are_separated_and_the_floor_clears_the_ground(self):
         from miliastra.native import coplanar
 
@@ -218,6 +284,22 @@ class CoplanarTests(unittest.TestCase):
 
 
 class PreviewTests(unittest.TestCase):
+    def test_roof_triangle_uses_the_corner_pivot_and_catalogue_lengths(self):
+        from model_preview import triangles
+        from model_web import _official_note
+        from scene_authoring import _listed_sizes
+
+        sizes = _listed_sizes()
+        roof = {'template_id': 20001925, 'position_m': [0, 0, 0], 'rotation_deg': [0, 0, 0],
+                'scale': [1, 1, 1], 'colour': {'rgb': 0x178396, 'opacity': 100}}
+        mesh = triangles([roof], sizes)
+        self.assertEqual(len(mesh), 8)
+        self.assertEqual({rgb for _, rgb in mesh}, {(23, 131, 150)})
+        self.assertEqual({v for tri, _ in mesh for v in tri},
+                         {(x, y, z) for x in (-0.05, 0.05) for y, z in ((0, 0), (1.3, 0), (0, -2.7))})
+        note, = _official_note([roof], sizes)
+        self.assertIn('屋顶构件', note)
+
     def test_front_view_follows_the_left_handed_game_frame(self):
         from PIL import Image
         from model_preview import render, triangles
@@ -256,6 +338,22 @@ class MechSampleTests(unittest.TestCase):
 
 
 class WebPreviewTests(unittest.TestCase):
+    def test_roof_triangle_glb_applies_host_scale_and_rotation_once(self):
+        import struct
+        from model_web import glb
+
+        # An external v2 panel, rotated so the second leg points along game +Z.
+        parts = model_gia.apply_host_scale([{'template_id': 20001925, 'position_m': [20, 40, 10],
+                                              'rotation_deg': [0, 180, 0], 'scale': [1, 100 / 13, 100 / 27]}],
+                                           [0.1, 0.1, 0.1])
+        data = glb(parts)
+        size, = struct.unpack_from('<I', data, 12)
+        bounds, = json.loads(data[20:20 + size])['accessors']
+        self.assertEqual(bounds['count'], 24)
+        for field, expected in [('min', [1.995, 4, -2]), ('max', [2.005, 5, -1])]:
+            for value, target in zip(bounds[field], expected):
+                self.assertAlmostEqual(value, target)
+
     def test_glb_mirrors_z_and_groups_by_colour(self):
         import struct
         from model_web import glb
@@ -382,6 +480,20 @@ class TerrainTests(unittest.TestCase):
 
 
 class UnpackTests(unittest.TestCase):
+    def test_unpack_preserves_collision_and_geometry_of_already_baked_models(self):
+        from scene_authoring import unpack
+
+        trim = {'shape': 'cube', 'solid': False, 'position_m': [0, 1.123456, 0],
+                'scale': [1, 0.000041, 1], 'rotation_deg': [0, 0.00042, 0]}
+        elements = model_gia.normalize({'schema': 1, 'host_solid': True, 'separate_coplanar': False,
+                                        'parts': [trim, trim]})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'source.gia').write_bytes(model_gia.encode(elements))
+            unpack(root / 'source.gia', root / 'out')
+            rebuilt = model_gia.decode((root / 'out/rebuilt/model.gia').read_bytes())
+            self.assertEqual(model_gia.comparable(elements), model_gia.comparable(rebuilt))
+
     def test_element_gia_and_level_read_back_into_an_editable_model(self):
         from production_core import produce
         from scene_authoring import model, unpack
@@ -399,7 +511,7 @@ class UnpackTests(unittest.TestCase):
             self.assertTrue((root / 'back/rebuilt/preview.html').exists())
             # From a level: the element library is read back the same way.
             write_json(root / 'models.json', {'schema': 1, 'elements': [
-                {'key': 'bench', 'name': '长凳', 'parts': BENCH['parts']}]})
+                {'key': 'bench', 'name': '长凳', 'host_solid': False, 'parts': BENCH['parts']}]})
             write_json(root / 'scene.json', {'schema': 1, 'version': '7.2', 'mode': 'beyond', 'models': 'models.json',
                                              'objects': [{'key': 'b', 'name': '长凳', 'model': 'bench',
                                                           'position_m': [0, 0, 0]}]})
@@ -408,6 +520,8 @@ class UnpackTests(unittest.TestCase):
             produce(root / 'job.json', root / 'level')
             unpack(root / 'level/level.gil', root / 'from-level')
             again = read_json(root / 'from-level/model.json')['elements']
+            self.assertFalse(again[0]['host_solid'])
+            self.assertFalse(model_gia.decode((root / 'from-level/rebuilt/model.gia').read_bytes())[0]['host_solid'])
             self.assertEqual([e['name'] for e in again], ['长凳'])
             self.assertEqual([p['name'] for p in again[0]['parts']], ['座板', '左腿', '灯'])
 

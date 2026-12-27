@@ -1,15 +1,16 @@
 """What a character can stand on and what stands in its way, as far as the level file tells.
 
-Placed whiteboxes are read from the level, where the running level has them now. An upright flat box carries a
-character; every other solid shape only blocks, by its outer box. Flat land of the terrain carries too. Something that
-moves cannot be stood on. Official models are not whiteboxes: of them only the outer box is known, not whether one can
-walk through, so a level with them in it, or with sloped land or water, is walked without looking at the ground.
+Static horizontal boxes, planes and flat land carry the character. Other solid whiteboxes can only block.
+Native model bounds locate uncertain collisions along a path; they never prove a model walkable.
 """
 import math
+from functools import lru_cache
 
 from level_inventory import container, fields, unique, vals
+from miliastra.native.model_gia import SHAPES
 from miliastra.native.scene_settings import CELL_METRES, terrain_settings
 from miliastra.native.spawn import BOX, HEIGHT, RADIUS, SOLE, STEP, solid
+from miliastra.native.world import WHITEBOX, read_world, world_parts
 
 STRIDE = .10                    # metres between two looks at the ground
 SPEED = 4.                      # metres a second
@@ -18,69 +19,112 @@ FOOT = [(0, 0)] + [(RADIUS * .8 * math.cos(i * math.pi / 4), RADIUS * .8 * math.
 
 
 def _terrain(raw):
-    """A function from (x, z) to the height of flat land there, or None when some land is not flat."""
+    """Keep uncertainty local to the cells with slopes or water."""
     _, root = container(raw)
-    cells, uneven = {}, False
+    cells = {}
     for record in vals(fields(unique(root, 7, default=b'')), 1):
         for cell in terrain_settings(record)['cells']:
-            if cell['water_top_m'] is not None or cell['slope']:
-                uneven = True
-            else:
-                cells[tuple(math.floor(v / CELL_METRES) for v in cell['center_xz_m'])] = cell['top_m']
-    if uneven:
+            cells[tuple(math.floor(v / CELL_METRES) for v in cell['center_xz_m'])] = cell
+    return cells
+
+
+@lru_cache(maxsize=1)
+def _sizes():
+    from scene_authoring import _listed_sizes
+
+    return _listed_sizes()
+
+
+def _model_box(part):
+    """Prefer the preview's calibrated pivot over a centred catalogue box."""
+    from model_preview import MESHES, _rotate
+
+    mesh = MESHES.get(part['template_id'])
+    if mesh:
+        axes = list(zip(*(point for triangle in mesh for point in triangle)))
+        size = {'lo': [min(axis) for axis in axes], 'hi': [max(axis) for axis in axes]}
+    else:
+        size = _sizes().get(part['template_id'])
+    if not size:
         return None
-    return lambda x, z: cells.get((math.floor(x / CELL_METRES), math.floor(z / CELL_METRES)))
+    spans = list(zip(size['lo'], size['hi'], part['scale']))
+    centre = _rotate([(a + b) * k / 2 for a, b, k in spans], part['rotation_deg'])
+    return {**part, 'position_m': [p + d for p, d in zip(part['position_m'], centre)],
+            'scale': [(b - a) * k for a, b, k in spans]}
 
 
 class Ground:
-    """The ground of one running level. `unknown` says why it cannot be looked at."""
+    """The ground of one running level, updated as its objects move and switch collision."""
 
     def __init__(self, world):
-        from miliastra.native.world import read_world
-
-        self.world, self.unknown = world, None
+        self.world = world
         raw = world.book.raw
-        self.shapes = read_world(raw)
-        placed = [unit for unit in world.units.values() if unit.kind == 'object' and unit.record is not None]
-        strange = [unit.name for unit in placed if unit.id not in self.shapes]
+        self.shapes = read_world(raw, include_models=True)
         self.land = _terrain(raw)
-        if strange:
-            self.unknown = f"关卡里有不是白盒的模型（{'、'.join(dict.fromkeys(strange[:3]))}），没有核对脚下和挡路"
-        elif self.land is None:
-            self.unknown = '关卡的地形有坡或水面，没有核对脚下和挡路'
+        self.near_hosts = set()
         self.frame = self.parts = None
 
     def _parts(self):
-        """(low corner, high corner, middle, flat footprint or None, owner, part) of every solid part as it stands now."""
-        from miliastra.native.world import world_parts
-
+        """Rebuild the collision candidates only when placed objects change."""
         units = self.world.units
-        key = tuple((ident, units[ident].pos, units[ident].rot, getattr(units[ident], 'solid', None), bool(units[ident].movers))
-                    for ident in self.shapes if ident in units)
+        key = tuple((u.id, u.pos, u.rot, getattr(u, 'solid', None), bool(u.movers))
+                    for u in units.values() if u.kind == 'object' and u.record is not None)
         if key == self.frame:
             return self.parts
-        here = {ident: self.shapes[ident] for ident in self.shapes if ident in units}
+        here, self.hosts, self.unbounded = {}, {}, set()
+        for ident, pos, _, switched, _ in key:
+            if switched is False:
+                continue
+            if ident not in self.shapes:
+                self.unbounded.add((ident, None))
+                continue
+            owner = here[ident] = self.shapes[ident]
+            if owner['empty_host'] and (switched or owner['look'].get('solid')):
+                self.hosts[ident] = pos
         poses = {ident: {'position_m': list(units[ident].pos), 'rotation_deg': list(units[ident].rot)} for ident in here}
         found = []
         for part in world_parts(here, transforms=poses):
             unit = units[part['entity_id']]
             switched = getattr(unit, 'solid', None)
-            if switched is False or not (part['solid'] if switched is None else True):
+            child = part['part_id'] is not None
+            enabled = part['solid'] if child or switched is None else switched
+            if enabled is False:
                 continue
+            owner = here[unit.id]
+            uncertain = enabled is None or (child and switched is None and owner['look'].get('solid') is False)
+            if part['template_id'] not in WHITEBOX:
+                uncertain = True
+                box = _model_box(part)
+                if box is None:
+                    self.unbounded.add((unit.id, part['part_id']))
+                    continue
+                part = box
+            elif part['template_id'] == SHAPES['plane']:
+                part = {**part, 'scale': [part['scale'][0], 0., part['scale'][2]]}
             _, shape, pos, axes, scale, low, high = solid(part)
-            flat = shape == BOX and any(abs(axis[1]) > 1 - 1e-10 for axis in axes) and not unit.movers
+            flat = not unit.movers and (shape == BOX and any(abs(axis[1]) > 1 - 1e-10 for axis in axes)
+                                        or shape == SHAPES['plane'] and abs(axes[1][1]) > 1 - 1e-10)
             plane = [(a[0], a[2], length / 2) for a, length in zip(axes, scale) if abs(a[1]) < 1e-5]
-            found.append((low, high, pos, plane if flat and len(plane) == 2 else None, part['entity_id'], part['part_id']))
+            found.append((low, high, pos, plane if flat and len(plane) == 2 else None, unit.id, part['part_id'], uncertain))
         self.frame, self.parts = key, found
         return found
 
     def stand(self, x, z, height, start=False):
         """(height, 'clear', what carries) where a character can stand at (x, z), else (None, why, what blocks)."""
+        parts = self._parts()
+        low = height - (1.25 if start else STEP)
+        # Empty-model pivots are observable, but their collision geometry isn't.
+        self.near_hosts.update((ident, None) for ident, (a, b, c) in self.hosts.items()
+                               if low <= b <= height + HEIGHT and math.hypot(x - a, z - c) <= RADIUS)
+        if self.unbounded:
+            return None, 'unknown', self.unbounded
         tops, near = [], []
-        for lo, hi, pos, axes, owner, part in self._parts():
+        for lo, hi, pos, axes, owner, part, uncertain in parts:
             if lo[0] > x + RADIUS or hi[0] < x - RADIUS or lo[2] > z + RADIUS or hi[2] < z - RADIUS \
-                    or hi[1] < height - (1.25 if start else STEP) or lo[1] > height + HEIGHT + STEP:
+                    or hi[1] < low or lo[1] > height + HEIGHT + STEP:
                 continue
+            if uncertain:
+                return None, 'unknown', {(owner, part)}
             if axes:
                 uv = [(a, b, a * (x - pos[0]) + b * (z - pos[2]), length) for a, b, length in axes]
                 if sum(max(0., abs(u) - length) ** 2 for a, b, u, length in uv) > RADIUS ** 2:
@@ -91,9 +135,14 @@ class Ground:
         covers = []
         for dx, dz in FOOT:
             hits = [(y, owner) for y, owner, uv in tops if all(abs(u + dx * a + dz * b) <= limit + EPS for a, b, u, limit in uv)]
-            land = self.land(x + dx, z + dz) if self.land else None
-            if land is not None and height - (1.25 if start else STEP) <= land <= height + STEP + EPS:
-                hits.append((land, None))
+            cell = self.land.get((math.floor((x + dx) / CELL_METRES), math.floor((z + dz) / CELL_METRES)))
+            if cell:
+                water = cell['water_top_m']
+                if water is not None or cell['slope']:
+                    if (water if water is not None else cell['top_m']) >= low:
+                        return None, 'unknown', set()
+                elif low <= cell['top_m'] <= height + STEP + EPS:
+                    hits.append((cell['top_m'], None))
             if not hits:
                 return None, 'gap', set()
             covers.append(max(hits, key=lambda row: row[0]))
@@ -110,8 +159,8 @@ class Ground:
         """What blocks, by name, for a report."""
         rows = []
         for ident, part in sorted(found, key=lambda row: (row[0], row[1] or 0)):
-            shape = self.shapes[ident]
-            row = {'name': shape['name'], 'entity_id': ident}
+            shape = self.shapes.get(ident)
+            row = {'name': shape['name'] if shape else self.world.units[ident].name, 'entity_id': ident}
             if part is not None:
                 row.update(part_id=part, part=next(p['name'] for p in shape['parts'] if p['id'] == part))
             rows.append(row)

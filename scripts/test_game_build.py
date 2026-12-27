@@ -207,6 +207,123 @@ class ScreenTests(unittest.TestCase):
 
 
 @unittest.skipUnless(__import__('capabilities').doctor()['node'], 'native production needs Node')
+class SceneRangeTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.spec = self.root / 'game.json'
+        self.first = self.root / 'first'
+        self.level = self.first / 'level/level.gil'
+        self.item = {'key': 'post', 'name': '灯柱', 'shape': 'cube', 'position_m': [0, 0, 50]}
+        self.layout = {'objects': [self.item]}
+        self.description = {'schema': 'miliastra-game/v1', 'name': '小岛', 'scene': self.layout}
+
+    def build(self):
+        from production_core import produce
+
+        write_json(self.spec, self.description)
+        return produce(self.spec, self.first)
+
+    def test_spawn_and_placed_origins_set_the_range_after_all_stages(self):
+        from production_core import produce_summary
+        from scene_authoring import inspect
+
+        write_json(self.root / 'models.json', COIN)
+        self.layout.update(models='models.json', offset_m=[0, 0, 10])
+        self.layout['objects'].append({'key': 'token', 'name': '徽章', 'model': 'coin', 'position_m': [0, 51, 2]})
+        self.description['spawn'] = {'position_m': [-251, 0, 0]}
+        report = self.build()
+        bounds = report['evidence']['level_generation']['scene_range']
+        self.assertEqual(bounds['expanded_from_m'], [100]*3)
+        self.assertEqual(bounds['checked'], 3)
+        self.assertEqual(bounds['required_side_m'], 502)
+        self.assertEqual(bounds['size_m'], [1000]*3)
+        self.assertEqual(inspect(self.level)['scene_range'], {k: v for k, v in bounds.items() if k != 'expanded_from_m'})
+        self.assertIn('scene_range', produce_summary(report)['checks']['level_generation'])
+
+    def test_explicit_range_and_oversize_name_every_offender_without_writing(self):
+        from production_core import ProductionError
+
+        self.layout['scene_size_m'] = 100
+        self.layout['offset_m'] = [0, 0, 1]
+        self.description['spawn'] = {'position_m': [0, -52, 0]}
+        with self.assertRaises(ProductionError) as err:
+            self.build()
+        report = err.exception.diagnostics[0]['scene_range']
+        self.assertEqual([r['kind'] for r in report['outside']], ['entity', 'spawn'])
+        self.assertEqual(report['outside'][0]['excess_m'], [0, 0, 1])
+        self.assertEqual(report['outside'][1]['excess_m'], [0, 2, 0])
+        self.assertEqual(report['recommended_side_m'], 500)
+        del self.layout['scene_size_m']
+        self.description['spawn']['position_m'] = [-501, 0, 0]
+        with self.assertRaisesRegex(ProductionError, '1002') as err:
+            self.build()
+        self.assertIsNone(err.exception.diagnostics[0]['scene_range']['recommended_side_m'])
+        self.assertFalse(self.level.exists())
+
+    def test_update_grows_only_the_generated_level_and_preserves_terrain(self):
+        from game_update import update
+        from level_inventory import container, unique
+        from miliastra.native.scene_settings import level_range, set_scene_size
+
+        self.build()
+        first = self.level.read_bytes()
+        self.assertEqual(level_range(first)['size_m'], [100]*3)
+        self.item['position_m'] = [-250, 0, 0]
+        write_json(self.spec, self.description)
+        second = self.root / 'second'
+        report = update(self.spec, self.first, second)
+        later = (second / 'level/level.gil').read_bytes()
+        self.assertEqual(report['scene_range']['size_m'], [500]*3)
+        self.assertEqual(unique(container(first)[1], 7), unique(container(later)[1], 7))
+        self.assertEqual(self.level.read_bytes(), first)
+        external = self.root / 'editor.gil'
+        external.write_bytes(set_scene_size(first, 500))
+        third = self.root / 'third'
+        report = update(self.spec, self.first, third, base=external)
+        self.assertIn('scene/range', report['preserved'])
+        self.item['position_m'] = [-251, 0, 0]
+        write_json(self.spec, self.description)
+        with self.assertRaisesRegex(ValueError, '灯柱'):
+            update(self.spec, third, self.root / 'refused')
+        self.assertEqual(level_range((third / 'level/level.gil').read_bytes())['size_m'], [500]*3)
+
+    def test_native_patch_must_not_move_spawn_outside_its_approved_range(self):
+        from authoring_io import DiagnosticError, sha
+        from game_build import spawn_point
+        from level_authoring import initial_level
+        from miliastra.native.core import apply
+
+        raw = initial_level('blank')
+        spec = {'schema': 2, 'base_sha256': sha(raw), 'allowed_top_level_fields': [11],
+                'operations': [{'op': 'set_scene_point', 'point_id': spawn_point(), 'position_m': [90, 0, 0]}]}
+        with self.assertRaises(DiagnosticError) as err:
+            apply(raw, spec, self.root)
+        self.assertEqual(err.exception.diagnostics[0]['code'], 'scene.out_of_range')
+        self.assertEqual(err.exception.diagnostics[0]['scene_range']['outside'][0]['excess_m'], [40, 0, 0])
+
+    def test_explicit_preset_leaves_other_sections_and_unknown_settings_untouched(self):
+        from level_authoring import compile_spec, integer, msg, set_section
+        from level_inventory import container, unique, fields
+        from miliastra.native.scene_settings import scene_box, set_scene_size
+
+        spec = {'schema': 'miliastra-level-spec/v1', 'map_size': [2, 3]}
+        for invalid in (False, 0, 200, 100.0, None):
+            with self.assertRaisesRegex(ValueError, 'scene_size_m'):
+                compile_spec({**spec, 'scene_size_m': invalid}, self.root)
+        blank, _ = compile_spec({**spec, 'scene_size_m': 500}, self.root)
+        level = unique(container(blank)[1], 11)
+        unknown = integer(999, 23)
+        extra = set_section(blank, 11, level + unknown)
+        result = set_scene_size(extra, 1000)
+        self.assertEqual(sum(a != b for a, b in zip(extra, result)), 6)
+        self.assertTrue(unique(container(result)[1], 11).endswith(unknown))
+        config = unique(fields(level), 1)
+        with self.assertRaises(ValueError):
+            scene_box(container(set_section(blank, 11, level + msg(1, config)))[1])
+
+
 class ProduceTests(unittest.TestCase):
     def test_description_produces_one_level_with_graphs_mounted(self):
         from production_core import produce

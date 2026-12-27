@@ -184,7 +184,7 @@ class Hand:
             screen.press(what)
         elif key[0] == 'click':
             big = what['width'] > 400 and what['height'] > 400
-            screen.click(what['id'], (self.rng.uniform(.05, .95), self.rng.uniform(.05, .95)) if big else (.5, .5))
+            screen.click(what['id'], (self.rng.uniform(.05, .95), self.rng.uniform(.05, .95)) if big else None)
         elif key[0] == 'key':
             screen.key(press)
         else:
