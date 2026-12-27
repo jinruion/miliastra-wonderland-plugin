@@ -56,6 +56,30 @@ class ScreenRuntimeTests(unittest.TestCase):
                 self.play_button('print(tostring(game.GetLanguageType()))',
                                  asserts=[{'kind': 'log', 'contains': language}], **options)
 
+    def test_scaled_row_and_mask_keep_their_paint_precision(self):
+        path = self.project / 'project.json'
+        project = read_json(path)
+        project['root']['children'].append({
+            'name': 'Mask', 'kind': 'image', 'enableMask': True, 'hideImageWhenMasked': True,
+            'sizeDeltaX': 64 * 23, 'sizeDeltaY': 54, 'localScaleX': 1 / 23, 'localScaleY': 1 / 32,
+            'anchoredPositionX': -32.123456, 'pivotX': 0, 'children': [
+                {'name': 'Row', 'kind': 'textbox', 'fontSize': 32, 'text': '█' * 64,
+                 'sizeDeltaX': 64 * 23, 'sizeDeltaY': 54},
+                {'name': 'Tick', 'kind': 'image', 'localScaleX': 1 / 256, 'sizeDeltaX': 4096, 'sizeDeltaY': 54},
+            ],
+        })
+        write_json(path, project)
+        out = self.root / 'scaled'
+        run(self.spec, out, preview=True)
+        frame = read_json(out / 'render.json')
+        items = {item['name']: item for item in frame['paint']}
+        row = items['Row']
+        for item in (row, row['clips'][0]):
+            self.assertAlmostEqual(item['matrix'][0] * item['box']['width'], 64, places=4)
+            self.assertAlmostEqual(item['matrix'][3], -1 / 32)
+        self.assertAlmostEqual(items['Tick']['matrix'][0], 1 / (23 * 256))
+        self.assertEqual(frame['tree'][0]['children'][-1]['box']['left'], 767.877)
+
     @staticmethod
     def button_x(at, offset):
         # The 150px button starts centered on the 1600px canvas.

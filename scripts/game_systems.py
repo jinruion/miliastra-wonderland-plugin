@@ -167,20 +167,30 @@ class Systems:
         self.before.append({'op': 'add_graph', 'source': relative, 'key': key})
         return head['graph_name']
 
-    def pictures(self, wanted: list[tuple[Any, str, Any, Any]]) -> list[dict[str, Any]]:
+    def pictures(self, wanted: list[tuple[dict[str, Any], str, Any]]) -> list[dict[str, Any]]:
         """Picture files taken apart into interface shapes. One taken apart the same way for the previous build is used again."""
         from concurrent.futures import ThreadPoolExecutor
 
-        from miliastra.native.pictures import look, pair
+        from miliastra.native.pictures import MOST, look, pair
         from miliastra.native.ui_preview import render
 
         made, files, jobs = self.out / 'pictures', [], {}
-        for value, label, size, shapes in wanted:
-            source = self.out / self.take(value, label, made)
+        for item, label, size in wanted:
+            source = self.out / self.take(item['picture'], label, made)
             size = pair(size, label + ' 的 size', positive=True) if size else None
+            shapes = item.get('shapes')
             if shapes is not None:
-                whole(shapes, label + ' 的 shapes', 1, 1000)
+                whole(shapes, label + ' 的 shapes', 1, MOST)
+                if item.get('button'):
+                    shapes = min(shapes, MOST - 1)  # the button label is another member of this group
             said = {'sha256': sha(source.read_bytes()), 'size': size, 'shapes': shapes}
+            if 'detail' in item:
+                from miliastra.assets.shapes import validate_detail
+
+                try:
+                    said['detail'] = validate_detail(item['detail'])
+                except ValueError as exc:
+                    raise ValueError(f'{label}：{exc}') from exc
             name = sha(canonical(said).encode())[:16] + '.json'
             files.append(made / name)
             held = self.earlier / 'pictures' / name if self.earlier else None
@@ -192,7 +202,7 @@ class Systems:
         def work(job: tuple[Path, str, dict[str, Any]]) -> dict[str, Any]:
             source, label, said = job
             try:
-                return {**said, 'drawing': look(source, said['size'], said['shapes'])}
+                return {**said, 'drawing': look(source, said['size'], said['shapes'], detail=said.get('detail'))}
             except (ValueError, OSError) as exc:
                 raise ValueError(f'{label}：{exc}') from exc
 
@@ -643,7 +653,7 @@ class Systems:
                   'bar': ('max', 'min', 'shape', 'shows', 'color', 'back_color', 'back_opacity', 'text_color', 'font_size'), 'scoreboard': ('players',)}
         sizes = {'button': [180, 52], 'image': [100, 100], 'timer': [160, 48], 'bar': [320, 24], 'scoreboard': [260, 160]}
         items = listed(ui['hud'], 'ui.hud', 60) if 'hud' in ui else []
-        drawn = iter(self.pictures([(item['picture'], f'ui.hud[{n}].picture', item.get('size', sizes['button'] if 'button' in item else None), item.get('shapes'))
+        drawn = iter(self.pictures([(item, f'ui.hud[{n}].picture', item.get('size', sizes['button'] if 'button' in item else None))
                                     for n, item in enumerate(items, 1) if isinstance(item, dict) and 'picture' in item]))
         for n, item in enumerate(items, 1):
             label = f'ui.hud[{n}]'
@@ -653,7 +663,8 @@ class Systems:
             if len(kinds) != 1:
                 raise ValueError(f"{label} 写 {'、'.join(shapes)} 之一（一段文字写在 ui.labels）")
             kind = kinds.pop()
-            keys(item, ('name', kind, 'anchor', 'offset_px', 'size', 'hidden', *shapes[kind], *(('do',) if kind == 'button' else ())), ('name',), label)
+            options = (('do',) if kind == 'button' else ()) + (('detail',) if 'picture' in item else ())
+            keys(item, ('name', kind, 'anchor', 'offset_px', 'size', 'hidden', *shapes[kind], *options), ('name',), label)
             name = words(item['name'], label + '.name')
             if kind == 'picture':
                 pictures.append({'op': 'native_picture', 'key': name, 'name': name, 'drawing': next(drawn),
@@ -711,7 +722,11 @@ class Systems:
     @staticmethod
     def face(drawing: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         """The picture of a button with its text over it."""
+        from miliastra.native.pictures import MOST
+
         words = [{'text': row['text'], 'position_px': [0, 0], 'size_px': row['size_px'], 'font_size': row.get('font_size', 20), 'color': '#FFFFFF'}] if row['text'] else []
+        if len(drawing['elements']) + len(words) > MOST:
+            raise ValueError(f"按钮 {row['name']} 的外观和文字合计不能超过 {MOST} 个控件")
         return {**drawing, 'size': row['size_px'], 'elements': drawing['elements'] + words}
 
 

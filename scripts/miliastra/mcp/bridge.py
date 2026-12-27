@@ -30,7 +30,7 @@ READ_FILE_OPERATIONS={
     'graph_build':('sha256',),
     'resources_lookup':('query','mode','limit','catalogue','catalogue_sha256','resource_type'),
     'scene_preview':('sha256','before','before_sha256'),
-    'asset_preview':('sha256','max_controls','step','display','alpha_min','control_context','target','max_bytes'),
+    'asset_preview':('sha256','max_controls','step','display','alpha_min','control_context','target','max_bytes','detail'),
     'asset_fit':('sha256','spec_sha256','preview'),
 }
 OPTIONAL_FIELDS={**READ_FILE_OPERATIONS,
@@ -134,6 +134,9 @@ class Bridge:
         build=operation in ('produce','create_game','test_creation','native_apply','asset_fit','graph_build') or operation=='verify' and arguments.get('rebuild')
         if operation == 'client_check' and arguments.get('check_types'):
             build = True  # LuaLS can take longer than the ordinary request timeout.
+        if (operation == 'asset_preview' and 'detail' in arguments or
+                operation == 'asset_generate' and str(arguments.get('candidate')).startswith('shapes-detail-')):
+            build = True
         kind = 'build' if build else 'ordinary'
         seconds = self.timeouts[kind]
         try:

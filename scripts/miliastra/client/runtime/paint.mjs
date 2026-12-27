@@ -27,10 +27,11 @@ export function paint(rt) {
     if (!row.visible) continue;
     const v = c.v;
     const points = corners(row.matrix, row.box), xs = points.map(p => p.x), ys = points.map(p => p.y);
+    // A rounded scale moves the far end of a long row. Keep the same precision for its clips.
     const base = {
-      id: c.id, name: v.name, kind: c.kind, box: mapBox(row.box), matrix: multiply(toScreen, row.matrix).map(round),
+      id: c.id, name: v.name, kind: c.kind, box: mapBox(row.box), matrix: multiply(toScreen, row.matrix),
       left: round(Math.min(...xs)), bottom: round(Math.min(...ys)), width: round(Math.max(...xs) - Math.min(...xs)), height: round(Math.max(...ys) - Math.min(...ys)),
-      ...(row.clips.length ? { clips: row.clips.map(clip => ({ box: mapBox(clip.box), matrix: multiply(toScreen, clip.matrix).map(round) })) } : {}),
+      ...(row.clips.length ? { clips: row.clips.map(clip => ({ box: mapBox(clip.box), matrix: multiply(toScreen, clip.matrix) })) } : {}),
     };
     if (c.kind === 'textbox' || c.kind === 'textwindow') {
       items.push({ ...base, text: String(v.text ?? ''), fontSize: v.fontSize, fontColor: v.fontColor >>> 0, bgColor: v.bgColor >>> 0,

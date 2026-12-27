@@ -9,39 +9,94 @@ import subprocess
 from pathlib import Path
 
 from PIL import Image
+from miliastra.assets.core import EDITOR_GROUP_CONTROLS, PLAYER_SCREEN_CONTROLS
 
 SEARCH = Path(__file__).with_name('shapes.mjs')
 # Shape -> image of the platform's own library that has it.
 IMAGES = {'rect': 100001, 'ellipse': 100002, 'triangle': 100003}
-MOST = 1000                 # one interface control group holds this many
+MOST = EDITOR_GROUP_CONTROLS
 PLAIN = 65536               # pixels of an image that is first tried as plain rectangles
 SIDE = 224                  # the picture is studied at this size
 BORDER = 12
 SOFT = Image.Resampling
 
 
-def fit(image, count, *, effort=None):
-    """The shapes [kind, x, y, width, height, degrees, r, g, b, a], bottom to top, on a canvas of the image's size (y down, clockwise)."""
-    if type(count) is not int or not 1 <= count <= MOST:
-        raise ValueError(f'图元数须是 1–{MOST} 的整数')
+def validate_detail(detail, size=None):
+    """Keep focus rectangles in source pixels, independent of preview and mount size."""
+    if not isinstance(detail, dict) or set(detail) - {'side', 'regions'}:
+        raise ValueError('detail 对象只接受 side 和 regions')
+    side, regions = detail.get('side', 640), detail.get('regions', [])
+    if type(side) is not int or not 64 <= side <= 1024:
+        raise ValueError('detail.side 须是 64–1024 的整数')
+    if not isinstance(regions, list) or len(regions) > 32:
+        raise ValueError('detail.regions 需为列表，最多 32 个区域')
+    for i, region in enumerate(regions):
+        if not isinstance(region, list) or len(region) != 5 or any(type(v) is not int for v in region[:4]):
+            raise ValueError(f'detail.regions[{i}] 写 [左, 上, 宽, 高, 权重]，坐标与宽高须为整数')
+        x, y, w, h, weight = region
+        if min(x, y) < 0 or min(w, h) < 1 or size and (x + w > size[0] or y + h > size[1]):
+            raise ValueError(f'detail.regions[{i}] 需完全落在原图内，宽高须为正数')
+        if type(weight) not in (float, int) or not 1 <= weight <= 32:
+            raise ValueError(f'detail.regions[{i}] 权重需在 1–32 之间')
+    return {'side': side, 'regions': regions}
+
+
+def fit(image, count, *, effort=None, detail=None, client=False):
+    """The shapes [kind, x, y, width, height, degrees, r, g, b, a], bottom to top, in source pixels."""
+    limit = PLAYER_SCREEN_CONTROLS if client else MOST
+    if type(count) is not int or not 1 <= count <= limit:
+        raise ValueError(f'图元数须是 1–{limit} 的整数')
+    if detail is None and count <= MOST:
+        return _search(image.convert('RGBA'), count, SIDE, effort)
+    options = validate_detail({} if detail is None else detail, image.size)
+    # Spend the first few shapes on the silhouette. Each finer pass sees the original
+    # pixels and the drawing so far. Corrections may cross region boundaries freely.
+    side = min(options['side'], max(image.size))
+    passes = [(side, count)]
+    while side > 160 and passes[0][1] >= 16:
+        side = (side + 1) // 2
+        passes.insert(0, (side, min(passes[0][1] // 2, max(40, side * side // 120))))
+    image = image.convert('RGBA')
+    rows = []
+    for side, budget in passes:
+        rows = _search(image, budget, side, effort, rows, options['regions'])
+    return rows
+
+
+def _search(image, count, side, effort, previous=None, regions=()):
     from lua_host import node_command
 
-    image = image.convert('RGBA')
     longest = max(image.size)
-    size = tuple(max(1, round(n * SIDE / longest)) for n in image.size)
-    small = image if size == image.size else image.convert('RGBa').resize(size, SOFT.BOX if SIDE < longest else SOFT.BICUBIC).convert('RGBA')
+    size = tuple(max(1, round(n * side / longest)) for n in image.size)
+    small = image if size == image.size else image.convert('RGBa').resize(size, SOFT.BOX if side < longest else SOFT.BICUBIC).convert('RGBA')
     # An empty border: a shape that sticks out of the picture shows there, so it counts as wrong.
     framed = Image.new('RGBA', (size[0] + 2 * BORDER, size[1] + 2 * BORDER))
     framed.paste(small, (BORDER, BORDER))
     ask = {'width': framed.width, 'height': framed.height, 'count': count, 'effort': effort or min(1500, max(200, 4 * count)),
            'least': .05 * max(1, size[0] * size[1] / (image.width * image.height))}
+    kx, ky = image.width / size[0], image.height / size[1]
+    k = (kx + ky) / 2
+    if previous is not None:
+        # Keep rotated shapes inside the picture when integer rounding changes the aspect ratio.
+        k, back = min(kx, ky), max(kx, ky)
+        ask['opacity'] = 1 / 255
+        ask['detail'] = {
+            'initial': [[kind, x / kx + BORDER, y / ky + BORDER, w / back, h / back, t, r, g, b, a]
+                        for kind, x, y, w, h, t, r, g, b, a in previous],
+            'regions': [[BORDER + math.floor(x / kx), BORDER + math.floor(y / ky),
+                         BORDER + math.ceil((x + w) / kx), BORDER + math.ceil((y + h) / ky), weight]
+                        for x, y, w, h, weight in regions],
+            'border': BORDER, 'opaque': image.getchannel('A').getextrema()[0] == 255,
+        }
     result = subprocess.run([node_command(), str(SEARCH)], input=json.dumps(ask).encode() + b'\n' + framed.tobytes(), capture_output=True, timeout=600)
     if result.returncode:
         raise RuntimeError('图元拟合没有完成：' + result.stderr.decode('utf-8', 'replace').strip()[-400:])
-    kx, ky = image.width / size[0], image.height / size[1]
-    k = (kx + ky) / 2
-    return [[kind, round((x - BORDER) * kx, 2), round((y - BORDER) * ky, 2), round(w * k, 2), round(h * k, 2), t, r, g, b, a]
+    rows = [[kind, round((x - BORDER) * kx, 2), round((y - BORDER) * ky, 2), round(w * k, 2), round(h * k, 2), t, r, g, b, a]
             for kind, x, y, w, h, t, r, g, b, a in json.loads(result.stdout)['shapes']]
+    if previous is not None and ask['detail']['opaque']:
+        # Integer rounding of thin canvases can give different x and y scale factors.
+        rows[0][1:5] = [image.width / 2, image.height / 2, *image.size]
+    return rows
 
 
 def elements(shapes, canvas, size=None):
@@ -54,13 +109,18 @@ def elements(shapes, canvas, size=None):
             for kind, x, y, w, h, degrees, r, g, b, a in shapes]
 
 
-def drawing(image, count, size=None):
+def drawing(image, count, size=None, *, detail=None, client=False):
     """An image as a drawing: plain rectangles when few enough of them show it exactly, else fitted shapes."""
     from miliastra.assets.core import rectangle_data
 
+    if detail is not None:
+        validate_detail(detail, image.size)
+    limit = PLAYER_SCREEN_CONTROLS if client else MOST
+    if type(count) is not int or not 1 <= count <= limit:
+        raise ValueError(f'图元数须是 1–{limit} 的整数')
     exact = rectangle_data(image, limit=count) if image.width * image.height <= PLAIN else None
     if exact is None:
-        rows = fit(image, min(count, MOST))
+        rows = fit(image, count, detail=detail, client=client)
     else:
         rows = [['rect', x + w / 2, y + h / 2, w, h, 0, *exact['palette'][index - 1]] for x, y, w, h, index in exact['rects']]
     size = list(size or image.size)
