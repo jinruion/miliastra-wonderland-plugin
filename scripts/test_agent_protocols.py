@@ -49,6 +49,14 @@ def powershell_install(env, **arguments):
 
 @unittest.skipUnless(WINDOWS_TOOLS, 'Windows Node.js and PowerShell required')
 class WindowsRuntimeTests(unittest.TestCase):
+    def test_bomless_installer_reports_missing_archive_in_chinese(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            archive = Path(temporary) / '不存在.zip'
+            result = powershell_install(os.environ, Archive=str(archive), Sha256='0' * 64)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('[install.archive] 找不到安装包', result.stderr)
+            self.assertIn(archive.name, result.stderr)
+
     def test_py_discovery_in_installer_self_check_and_stdio(self):
         import mcp
         from mcp import Client, StdioServerParameters
@@ -327,7 +335,8 @@ class ProtocolTests(unittest.TestCase):
             env.update(LOCALAPPDATA=temporary, HOME=temporary, XDG_DATA_HOME=str(home / 'xdg'))
             windows = os.name == 'nt'
             root = home / 'Miliastra Wonderland' if windows else home / 'xdg/miliastra-wonderland'
-            with patch.dict(os.environ, env, clear=True):
+            # Clearing the process environment on Windows loses empty values used by Git.
+            with patch.object(os, 'environ', env.copy()):
                 self.assertEqual(data_directory(), root)
                 if not windows:
                     os.environ['XDG_DATA_HOME'] = 'relative'

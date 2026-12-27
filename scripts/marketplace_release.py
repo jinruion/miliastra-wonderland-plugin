@@ -145,8 +145,6 @@ MINIMAX_LIMITS = {'files': 1024, 'entries': 2048, 'file_bytes': 16 << 20, 'total
                   'path_bytes': 512, 'segment_bytes': 128, 'depth': 16}
 MINIMAX_NAME = re.compile(r'[A-Za-z0-9._-]+')
 NATIVE_SUFFIXES = ('.exe', '.dll', '.node', '.so', '.dylib', '.pyd')
-# Windows PowerShell 5.1 reads Chinese text correctly only from UTF-8 with a BOM.
-BOM_ALLOWED = ('.ps1',)
 
 
 def minimax_errors(root, names):
@@ -171,7 +169,7 @@ def minimax_errors(root, names):
             errors.append(f'{name}: larger than the MiniMax per-file limit')
         if name.endswith(NATIVE_SUFFIXES):
             errors.append(f'{name}: MiniMax refuses native binaries')
-        if data.startswith(b'\xef\xbb\xbf') and not name.endswith(BOM_ALLOWED):
+        if data.startswith(b'\xef\xbb\xbf'):
             errors.append(f'{name}: MiniMax wants UTF-8 text without a BOM')
         if name.endswith('.json'):
             def unique(pairs):

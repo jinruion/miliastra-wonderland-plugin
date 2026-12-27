@@ -15,6 +15,7 @@
 .github/sync_runtime.py
 .github/test_pipeline.py
 .github/workflows/ci.yml
+.github/workflows/dsh-next.yml
 .github/workflows/pages.yml
 .github/workflows/release.yml
 .gitignore

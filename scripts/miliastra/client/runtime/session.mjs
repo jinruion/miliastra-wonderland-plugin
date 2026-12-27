@@ -67,9 +67,9 @@ export class Session {
 
   get canvas() { return this.project.canvas || { id: 'pc-16-9', width: 1600, height: 900 }; }
 
-  async start() {
+  async start(language) {
     const { width, height } = this.canvas;
-    this.rt = await createRuntime({ wasm: this.wasm, width, height, now: this.now, device: this.project.device || 'KeyboardAndMouse',
+    this.rt = await createRuntime({ wasm: this.wasm, width, height, language, now: this.now, device: this.project.device || 'KeyboardAndMouse',
       stageMode: this.project.stageMode || 'Beyond' });
     this.rt.serverBridge = { receiveFromClient: () => {} };
     for (const [index, spec] of Object.entries(this.project.templates || {})) this.rt.registerTemplate(Number(index), spec);
@@ -231,8 +231,7 @@ export class Session {
   // Run a case from a fresh start: events at their times, assertions at theirs; stop at the first failure.
   async runCase(raw) {
     const spec = normalizeCase(raw);
-    await this.start();
-    if (spec.language) this.rt.language = spec.language;
+    await this.start(spec.language);
     const dt = spec.dt, events = spec.events, asserts = spec.asserts.map(a => ({ ...a }));
     const end = Math.max(spec.duration ?? 0, ...events.map(e => e.t), ...asserts.map(a => a.at ?? 0), 0);
     const tree = asserts.some(a => ['control', 'tree', 'lua'].includes(a.kind));

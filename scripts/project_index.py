@@ -428,7 +428,11 @@ def build_scene(data, namespace='level'):
                         name = get(get(label or b'', 11, default=b''), 1, default=b'').decode('utf-8')
                     except ValueError as exc:
                         unresolved.append({'section': section, 'id': ident, 'error': str(exc)})
-                role = None if detail else builtin_role(section, raw)
+                try:
+                    role = None if detail else builtin_role(section, raw)
+                except ValueError:
+                    # spatial_objects already reported the ambiguous model locator.
+                    role = None
                 source = obj(kind, ident, name, section=section, spatial=detail, **({'builtin': role} if role else {}))
                 for part in (detail or {}).get('decorations', []):
                     target = obj('decoration', part['id'], part['name'], (kind, ident),

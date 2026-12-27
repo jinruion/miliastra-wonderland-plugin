@@ -86,7 +86,10 @@ def load(path, final_gil=None):
             if len(match) != 1:
                 raise ValueError(f"脚本 {item['mapping']} 没有挂在控件 {item['control_guid']} 上")
             scripts.append({'control': item['control_guid'], 'path': item['path'], 'source': match[0]['source']})
-        if {(m['control'], m['mapping']) for m in mounts} != {(s['control_guid'], s['mapping']) for s in spec['scripts']}:
+        declared = {(s['control_guid'], s['mapping']) for s in spec['scripts']}
+        if len(declared) != len(scripts):
+            raise ValueError('同一控件上的同一脚本不能重复声明')
+        if declared != {(m['control'], m['mapping']) for m in mounts}:
             raise ValueError('需要声明所选界面上挂载的全部脚本')
     else:
         source = resolve(path.parent, spec['project'])

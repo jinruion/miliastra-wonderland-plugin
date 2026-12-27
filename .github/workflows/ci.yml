@@ -235,13 +235,6 @@ jobs:
           CANDIDATE_RUN: ${{ github.run_id }}
         shell: pwsh
         run: python -B .github/dsh_acceptance.py "$env:RUNNER_TEMP/release" --record
-      - name: Try the exact candidate in DSH next
-        if: needs.repository.outputs.distribution_allowed == 'true' && github.ref == 'refs/heads/dev'
-        continue-on-error: true
-        env:
-          SOURCE_COMMIT: ${{ needs.repository.outputs.revision }}
-        shell: pwsh
-        run: python -B .github/dsh_acceptance.py "$env:RUNNER_TEMP/release" --tag next
       - name: Save checked release packages
         if: needs.repository.outputs.distribution_allowed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

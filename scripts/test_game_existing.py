@@ -295,6 +295,23 @@ class MadeElsewhereTests(unittest.TestCase):
             self.assertEqual({'player_template', 'character_template', 'player', 'character', 'level'}, roles)
             self.assertEqual(0, read(level, Path(temporary) / 'read')['kept_unchanged']['unread_objects'])
 
+    def test_ambiguous_models_leave_the_rest_of_the_scene_indexed(self):
+        from level_authoring import initial_level, integer, msg, set_section
+        from level_inventory import container, unique
+        from project_index import build_scene
+
+        level = initial_level('plain')
+        for section, field in ((4, 2), (5, 8)):
+            with self.subTest(section=section):
+                record = integer(1, 0x40400001) + integer(field, 1000000) + integer(field, 1000001)
+                original = unique(container(level)[1], section)
+                result = build_scene(set_section(level, section, original + msg(1, record)))
+                self.assertEqual('not_checked', result['checks']['spatial_coverage']['status'])
+                self.assertEqual([(section, 0x40400001)], [(item['section'], item['id']) for item in result['unresolved']])
+                self.assertIn('level', {row.get('builtin') for row in result['objects']})
+                unknown, = [row for row in result['objects'] if row['id'] == 0x40400001]
+                self.assertNotIn('builtin', unknown)
+
     def test_each_script_of_a_control_is_an_entry_of_its_own(self):
         from level_authoring import bind_script, compile_spec, inspect_bindings, register_script
         from level_inventory import container, fields, unique, vals
@@ -313,6 +330,50 @@ class MadeElsewhereTests(unittest.TestCase):
         component = next(c for c in vals(fields(row), 505) if unique(fields(c), 501, 0) == 63)
         scripts = unique(fields(next(o for o in vals(fields(component), 503) if unique(fields(o), 501, 0) == 65)), 74)
         self.assertEqual(2, len(vals(fields(scripts), 502)))     # as the editor keeps them: one entry each
+
+    def test_equipment_upgrade_leaves_grouped_and_invalid_rows_for_validation(self):
+        from game_existing import load
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            write_json(root / 'game.json', {'existing': {'records': {'equipment_slots': 'gear.json'}}})
+            rows = {'grouped': {'groups': [[{'name': '武器'}], [{'name': '副手'}]]},
+                    'mixed': {'slots': [], 'groups': []}, 'invalid': None, 'list': []}
+            write_json(root / 'gear.json', rows)
+            self.assertEqual(rows, load(root)['equipment_slots'])
+
+    def test_legacy_equipment_slots_update_and_detect_editor_changes(self):
+        from unittest.mock import patch
+        from game_existing import files
+        from production_core import produce
+
+        def legacy_files(level, still):
+            rows = files(level, still)
+            equipment = rows['equipment_slots']['装备栏']
+            equipment['slots'], = equipment.pop('groups')
+            return rows
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            write_json(root / 'game.json', {'schema': 'miliastra-game/v1', 'name': '装备',
+                                            'economy': {'equipment': [{'key': '铁剑', 'type': '武器'}]}})
+            produce(root / 'game.json', root / 'made')
+            with patch('game_existing.files', legacy_files):
+                read(root / 'made/level/level.gil', root / 'read')
+            description = root / 'read/source/game.json'
+            path = description.parent / 'records/equipment_slots.json'
+            rows = read_json(path)
+            rows['装备栏']['slots'][0]['name'] = '副手'
+            write_json(path, rows)
+            update(description, root / 'read', root / 'updated')
+            base = root / 'updated/level/level.gil'
+            read(base, root / 'again')
+            current = read_json(root / 'again/source/records/equipment_slots.json')
+            self.assertEqual([rows['装备栏']['slots']], current['装备栏']['groups'])
+            rows['装备栏']['slots'][0]['name'] = '主手'
+            write_json(path, rows)
+            with self.assertRaisesRegex(UpdateRefused, '装备栏 的 groups'):
+                update(description, root / 'read', root / 'conflict', base=base)
 
     def test_equipment_slots_keep_their_groups(self):
         from production_core import produce

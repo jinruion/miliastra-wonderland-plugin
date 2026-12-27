@@ -644,7 +644,8 @@ class Runtime {
     this.time += dt;
     this.frame += 1;
     for (const [id, until] of this.audio) if (until <= this.time) this.audio.delete(id);
-    for (const tween of [...this.tweens]) if (!tween.advance(dt)) this.tweens.delete(tween);
+    // Completion and Kill remove their own entries. A paused tween still needs the scheduler.
+    for (const tween of [...this.tweens]) tween.advance(dt);
     const due = this.scripts.filter(s => s.running && s.updates);
     for (const s of due) {
       if (!s.running || !s.updates) continue;

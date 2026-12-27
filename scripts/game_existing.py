@@ -104,7 +104,12 @@ def unread(level: Level, still: set[str]) -> dict[str, dict[str, dict[str, Any]]
 def load(folder: Path) -> dict[str, dict[str, Any]]:
     """The files of a description, or nothing when it was not read from a level."""
     game = json.loads((folder / 'game.json').read_text(encoding='utf-8'))
-    return {name: json.loads((folder / path).read_text(encoding='utf-8')) for name, path in game.get('existing', {}).get('records', {}).items()}
+    records = {name: json.loads((folder / path).read_text(encoding='utf-8')) for name, path in game.get('existing', {}).get('records', {}).items()}
+    # Older readbacks stored the single equipment group directly under slots.
+    for row in records.get('equipment_slots', {}).values():
+        if isinstance(row, dict) and 'groups' not in row and isinstance(row.get('slots'), list):
+            row['groups'] = [row.pop('slots')]
+    return records
 
 
 def compare(old: dict[str, Any], new: dict[str, Any], old_existing: dict[str, Any], new_existing: dict[str, Any]) -> dict[str, Any]:

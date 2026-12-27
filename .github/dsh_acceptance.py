@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -68,13 +69,30 @@ def windows_npm():
     return npm
 
 
+def precedence(version):
+    """SemVer precedence for npm tags. Build metadata does not affect ordering."""
+    number = r"(0|[1-9][0-9]*)"
+    ids = r"[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*"
+    match = re.fullmatch(rf"{number}\.{number}\.{number}(?:-({ids}))?(?:\+{ids})?", version)
+    if not match:
+        raise ValueError(f"Invalid DSH version: {version}")
+    major, minor, patch, suffix = match.groups()
+    parts = []
+    if suffix:
+        for part in suffix.split("."):
+            if part.isdigit() and len(part) > 1 and part.startswith("0"):
+                raise ValueError(f"Invalid DSH version: {version}")
+            parts.append((0, int(part)) if part.isdigit() else (1, part))
+    return int(major), int(minor), int(patch), suffix is None, parts
+
+
 def preview(folder, version, commit):
     """Try DSH next when it is ahead of latest. The result informs; it does not gate."""
     release.verify(folder, version, commit)
     npm = windows_npm()
     host, latest = resolve(npm, "next"), resolve(npm, "latest")
-    if host == latest:
-        return summarize(f"DSH next = latest = {host}; nothing more to try")
+    if precedence(host) <= precedence(latest):
+        return summarize(f"Skipping DSH next {host} because it is not newer than latest {latest}.")
     exercise(npm, folder / f"{release.PACKAGE}-{version}.tgz", host)
     summarize(f"DSH next = {host} · plugin {version} · {commit} · host smoke passed")
 

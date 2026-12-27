@@ -133,6 +133,7 @@ export class TweenSequence {
   constructor(rt) {
     this.__kind = 'TweenSequence';
     this.rt = rt; this.items = []; this.cursor = 0; this.group = null; this.joined = false;
+    this.origins = new Map();
     this.loops = 1; this.state = 'idle'; this.elapsed = 0; this.round = 0; this.onComplete = null; this.onStep = null;
   }
   get length() { return Math.max(this.cursor, ...this.items.map(i => i.at + i.span)); }
@@ -166,11 +167,19 @@ export class TweenSequence {
   SetOnStepComplete(fn) { this.onStep = fn; return this; }
   Play() {
     if (this.state !== 'idle') return this;
-    this.state = 'playing'; this.elapsed = 0; this.round = 0;
-    for (const item of this.items) item.done = item.started = false;
+    this.state = 'playing'; this.round = 0;
+    this.rewind();
     this.rt.tweens.add(this);
     this.fresh = true;
     return this;
+  }
+  rewind() {
+    for (const [control, fields] of this.origins) {
+      if (control.alive) for (const [field, value] of fields) control.tweenWrite(field, value);
+    }
+    this.origins.clear();
+    for (const item of this.items) item.done = item.started = false;
+    this.elapsed = 0;
   }
   run(until) {
     // In time order: tweens that end, callbacks, tweens that start, then those under way.
@@ -179,7 +188,13 @@ export class TweenSequence {
       if (this.state !== 'playing' && this.state !== 'finishing') return;
       if (item.fn) { item.done = true; this.rt.callback(item.fn); continue; }
       const t = item.tween;
-      if (!item.started) { item.started = true; t.capture(); t.state = 'playing'; t.elapsed = 0; t.round = 0; }
+      if (!item.started) {
+        item.started = true; t.capture(); t.state = 'playing'; t.elapsed = 0; t.round = 0;
+        // Remember each field when it first moves. Insert order can differ from playback order.
+        if (!this.origins.has(t.control)) this.origins.set(t.control, new Map());
+        const fields = this.origins.get(t.control);
+        for (const [key, value] of Object.entries(t.start)) if (!fields.has(key)) fields.set(key, value);
+      }
       const local = until - item.at;
       if (local >= item.span - 1e-9) {
         t.apply(1); item.done = true;
@@ -203,8 +218,7 @@ export class TweenSequence {
     this.rt.callback(this.onStep);
     if (this.state !== 'playing') return false;
     if (this.loops < 0 || this.round < this.loops) {
-      for (const item of this.items) { item.done = item.started = false; if (item.tween?.start) item.tween.apply(0); }
-      this.elapsed = 0;
+      this.rewind();
       return true;
     }
     this.state = 'complete';
@@ -231,7 +245,6 @@ export class TweenSequence {
   Resume() { if (this.state === 'paused') this.state = 'playing'; }
   Restart() {
     if (this.state === 'killed') return;
-    for (const item of this.items) if (item.tween?.start) item.tween.apply(0);
     this.state = 'idle';
     this.Play();
   }
