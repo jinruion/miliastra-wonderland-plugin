@@ -1,12 +1,20 @@
-"""Static mesh source tests. Build all input in memory, including the plugin's own GLB."""
+"""Static mesh source tests. Only opt-in local material tests need temporary files."""
+import base64
+from collections import Counter
+import hashlib
+import io
 import json
 import math
+from pathlib import Path
 import struct
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from PIL import Image
 import model_web
 from miliastra.native import mesh_source as source
+from miliastra.native.mesh_fit import sample_mesh
 
 
 def _indexed():
@@ -36,6 +44,37 @@ def _pack(doc, binary):
     binary += b'\0' * (-len(binary) % 4)
     header = struct.pack('<4sIII4s', b'glTF', 2, 28 + len(text) + len(binary), len(text), b'JSON')
     return header + text + struct.pack('<I4s', len(binary), b'BIN\0') + binary
+
+
+def _image(fmt='PNG'):
+    pixels = Image.new('RGB', (2, 2), (128, 128, 128))
+    if fmt == 'PNG':
+        pixels.putdata([(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 255)])
+    buffer = io.BytesIO()
+    pixels.save(buffer, format=fmt)
+    return buffer.getvalue()
+
+
+def _textured():
+    doc, binary = _indexed()
+    binary += b'\0\0'  # align the UVs
+    uv = struct.pack('<6f', 0, 0, .875, 0, 0, .875)
+    png = _image()
+    doc['bufferViews'].extend([
+        {'buffer': 0, 'byteOffset': len(binary), 'byteLength': len(uv)},
+        {'buffer': 0, 'byteOffset': len(binary) + len(uv), 'byteLength': len(png)}])
+    binary += uv + png
+    doc['buffers'][0]['byteLength'] = len(binary)
+    doc['accessors'].append({'bufferView': 2, 'componentType': 5126, 'count': 3, 'type': 'VEC2'})
+    doc['meshes'][0]['primitives'][0]['attributes'] = {'POSITION': 0, 'TEXCOORD_0': 3}
+    doc['textures'] = [{'source': 0}]
+    doc['images'] = [{'bufferView': 3, 'mimeType': 'image/png'}]
+    doc['materials'][0]['pbrMetallicRoughness'] = {'baseColorTexture': {'index': 0}}
+    return doc, binary
+
+
+_OBJ = (b'mtllib test.mtl\nusemtl paint\nv 0 0 0\nv 1 0 0\nv 0 1 0\n'
+        b'vt 0 0\nvt 0.875 0\nvt 0 0.875\nf 1/-3 2/-2 3/-1\n')
 
 
 class MeshSourceTest(unittest.TestCase):
@@ -104,6 +143,110 @@ f -4//1 -3//1 -2//1 -1//1 # quad
         doc['buffers'][0]['uri'] = '../outside.bin'
         with self.assertRaisesRegex(ValueError, '内嵌'):
             source.read_mesh(_pack(doc, binary), '.glb')
+
+    def test_glb_png_uv_winding_instances_and_cache(self):
+        doc, binary = _textured()
+        doc['nodes'].append({'mesh': 0, 'scale': [-1, 1, 1]})
+        doc['scenes'][0]['nodes'].append(1)
+        with patch.object(Image, 'open', wraps=Image.open) as opened:
+            tris, warnings = source.read_mesh(_pack(doc, binary), '.glb')
+            self.assertEqual(opened.call_count, 1)
+        self.assertEqual(warnings, [])
+        a, b = (face[3] for face in tris)
+        self.assertEqual(a, (255, 0, 0))
+        self.assertEqual(a.sample(1, 0), (0, 0, 255))
+        self.assertEqual(a.sample(0, 1), (0, 255, 0))
+        self.assertEqual(b.sample(1, 0), (0, 255, 0))
+        self.assertEqual(b.sample(0, 1), (0, 0, 255))
+
+    def test_glb_jpeg_uri_multiplies_linear_base_and_vertex_color(self):
+        doc, binary = _textured()
+        doc['images'][0] = {'uri': 'data:image/jpeg;base64,' + base64.b64encode(_image('JPEG')).decode()}
+        doc['materials'][0]['pbrMetallicRoughness']['baseColorFactor'] = [1, .5, 0, 1]
+        doc['meshes'][0]['primitives'][0]['attributes']['COLOR_0'] = 1
+        tris, _ = source.read_mesh(_pack(doc, binary), '.glb')
+        color = tris[0][3]
+        self.assertEqual(color.sample(0, 0), (128, 0, 0))
+        self.assertEqual(color.sample(0, 1), (0, 92, 0))
+        self.assertEqual(color.sample(1, 0), (0, 0, 0))
+
+    def test_glb_uv_transform_and_wrapping(self):
+        doc, binary = _textured()
+        info = doc['materials'][0]['pbrMetallicRoughness']['baseColorTexture']
+        info['extensions'] = {'KHR_texture_transform': {'offset': [-.5, 1]}}
+        doc['textures'][0]['sampler'] = 0
+        for mode, expected in [(10497, (0, 255, 0)), (33071, (0, 0, 255)), (33648, (0, 0, 255))]:
+            doc['samplers'] = [{'wrapS': mode, 'wrapT': mode}]
+            tris, _ = source.read_mesh(_pack(doc, binary), '.glb')
+            self.assertEqual(tris[0][3], expected)
+
+    def test_glb_texture_limits_and_no_remote_load(self):
+        doc, binary = _textured()
+        with patch('miliastra.native.mesh_texture._MAX_PIXELS', 3), self.assertRaisesRegex(ValueError, '像素'):
+            source.read_mesh(_pack(doc, binary), '.glb')
+        with self.assertRaisesRegex(ValueError, '贴图'):
+            source.read_mesh(_pack(doc, binary[:80] + bytes(len(binary)-80)), '.glb')
+        doc['images'][0] = {'uri': 'https://example.invalid/paint.png'}
+        with patch.object(Image, 'open', side_effect=AssertionError):
+            tris, warnings = source.read_mesh(_pack(doc, binary), '.glb')
+        self.assertEqual(tris[0][3], (190, 194, 200))
+        self.assertIn('外部贴图', ''.join(warnings))
+
+    def test_obj_opt_in_material_texture_v_origin_and_hashes(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            files = {'test.mtl': b'newmtl paint\nKd 1 1 0.5\nmap_Kd paint.png\n', 'paint.png': _image()}
+            for name, raw in files.items():
+                (root / name).write_bytes(raw)
+            hashes = {}
+            tris, _ = source.read_mesh(_OBJ, '.obj', asset_hashes=hashes)
+            self.assertEqual(tris[0][3], (190, 194, 200))
+            self.assertFalse(hashes)
+            tris, warnings = source.read_mesh(_OBJ, '.obj', obj_dir=root, asset_hashes=hashes)
+            self.assertEqual(warnings, [])
+            self.assertEqual(hashes, {str(root/name): hashlib.sha256(raw).hexdigest() for name, raw in files.items()})
+            color = tris[0][3]
+            self.assertEqual(color, (0, 0, 188))
+            self.assertEqual(color.sample(1, 0), (255, 0, 0))
+            self.assertEqual(color.sample(0, 1), (255, 255, 188))
+
+    def test_obj_rejects_traversal_streams_and_links(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            mtl = root / 'test.mtl'
+            with self.assertRaisesRegex(ValueError, '同目录'):
+                source.read_mesh(_OBJ.replace(b'test.mtl', b'../test.mtl'), '.obj', obj_dir=root)
+            for name in ('../photo.png', '..\\photo.png', 'https://example.invalid/a.jpg', 'file:ads.png', 'CON.jpg',
+                         'C:/a.png', '/a.png', 'bad.bin'):
+                mtl.write_text('newmtl paint\nmap_Kd ' + name, encoding='utf-8')
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, '同目录'):
+                    source.read_mesh(_OBJ, '.obj', obj_dir=root)
+            mtl.write_text('newmtl paint\nmap_Kd link.png', encoding='utf-8')
+            (root / 'photo.png').write_bytes(_image())
+            link = root / 'link.png'
+            try:
+                link.symlink_to(root / 'photo.png')
+            except OSError:
+                link.hardlink_to(root / 'photo.png')
+            with self.assertRaisesRegex(ValueError, '链接'):
+                source.read_mesh(_OBJ, '.obj', obj_dir=root)
+
+    def test_closed_mesh_samples_uv_at_each_surface_hit(self):
+        # Every quad has the same UV square. The two triangle centroids see only two quadrants.
+        vertices = ''.join(f'v {i&1} {(i>>1)&1} {i>>2}\n' for i in range(8))
+        sides = ('1243', '5687', '1573', '2684', '1265', '3487')
+        faces = ''.join('f ' + ' '.join(f'{p}/{i}' for i, p in enumerate(side, 1)) + '\n' for side in sides)
+        obj = f'mtllib test.mtl\nusemtl paint\n{vertices}vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n{faces}'
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'test.mtl').write_text('newmtl paint\nmap_Kd paint.png\n', encoding='utf-8')
+            (root / 'paint.png').write_bytes(_image())
+            tris, _ = source.read_mesh(obj.encode(), '.obj', obj_dir=root)
+        self.assertEqual(len({face[3] for face in tris}), 2)
+        grid, panels, *_ = sample_mesh(tris, 8, 100)
+        self.assertEqual(panels, [])
+        self.assertEqual(Counter(grid.values()), {(255, 0, 0): 128, (0, 255, 0): 128,
+                                                   (0, 0, 255): 128, (255, 255, 255): 128})
 
     def test_glb_bad_structure_and_indices(self):
         for table, index, changes in (

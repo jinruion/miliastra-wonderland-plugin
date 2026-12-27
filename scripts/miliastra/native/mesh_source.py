@@ -1,12 +1,16 @@
 """Bounded, in-memory OBJ and GLB readers for static model fitting.
 
 Inputs are right-handed, Y-up, in metres. As in model_web.glb, the game frame mirrors Z.
-Each face gets one sRGB colour. No material file, image or URI is ever opened.
+Face RGB can also sample an embedded texture. Local OBJ sidecars require explicit opt-in.
 """
+import base64
+import binascii
 import io
 import json
 import math
 import struct
+
+from .mesh_texture import Images, ObjMaterials, Texture, face_color, srgb
 
 
 MAX_BYTES = 32 * 1024 * 1024
@@ -43,8 +47,19 @@ def _convex(points):
     return True
 
 
-def _obj(data, warnings):
-    positions, colours = [], []
+def _obj_index(text, count, number):
+    try:
+        i = int(text)
+    except ValueError as exc:
+        raise ValueError(f'OBJ 第 {number} 行索引无效') from exc
+    if not i or abs(i) > count:
+        raise ValueError(f'OBJ 第 {number} 行索引越界')
+    return i - 1 if i > 0 else count + i
+
+
+def _obj(data, warnings, materials):
+    positions, colours, coords = [], [], []
+    material = None
     stream = io.TextIOWrapper(io.BytesIO(data), encoding='utf-8-sig')
     for number, line in enumerate(iter(lambda: stream.readline(65537), ''), 1):
         if len(line) > 65536:
@@ -63,7 +78,7 @@ def _obj(data, warnings):
             if len(values) == 4 and values[3] != 1:
                 raise ValueError(f'OBJ 第 {number} 行不支持非单位齐次坐标')
             positions.append(_vector(values[:3], 3))
-            rgb = _DEFAULT
+            rgb = None
             if len(values) >= 6:
                 colour = _vector(values[3:], len(values) - 3, 255)
                 if min(colour) < 0:
@@ -73,26 +88,40 @@ def _obj(data, warnings):
                 if len(colour) == 4:
                     warnings.add('OBJ 顶点只读取 RGB，忽略透明度')
             colours.append(rgb)
+        elif tag == 'vt' and materials:
+            if len(coords) >= MAX_TRIANGLES * 3 or len(fields) not in (1, 2, 3):
+                raise ValueError(f'OBJ 第 {number} 行纹理坐标数量或格式不支持')
+            try:
+                values = [float(v) for v in fields]
+            except ValueError as exc:
+                raise ValueError(f'OBJ 第 {number} 行纹理坐标无效') from exc
+            coords.append(_vector((values + [0])[:2], 2))
         elif tag == 'f':
             if not 3 <= len(fields) <= 256:
                 raise ValueError(f'OBJ 第 {number} 行需要 3–256 个顶点，请先三角化')
-            indices = []
+            indices, uv = [], []
             for field in fields:
-                try:
-                    i = int(field.partition('/')[0])
-                except ValueError as exc:
-                    raise ValueError(f'OBJ 第 {number} 行顶点索引无效') from exc
-                if not i or abs(i) > len(positions):
-                    raise ValueError(f'OBJ 第 {number} 行顶点索引越界')
-                indices.append(i - 1 if i > 0 else len(positions) + i)
+                vertex, _, rest = field.partition('/')
+                indices.append(_obj_index(vertex, len(positions), number))
+                tex = rest.partition('/')[0]
+                uv.append(coords[_obj_index(tex, len(coords), number)] if materials and tex else None)
             if len(indices) > 3 and not _convex([positions[i] for i in indices]):
                 raise ValueError(f'OBJ 第 {number} 行不是凸面，请先三角化')
-            for b, c in zip(indices[1:], indices[2:]):
-                ids = indices[0], b, c
-                rgb = tuple(round(sum(colours[i][j] for i in ids) / 3) for j in range(3))
+            for k in range(1, len(indices) - 1):
+                ids = indices[0], indices[k], indices[k+1]
+                rgb = None
+                if materials and material:
+                    rgb = materials.color(material, (uv[0], uv[k], uv[k+1]), [colours[i] for i in ids])
+                if rgb is None:
+                    rgb = tuple(round(sum((colours[i] or _DEFAULT)[j] for i in ids) / 3) for j in range(3))
                 yield (*(positions[i] for i in ids), rgb, False)
         elif tag in ('mtllib', 'usemtl'):
-            warnings.add('OBJ 不读取外部材质或贴图，只采用顶点色或默认色')
+            if not materials:
+                warnings.add('OBJ 不读取外部材质或贴图，只采用顶点色或默认色')
+            elif tag == 'mtllib':
+                materials.library(' '.join(fields))
+            else:
+                material = ' '.join(fields)
         elif tag not in ('vn', 'vt', 'o', 'g', 's'):
             warnings.add('OBJ 只读取顶点和多边形面，已忽略其他指令')
 
@@ -140,11 +169,11 @@ class _Accessor:
         elif semantic == 'indices':
             supported = kind == 'SCALAR' and code in (5121, 5123, 5125) and not normalized
         else:
-            supported = kind in ('VEC3', 'VEC4') and (
+            supported = (kind == 'VEC2' if semantic.startswith('TEXCOORD') else kind in ('VEC3', 'VEC4')) and (
                 code == 5126 and not normalized or code in (5121, 5123) and normalized is True)
         if type(normalized) is not bool or not supported:
             raise ValueError(f'GLB 不支持此 {semantic} 数据格式')
-        count = {'SCALAR': 1, 'VEC3': 3, 'VEC4': 4}[kind]
+        count = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[kind]
         fmt = {5121: 'B', 5123: 'H', 5125: 'I', 5126: 'f'}[code]
         self.row = struct.Struct('<' + fmt * count)
         self.divisor = {5121: 255, 5123: 65535}[code] if normalized else 1
@@ -222,10 +251,6 @@ def _instances(doc):
         raise ValueError('GLB 节点缺少根节点或存在循环引用')
 
 
-def _srgb(value):
-    return round(255 * (12.92 * value if value <= 0.0031308 else 1.055 * value ** (1/2.4) - 0.055))
-
-
 def _rgba(values, warnings):
     if not isinstance(values, (list, tuple)) or len(values) not in (3, 4):
         raise ValueError('GLB 颜色必须为 RGB 或 RGBA')
@@ -237,7 +262,60 @@ def _rgba(values, warnings):
     return values[:3]
 
 
-def _primitive(doc, binary, prim, world, warnings):
+def _texture(doc, binary, info, attrs, count, images, warnings):
+    transform = _extensions(info).get('KHR_texture_transform', {})
+    index = _uint(transform.get('texCoord', info.get('texCoord', 0)), 'texCoord')
+    key = f'TEXCOORD_{index}'
+    if key not in attrs:
+        warnings.add(f'GLB 缺少 {key}，忽略该图元贴图')
+        return None, None
+    tex = _ref(doc, 'textures', info['index'])
+    source = tex['source']
+    image = _ref(doc, 'images', source)
+    if 'uri' in image:
+        uri = image['uri']
+        if not uri.startswith(('data:image/png;base64,', 'data:image/jpeg;base64,')):
+            warnings.add('GLB 不读取外部贴图，只使用基色、顶点色或默认色')
+            return None, None
+        fmt = 'PNG' if uri.startswith('data:image/png;') else 'JPEG'
+
+        def load():
+            try:
+                return base64.b64decode(uri.split(',', 1)[1], validate=True)
+            except (ValueError, binascii.Error) as exc:
+                raise ValueError('GLB 内嵌贴图的 base64 数据无效') from exc
+    else:
+        fmt = {'image/png': 'PNG', 'image/jpeg': 'JPEG'}.get(image.get('mimeType'))
+        if not fmt:
+            raise ValueError('GLB 内嵌贴图只支持 PNG、JPEG')
+        view = _ref(doc, 'bufferViews', image['bufferView'])
+        offset = _uint(view.get('byteOffset', 0), 'byteOffset')
+        end = offset + _uint(view['byteLength'], 'byteLength')
+        if _uint(view['buffer'], 'buffer') != 0 or end > len(binary):
+            raise ValueError('GLB 内嵌贴图范围无效')
+
+        def load():
+            return binary[offset:end]
+
+    uv = _Accessor(doc, binary, attrs[key], key)
+    if uv.count != count:
+        raise ValueError('GLB 顶点与纹理坐标数量不匹配')
+    sampler = _ref(doc, 'samplers', tex['sampler']) if 'sampler' in tex else {}
+    texture = Texture(images.load(source, load, fmt), sampler.get('wrapS', 10497), sampler.get('wrapT', 10497))
+    dx, dy = _vector(transform.get('offset', (0, 0)), 2)
+    sx, sy = _vector(transform.get('scale', (1, 1)), 2)
+    angle, = _vector([transform.get('rotation', 0)], 1)
+    co, si = math.cos(angle), math.sin(angle)
+
+    def coords(i):
+        x, y = _vector(uv[i], 2)
+        x, y = x * sx / uv.divisor, y * sy / uv.divisor
+        return dx + co*x - si*y, dy + si*x + co*y
+
+    return texture, coords
+
+
+def _primitive(doc, binary, prim, world, warnings, images):
     if (_uint(prim.get('mode', 4), 'mode') != 4 or prim.get('targets')
             or 'KHR_draco_mesh_compression' in _extensions(prim)):
         raise ValueError('GLB 只支持未压缩、无形变的静态三角面')
@@ -250,15 +328,18 @@ def _primitive(doc, binary, prim, world, warnings):
         raise ValueError('GLB 三角面索引数或颜色数量不匹配')
     mat = _ref(doc, 'materials', prim['material']) if 'material' in prim else {}
     pbr = mat.get('pbrMetallicRoughness', {})
-    if ('baseColorTexture' in pbr or 'metallicRoughnessTexture' in pbr
-            or any(k in mat for k in ('normalTexture', 'occlusionTexture', 'emissiveTexture'))):
-        warnings.add('GLB 不读取贴图，只采用基色、顶点色或默认色')
+    texture = None
+    if 'baseColorTexture' in pbr:
+        texture, coords = _texture(doc, binary, pbr['baseColorTexture'], attrs, points.count, images, warnings)
+    if ('metallicRoughnessTexture' in pbr or any(k in mat for k in (
+            'normalTexture', 'occlusionTexture', 'emissiveTexture'))):
+        warnings.add('GLB 只采样基础色贴图，忽略其他贴图')
     if _extensions(mat):
         warnings.add('GLB 只读取基础材质色，忽略材质扩展')
     if mat.get('alphaMode', 'OPAQUE') != 'OPAQUE':
         warnings.add('GLB 忽略透明度')
     base = _rgba(pbr.get('baseColorFactor', [1, 1, 1, 1]), warnings)
-    rgb = tuple(map(_srgb, base)) if 'baseColorFactor' in pbr else _DEFAULT
+    rgb = tuple(map(srgb, base)) if 'baseColorFactor' in pbr else _DEFAULT
     a, b, c = (row[:3] for row in world[:3])
     mirrored = sum(x * y for x, y in zip(a, _cross((0, 0, 0), b, c))) < 0
 
@@ -270,9 +351,12 @@ def _primitive(doc, binary, prim, world, warnings):
         ids = range(start, start + 3)
         if indices:
             ids = [indices[i][0] for i in ids]
-        if colours:
-            values = [_rgba(tuple(v / colours.divisor for v in colours[i]), warnings) for i in ids]
-            rgb = tuple(_srgb(f * sum(v) / 3) for f, v in zip(base, zip(*values)))
+        if texture or colours:
+            factors = (base,) * 3
+            if colours:
+                values = [_rgba(tuple(v / colours.divisor for v in colours[i]), warnings) for i in ids]
+                factors = [tuple(f * v for f, v in zip(base, color)) for color in values]
+            rgb = face_color(texture, [coords(i) for i in ids] if texture else None, factors, mirrored=mirrored)
         yield (*(vertex(i) for i in ids), rgb, mirrored)
 
 
@@ -290,7 +374,7 @@ def _glb(data, warnings):
         raise ValueError('GLB 的 JSON 数据无效') from exc
     if doc['asset']['version'] != '2.0' or len(_list(doc, 'buffers')) != 1 or 'uri' in doc['buffers'][0]:
         raise ValueError('只支持单个内嵌缓冲区的 GLB 2.0 文件')
-    if set(_list(doc, 'extensionsRequired')) - {'KHR_materials_unlit'}:
+    if set(_list(doc, 'extensionsRequired')) - {'KHR_materials_unlit', 'KHR_texture_transform'}:
         raise ValueError('请先移除 GLB 必需的扩展或导出为标准三角网格')
     if doc.get('animations'):
         warnings.add('GLB 只读取静态初始姿态，忽略动画')
@@ -298,24 +382,29 @@ def _glb(data, warnings):
     if not 0 <= n - limit <= 3:
         raise ValueError('GLB 缓冲区长度无效')
     binary = memoryview(data)[28+size:28+size+limit]
+    images = Images()
     for mesh, world in _instances(doc):
         primitives = _list(mesh, 'primitives')
         if not primitives:
             raise ValueError('GLB 网格缺少图元')
         for prim in primitives:
-            yield from _primitive(doc, binary, prim, world, warnings)
+            yield from _primitive(doc, binary, prim, world, warnings, images)
 
 
-def read_mesh(data: bytes, suffix: str):
+def read_mesh(data: bytes, suffix: str, *, obj_dir=None, asset_hashes=None):
     """Return a list of (a, b, c, rgb) in game space and a list of diagnostic strings."""
-    reader = {'.obj': _obj, '.glb': _glb}.get(suffix.lower())
-    if not reader:
+    suffix = suffix.lower()
+    if suffix not in ('.obj', '.glb'):
         raise ValueError('网格格式只支持 .obj 或 .glb')
+    if obj_dir is not None and suffix != '.obj':
+        raise ValueError('外部材质目录只适用于 OBJ')
     if not data or len(data) > MAX_BYTES:
         raise ValueError('网格文件不能为空且不能超过 32 MiB')
     triangles, warnings = [], set()
     try:
-        for i, (a, b, c, rgb, mirrored) in enumerate(reader(data, warnings), 1):
+        materials = ObjMaterials(obj_dir, asset_hashes, warnings) if obj_dir is not None else None
+        faces = _obj(data, warnings, materials) if suffix == '.obj' else _glb(data, warnings)
+        for i, (a, b, c, rgb, mirrored) in enumerate(faces, 1):
             if i > MAX_TRIANGLES:
                 raise ValueError(f'网格展开实例后最多支持 {MAX_TRIANGLES} 个三角面')
             if math.hypot(*_cross(a, b, c)) <= 1e-12:

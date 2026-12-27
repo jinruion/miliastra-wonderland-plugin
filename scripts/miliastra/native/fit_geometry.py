@@ -9,6 +9,8 @@ from itertools import permutations, product
 import math
 import struct
 
+from .fit_curves import diagonal_cells, section_plans
+
 
 # A cone points along local +Y. Swapping its Y scale with the target axis
 # keeps the cross-section dimensions in world coordinates after rotation.
@@ -143,7 +145,11 @@ def raster_grid(parts, *, max_cells=1000000):
         rotation = tuple(_vector(part, 'rotation_deg'))
         center = _vector(part, 'position_m')
         scale = _vector(part, 'scale')
-        if shape == 'cylinder' and rotation not in _ORIENTATION:
+        if shape == 'cube' and rotation not in _ORIENTATION:
+            samples, cost = diagonal_cells(center, rotation, scale, tilted_budget)
+            tilted_budget -= cost
+        elif shape == 'cylinder' and (rotation not in _ORIENTATION
+                                      or (scale[0] == scale[2] and abs(scale[0] - round(scale[0])) > 1e-5)):
             samples, cost = _tilted_cells(center, rotation, scale, tilted_budget)
             tilted_budget -= cost
         else:
@@ -422,9 +428,9 @@ def fit_grid(grid, *, tolerance=0.0, max_parts=100000, blocked=()):
     """Compress coloured voxels subject to a per-component 1-IoU limit.
 
     Zero tolerance uses only exact cuboids. Otherwise a non-box component
-    may become one primitive, always saving at least one part. No candidate
-    may overwrite another component, a previous approximation or a cell
-    reserved by the caller in blocked.
+    may become one primitive or a smaller exact set of section strips.
+    No candidate may overwrite another component, a previous approximation
+    or a cell reserved by the caller in blocked.
     """
     if not isinstance(grid, dict) or not grid:
         raise ValueError('体素网格需要非空字典')
@@ -469,6 +475,20 @@ def fit_grid(grid, *, tolerance=0.0, max_parts=100000, blocked=()):
             parts.append(part)
             taken.update(added)
             missing += lost
+        elif tolerance and len(cells) >= 8:
+            best = list(_boxes(cells, color, len(cells)))
+            for candidate in section_plans(cells, color, len(best), occupied):
+                if len(candidate) >= len(best):
+                    continue
+                try:
+                    sampled = raster_grid(candidate, max_cells=len(cells))
+                except ValueError:
+                    continue
+                if sampled.keys() == cells:
+                    best = candidate
+            if len(parts) + len(best) > max_parts:
+                raise ValueError('拟合零件超过 max_parts')
+            parts.extend(best)
         else:
             parts.extend(_boxes(cells, color, max_parts - len(parts)))
     return parts, {

@@ -141,9 +141,9 @@ SUITES = {
     "test_art_capabilities": ("model_preview.py", "model_web.py", "scene_authoring.py",
                               "miliastra/native/model_gia.py", "miliastra/native/coplanar.py"),
     "test_game_build": ("miliastra/native/scene_settings.py",),
-    "test_hybrid_fit test_fit_geometry test_mesh_fit test_mesh_source": (
-        "scene_authoring.py", "miliastra/native/model_gia.py", "miliastra/native/fit_geometry.py",
-        "miliastra/native/hybrid_fit.py", "miliastra/native/mesh_fit.py", "miliastra/native/mesh_source.py",
+    "test_hybrid_fit test_fit_geometry test_mesh_fit test_mesh_source test_mesh_direct": (
+        "scene_authoring.py", "miliastra/native/model_gia.py", "miliastra/native/fit_*.py",
+        "miliastra/native/hybrid_fit.py", "miliastra/native/mesh_*.py",
     ),
     "test_game_systems test_play": ("miliastra/native/hud.py",),
     "test_release_behaviors test_ui_gia": ("asset*", "miliastra/assets/*", "pixel_to_lua.py"),

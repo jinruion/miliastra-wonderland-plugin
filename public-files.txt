@@ -283,7 +283,9 @@ scripts/miliastra/native/creatures.py
 scripts/miliastra/native/declarations.py
 scripts/miliastra/native/economy.py
 scripts/miliastra/native/effects.py
+scripts/miliastra/native/fit_curves.py
 scripts/miliastra/native/fit_geometry.py
+scripts/miliastra/native/fit_planning.py
 scripts/miliastra/native/gameplay.py
 scripts/miliastra/native/gameplay_index.py
 scripts/miliastra/native/graph_composite.py
@@ -305,8 +307,10 @@ scripts/miliastra/native/ids.py
 scripts/miliastra/native/instances.py
 scripts/miliastra/native/level_rules.py
 scripts/miliastra/native/lint.py
+scripts/miliastra/native/mesh_direct.py
 scripts/miliastra/native/mesh_fit.py
 scripts/miliastra/native/mesh_source.py
+scripts/miliastra/native/mesh_texture.py
 scripts/miliastra/native/model_gia.py
 scripts/miliastra/native/motion.py
 scripts/miliastra/native/new_graph.py
@@ -451,6 +455,7 @@ scripts/test_hybrid_fit.py
 scripts/test_interfaces.py
 scripts/test_log_diagnostics.py
 scripts/test_mcp_native_workflow.py
+scripts/test_mesh_direct.py
 scripts/test_mesh_fit.py
 scripts/test_mesh_source.py
 scripts/test_native_entity_transform.py

@@ -4,7 +4,7 @@
 
 ## Unreleased
 
-- `scene fit` 可以把静态 OBJ、GLB 和彩色体素拟合成白盒元件，分别处理曲面、薄板和碰撞，并在导出后回读 GIA 检查误差。[用法](references/editor/native-scene.md#将三维模型拟合成元件)
+- `scene fit` 可以从 OBJ、GLB 和彩色体素生成元件，识别旋转几何体、合并薄板并从贴图取色。可指定碰撞范围、匹配原生装饰和限制零件及预览面数，导出后自动回读 GIA。[用法](references/editor/native-scene.md#将三维模型拟合成元件)
 - 亲手试玩只剩浏览器一套。用了玩法组件的界面游戏，试玩页会列出每次操作的判定；可以调参数马上试一局，满意后直接写回成新版本，也能把一次判定记成回归用例。[用法](references/workflows/playtest-recording.md)
 - 桌面试玩窗口和复盘页去掉了，`simulate play`、`simulate review` 和启动器的 `--review` 一并删除。启动器的 `--play` 改为打开作品的试玩页。
 - 判定用例以前读不到脚本报告的判定，现在能正常检查。

@@ -621,13 +621,20 @@ def model(path, out, *, fit_options=None):
     from miliastra.native.model_gia import comparable, decode, encode, normalize
     from model_preview import render, triangles
 
+    assets = {}
+    if fit_options is not None:
+        fit_options = dict(fit_options)
+        if fit_options.pop('obj_materials', False):
+            if Path(path).is_symlink() or Path(path).suffix.lower() != '.obj':
+                raise ValueError('--obj-materials 只支持非符号链接的 OBJ 文件')
+            fit_options['obj_dir'] = Path(path).absolute().parent
     path = Path(path).resolve()
     if fit_options is not None:
         from miliastra.native.hybrid_fit import fit
         from miliastra.native.mesh_source import MAX_BYTES
         with path.open('rb') as stream:
             raw = stream.read(MAX_BYTES + 1)
-        spec, report, verify_fit = fit(raw, path.suffix, **fit_options)
+        spec, report, verify_fit = fit(raw, path.suffix, label=path.stem, asset_hashes=assets, **fit_options)
     else:
         raw = path.read_bytes()
         spec = builder_spec(path) if path.suffix == '.py' else json.loads(raw.decode('utf-8-sig'))
@@ -659,7 +666,7 @@ def model(path, out, *, fit_options=None):
             + ('\n拟合详情见 fit.json。多个元件需同原点、同朝向摆放。只有标为 solid 的零件用于碰撞，'
                '请在编辑器中复核通道和承重面。\n' if fit_options is not None else ''),
             encoding='utf-8', newline='\n')
-        return finish(stage, {str(path): sha(raw)}, kind='whitebox-element-gia', specification=str(path),
+        return finish(stage, {str(path): sha(raw), **assets}, kind='whitebox-element-gia', specification=str(path),
                       elements=[{'name': e['name'], 'parts': len(e['parts'])} for e in elements],
                       part_count=sum(len(e['parts']) for e in elements), **details,
                       coplanar_faces_separated=sum(e.get('coplanar_fixed', 0) for e in elements),
@@ -705,8 +712,15 @@ def main(argv=None):
     fit_command.add_argument('--budget', type=int, default=999, help='总零件上限，最多 5000')
     fit_command.add_argument('--resolution', type=int, default=48, help='封闭网格长边采样格数，4–96')
     fit_command.add_argument('--tolerance', type=float, default=.04, help='每片外观允许的体素误差，0–0.2，0 只合并方块')
-    fit_command.add_argument('--collision', choices=['auto', 'none', 'exact'], default='auto',
-                             help='默认只给指明的体素碰撞，none 全关，exact 给全部占用格精确方块碰撞')
+    fit_command.add_argument('--collision', choices=['auto', 'none', 'exact', 'proxy'], default='auto',
+                             help='默认只有指定碰撞格，none 全关，exact 全部精确碰撞，proxy 单独合并碰撞盒')
+    fit_command.add_argument('--strategy', choices=['auto', 'grid'], default='auto',
+                             help='优先识别原始几何并自适应采样，grid 使用固定网格')
+    fit_command.add_argument('--max-colliders', type=int, help='实心零件上限')
+    fit_command.add_argument('--max-triangles', type=int, help='标准网页预览三角面估算上限')
+    fit_command.add_argument('--max-elements', type=int, help='元件总数上限')
+    fit_command.add_argument('--native-match', help='按关键词和尺寸匹配整个装饰物，auto 使用输入名称')
+    fit_command.add_argument('--obj-materials', action='store_true', help='允许读取 OBJ 同目录 MTL 和贴图')
     prefab_command = commands.add_parser('export-whitebox')
     prefab_command.add_argument('input')
     prefab_command.add_argument('--template-id', required=True,type=int)
@@ -724,7 +738,10 @@ def main(argv=None):
     elif args.operation == 'fit':
         result = model(args.input, args.out, fit_options={
             'budget': args.budget, 'tolerance': args.tolerance,
-            'resolution': args.resolution, 'collision': args.collision})
+            'resolution': args.resolution, 'collision': args.collision, 'strategy': args.strategy,
+            'max_colliders': args.max_colliders, 'max_triangles': args.max_triangles,
+            'max_elements': args.max_elements, 'native_match': args.native_match,
+            'obj_materials': args.obj_materials})
     elif args.operation == 'unpack':
         result = unpack(args.input, args.out, args.template_id)
     elif args.operation == 'catalogue':

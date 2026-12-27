@@ -38,7 +38,68 @@ def tilted_samples(direction, half, radius):
     return grid
 
 
+def section_samples(axis, radii, cutout=lambda x, y: False):
+    grid = {}
+    for h, radius in enumerate(radii):
+        span = range(-math.ceil(radius), math.ceil(radius))
+        for x, y in product(span, span):
+            if math.hypot(x + .5, y + .5) < radius and not cutout(x + .5, y + .5):
+                point = [x, y]
+                point.insert(axis, h)
+                grid[tuple(point)] = BLUE
+    return grid
+
+
 class TestFitGeometry(unittest.TestCase):
+    def check_sections(self, grid):
+        baseline, _ = fit_grid(grid)
+        parts, stats = fit_grid(grid, tolerance=.04)
+        self.assertLess(len(parts), len(baseline))
+        self.assertEqual((stats['added_cells'], stats['missing_cells']), (0, 0))
+        self.assertEqual(raster_grid(parts), grid)
+        self.assertTrue(all(not p['solid'] for p in parts))
+        self.assertEqual(fit_grid(dict(reversed(grid.items())), tolerance=.04,
+                                  max_parts=len(parts)), (parts, stats))
+        spec = {'schema': 1, 'name': 'sections', 'parts': parts, 'separate_coplanar': False}
+        decoded = model_gia.decode(model_gia.encode(model_gia.normalize(spec)))
+        self.assertEqual(raster_grid(decoded[0]['parts']), grid)
+        return parts
+
+    def test_stacked_fractional_disks(self):
+        for axis in range(3):
+            with self.subTest(axis=axis):
+                grid = section_samples(axis, (4.2, 4.2, 6.4, 6.4, 6.4, 3.6))
+                parts = self.check_sections(grid)
+                self.assertEqual([p['shape'] for p in parts], ['cylinder']*3)
+                self.assertEqual([p['scale'][1] for p in parts], [2, 3, 1])
+
+    def test_round_layer_keeps_flat_side_against_collision_cell(self):
+        grid = section_samples(2, (4.2, 4.2, 6.4, 6.4, 6.4, 3.6))
+        side, _ = fit_grid(grid, tolerance=.04, blocked={(6, 0, 3)})
+        cap, _ = fit_grid(grid, tolerance=.04, blocked={(0, 0, 6)})
+        self.assertEqual(raster_grid(side), grid)
+        self.assertEqual(raster_grid(cap), grid)
+        self.assertEqual(sum(p['shape'] == 'cylinder' for p in cap), 3)
+        middle = [p for p in side if p['position_m'][2] == 3.5]
+        self.assertEqual({p['shape'] for p in middle}, {'cube'})
+
+    def test_diagonal_strips_preserve_ring_and_open_arc(self):
+        for axis, open_arc in product(range(3), (True, False)):
+            with self.subTest(axis=axis, open_arc=open_arc):
+                grid = section_samples(axis, (8, 8), lambda x, y:
+                                       math.hypot(x, y) < 6 or (open_arc and y < 0 and abs(x) < 2))
+                parts = self.check_sections(grid)
+                self.assertGreater(sum(abs(p['rotation_deg'][axis]) == 45 for p in parts), 1)
+                self.assertTrue(all(min(p['scale']) > .7 for p in parts))
+                # Strips occupy disjoint cell centres, even at the ends of an arc.
+                self.assertEqual(sum(len(raster_grid([part])) for part in parts), len(grid))
+
+    def test_diagonal_scan_is_bounded(self):
+        part = {'shape': 'cube', 'color': BLUE, 'rotation_deg': [0, -45, 0],
+                'position_m': [0, 0, 0], 'scale': [10**6, 1, 1]}
+        with self.assertRaisesRegex(ValueError, '回读上限'):
+            raster_grid([part], max_cells=100)
+
     def check_curve(self, grid, shape):
         exact, _ = fit_grid(grid)
         self.assertGreater(len(exact), 1)

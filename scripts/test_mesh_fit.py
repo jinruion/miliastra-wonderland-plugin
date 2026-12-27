@@ -43,6 +43,30 @@ def _endpoints(panel):
 
 
 class MeshFitTest(unittest.TestCase):
+    def test_shared_wall_does_not_cancel_an_overlapping_shell(self):
+        # The narrow box shares its entire left face with the wider one. A
+        # single odd/even scan over both would erase the left half of the mesh.
+        small = _surface({(0, 0, 0)})
+        large = [(*((x*2, y, z) for x, y, z in f[:3]), STONE) for f in small]
+        interleaved = [face for pair in zip(large, small) for face in pair]
+        for faces, side in ((large + small, 4), (interleaved, 4), (small + small, 8)):
+            with self.subTest(side=side, interleaved=faces is interleaved):
+                grid, panels, _, _, counts = mesh_fit.sample_mesh(faces, 8, 1)
+                cells = product(range(8), range(side), range(side))
+                self.assertEqual(grid, dict.fromkeys(cells, STONE))
+                self.assertEqual(panels, [])
+                self.assertEqual(counts['volumes'], 2)
+                self.assertEqual(counts['overlapping_cells'], side**3)
+
+    def test_coplanar_decal_keeps_its_colour_and_the_underlying_solid(self):
+        cube = _surface({(0, 0, 0)})
+        decal = [(*f[:3], BLUE) for f in cube[:2]]
+        for faces in (decal + cube, cube + decal):
+            grid, panels, _, _, counts = mesh_fit.sample_mesh(faces, 8, 2)
+            self.assertEqual(grid, dict.fromkeys(product(range(8), repeat=3), STONE))
+            self.assertEqual([p['color'] for p in panels], [list(BLUE)] * 2)
+            self.assertEqual(counts['volumes'], 1)
+
     def test_numerically_collapsed_panel(self):
         face = ((100000, 100000, 0), (101000, 100500, 0),
                 (100000.00000000001, 99999.99999999999, 0), STONE)

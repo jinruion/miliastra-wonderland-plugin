@@ -1,8 +1,11 @@
 """Opt-in fitting from coloured cells or static mesh data to ordinary model specs."""
-from collections import Counter
 import json
+import math
 
 from .fit_geometry import fit_grid, raster_grid
+from .fit_planning import (bounds, check_limits, costs, native_part, project_to_reference,
+                           resolutions, same_detail, sampling_groups, trade_curves)
+from .mesh_direct import detect
 from .mesh_fit import MAX_CELLS, sample_mesh
 from .mesh_source import MAX_BYTES, read_mesh
 from .model_gia import MAX_PARTS
@@ -42,7 +45,7 @@ def _voxels(raw):
     selected = {_coordinate(p) for p in mask}
     if len(selected) != len(mask) or not selected <= grid.keys():
         raise ValueError('collision_voxels 只能选择已存在的体素且不得重复')
-    return data.get('name', '混合拟合'), grid, selected, step
+    return data.get('name', '混合拟合'), grid, selected if 'collision_voxels' in data else None, step
 
 
 def _view(grid, axis, sign):
@@ -81,7 +84,178 @@ def _local(part, origin, step):
             'position_m': [(x-o)/step for x, o in zip(part['position_m'], origin)]}
 
 
-def fit(raw, suffix, *, budget=999, tolerance=.04, resolution=48, collision='auto'):
+def _boxes(grid):
+    return fit_grid(grid, max_parts=MAX_CELLS)[0] if grid else []
+
+
+def _proxy_boxes(mask, step):
+    # A second, uncoloured contact mesh can merge through colour boundaries.
+    # Inset it inside exact visible boxes. This does not depend on whether
+    # the editor supports invisible materials on an element decoration.
+    inset = min(.00025, step * .01)
+    boxes = _boxes(dict.fromkeys(mask, (126, 126, 126)))
+    return boxes, inset
+
+
+class _Batch:
+    """A grid with one sampling frame, its thin panels, and an optional contact layer."""
+
+    def __init__(self, grid, panels, origin, step, mask, collision, tolerance, limits):
+        self.grid, self.origin, self.step = grid, origin, step
+        self.inset = 0
+        if collision in ('exact', 'proxy') and panels:
+            raise ValueError('开放或未采样的薄面无法生成精确碰撞，请改用默认装饰或提供碰撞体素')
+        if collision == 'exact' or (collision == 'proxy' and mask is None):
+            mask = grid.keys()
+        if collision == 'none' or mask is None:
+            mask = set()
+        if collision == 'proxy' and not mask:
+            raise ValueError('碰撞代理需要非空的碰撞格')
+        self.mask = set(mask)
+        fixed = _boxes({k: grid[k] for k in mask})
+        visual = {k: v for k, v in grid.items() if k not in mask}
+        decor = fit_grid(visual, tolerance=tolerance, max_parts=MAX_CELLS, blocked=mask)[0] if visual else []
+        proxies = []
+        if collision == 'proxy':
+            proxies, self.inset = _proxy_boxes(mask, step)
+        if limits['preview_triangles'] is not None:
+            reserved = costs(fixed + proxies + panels)
+            decor = trade_curves(decor, limits['preview_triangles'] - reserved['preview_triangles'],
+                                limits['parts'] - reserved['parts'])
+        self.parts = [_world(p, origin, step, not proxies) for p in fixed]
+        self.parts.extend(_world(p, origin, step, False) for p in decor)
+        self.visible_count = len(self.parts)
+        self.expected = raster_grid(fixed + decor)
+        self.proxy_count = len(proxies)
+        for source in proxies:
+            p = _world(source, origin, step, True)
+            p['scale'] = [v-2*self.inset for v in p['scale']]
+            p['name'] = '碰撞代理'
+            self.parts.append(p)
+        self.parts.extend(panels)
+
+    def verify(self, decoded, tolerance):
+        visible = [_local(p, self.origin, self.step) for p in decoded[:self.visible_count]]
+        contacts = [p for p in visible if p['solid']]
+        for p in decoded[self.visible_count:self.visible_count+self.proxy_count]:
+            if not p['solid']:
+                raise ValueError('碰撞代理的碰撞开关丢失')
+            recovered = dict(p, scale=[s+2*self.inset for s in p['scale']])
+            contacts.append(_local(recovered, self.origin, self.step))
+        if raster_grid(contacts).keys() != self.mask:
+            raise ValueError('拟合结果的碰撞体素与输入不符')
+        if not self.grid:
+            return None
+        sampled = raster_grid(visible)
+        if sampled != self.expected:
+            raise ValueError('GIA 单精度坐标改变了拟合格点，请移到原点附近或将 --tolerance 设为 0')
+        quality = _quality(self.grid, sampled)
+        loss = (quality['added_cells'] + quality['missing_cells']) / (len(self.grid) + quality['added_cells'])
+        if loss > tolerance or quality['recolored_cells']:
+            raise ValueError('拟合回读超过误差限制')
+        quality['occupancy_iou'] = round(1-loss, 6)
+        return quality
+
+
+def _sample_group(faces, resolution, budget, tolerance, collision, adaptive, work, limits):
+    """Test alignments at equal or finer pitch and compare on a common grid."""
+    candidates = resolutions(resolution) if adaptive else [resolution]
+    attempts = []
+    best = reference = reason = None
+    for r in candidates:
+        try:
+            grid, panels, origin, step, counts = sample_mesh(faces, r, budget, work=work)
+            if len(grid) > MAX_CELLS:
+                raise ValueError('采样超过体素上限')
+            batch = _Batch(grid, panels, origin, step, None, collision, tolerance, limits)
+            usage = costs(batch.parts)
+            if reference and reference.grid:
+                projected = project_to_reference(batch.expected, step, reference.step)
+                if not same_detail(reference.grid, projected, tolerance):
+                    raise ValueError('同位置格点对比超过误差上限')
+            # Even an over-budget reference defines the requested detail.
+            if reference is None:
+                reference = batch
+            check_limits(usage, limits)
+            # Prefer lower combined cost. A single highly subdivided surface
+            # should not displace a handful of simple boxes just to save a part.
+            score = (usage['parts'] + usage['preview_triangles']/256, r)
+            attempts.append({'resolution': r, 'parts': usage['parts'],
+                             'preview_triangles': usage['preview_triangles']})
+            if best is None or score < best[0]:
+                best = score, batch, counts, r
+        except ValueError as exc:
+            attempts.append({'resolution': r, 'reason': str(exc)})
+            reason = reason or exc
+        if work[0] <= 0:
+            break
+    if best is None:
+        raise reason
+    _, batch, counts, r = best
+    return batch, counts, {'resolution': r, 'candidates': attempts}
+
+
+def _mesh_plans(faces, resolution, budget, tolerance, collision, adaptive, limits):
+    # Try analytic shapes first. If a hard budget rules them out, keep
+    # merged sheets but sample the solids, then try a single grid.
+    modes = ['direct', 'sheets', 'grid'] if adaptive else ['grid']
+    skipped = []
+    reason = None
+    work = [12000000 if adaptive else 4000000]
+    for mode in modes:
+        residual, direct = faces, []
+        mesh = {'triangles': len(faces), 'volumes': 0, 'panel_faces': 0, 'overlapping_cells': 0,
+                'mode': mode, 'rejected': skipped}
+        if mode != 'grid':
+            direct, residual, stats = detect(faces, tolerance=tolerance, only_sheets=mode == 'sheets')
+            mesh.update(stats)
+            if mode == 'sheets' and not direct:
+                continue
+        try:
+            check_limits(costs(direct), limits)
+            batches, trials = [], []
+            if residual:
+                local = mode == 'direct'
+                groups = sampling_groups(residual, resolution) if local else [(residual, resolution)]
+                total_cells = 0
+                for group, r in groups:
+                    used = costs(direct + [p for b in batches for p in b.parts])
+                    available = {k: v-used[k] if v is not None else None for k, v in limits.items()}
+                    # Elements are shared by adjacent batches, so only enforce the
+                    # element count on the final, packed model.
+                    available['elements'] = None
+                    batch, counts, trial = _sample_group(group, r, available['parts'], tolerance,
+                                                         collision, local, work, available)
+                    total_cells += len(batch.grid)
+                    if total_cells > MAX_CELLS:
+                        raise ValueError('采样超过体素上限，请降低 --resolution')
+                    batches.append(batch)
+                    trials.append(trial)
+                    for k in ('volumes', 'panel_faces', 'overlapping_cells'):
+                        mesh[k] += counts[k]
+            check_limits(costs(direct + [p for b in batches for p in b.parts]), limits)
+            return direct, batches, trials, mesh
+        except ValueError as exc:
+            skipped.append({'mode': mode, 'reason': str(exc)})
+            reason = reason or exc
+            if work[0] <= 0:
+                break
+    raise reason
+
+
+def _elements(name, parts):
+    elements = []
+    for i in range(0, len(parts), MAX_PARTS):
+        chunk = parts[i:i+MAX_PARTS]
+        label = name if len(parts) <= MAX_PARTS else f'{name} {len(elements)+1}'
+        elements.append({'name': label, 'key': f'fit-{len(elements)+1}', 'parts': chunk,
+                         'host_solid': any(p['solid'] for p in chunk), 'separate_coplanar': False})
+    return {'schema': 1, 'elements': elements}
+
+
+def fit(raw, suffix, *, budget=999, tolerance=.04, resolution=48, collision='auto',
+        strategy='auto', max_colliders=None, max_triangles=None, max_elements=None,
+        native_match=None, label=None, obj_dir=None, asset_hashes=None):
     """Return a model, report and callback to verify the actual GIA in grid space."""
     if type(budget) is not int or not 1 <= budget <= 5000:
         raise ValueError('--budget 需为 1–5000 的总零件数')
@@ -89,69 +263,84 @@ def fit(raw, suffix, *, budget=999, tolerance=.04, resolution=48, collision='aut
         raise ValueError('--resolution 需为 4–96 的长边格数')
     if type(tolerance) not in (int, float) or not 0 <= tolerance <= .2:
         raise ValueError('--tolerance 需在 0–0.2 之间')
-    if collision not in ('auto', 'none', 'exact'):
-        raise ValueError('未知碰撞选项')
+    if collision not in ('auto', 'none', 'exact', 'proxy') or strategy not in ('auto', 'grid'):
+        raise ValueError('未知碰撞或采样选项')
+    limits = {'parts': budget, 'solid_parts': max_colliders, 'preview_triangles': max_triangles,
+              'elements': max_elements}
+    if any(v is not None and (type(v) is not int or v < 0) for v in limits.values()):
+        raise ValueError('性能预算必须为非负整数')
     if len(raw) > MAX_BYTES:
         raise ValueError('输入不能超过 32 MiB')
-    origin, panels, warnings, mesh = [0, 0, 0], [], [], None
-    if suffix.lower() == '.json':
+    if obj_dir is not None and suffix.lower() != '.obj':
+        raise ValueError('--obj-materials 只适用于 OBJ')
+    mesh = match = None
+    warnings, batches, direct, trials = [], [], [], []
+    adaptive = strategy == 'auto' and tolerance > 0
+    voxels = suffix.lower() == '.json'
+    if voxels:
         name, grid, mask, step = _voxels(raw)
+        box = bounds(grid)
+        box = [[(v+i)*step for v in axis] for i, axis in enumerate(box)]
     else:
-        name, mask = '网格拟合', set()
-        faces, warnings = read_mesh(raw, suffix)
-        grid, panels, origin, step, mesh = sample_mesh(faces, resolution, budget)
-        warnings.append('指标相对体积采样后的格点计算，不能衡量原网格的采样损失。薄面单独保留。')
-        if mesh['overlapping_cells']:
-            warnings.append('封闭分量有重叠，各自视为实体，内壳不会挖空，按输入分量顺序覆盖重叠格的颜色。')
+        name, mask = '网格拟合', None
+        faces, warnings = read_mesh(raw, suffix, obj_dir=obj_dir, asset_hashes=asset_hashes)
+        box = bounds(p for face in faces for p in face[:3])
+        mesh = {'triangles': len(faces), 'volumes': 0, 'panel_faces': 0, 'overlapping_cells': 0}
     if not isinstance(name, str) or not name.strip() or len(name) > 55:
         raise ValueError('拟合名称需要 1–55 字')
-    if collision == 'exact':
-        if panels:
-            raise ValueError('开放或未采样的薄面无法生成精确碰撞，请改用默认装饰或提供碰撞体素')
-        mask = grid.keys()
-    elif collision == 'none':
-        mask = set()
-
-    solid = {k: grid[k] for k in mask}
-    visual = {k: v for k, v in grid.items() if k not in mask}
-    boxes = fit_grid(solid, max_parts=MAX_CELLS)[0] if solid else []
-    decor = fit_grid(visual, tolerance=tolerance, max_parts=MAX_CELLS, blocked=solid)[0] if visual else []
-    total = len(boxes) + len(decor) + len(panels)
-    if total > budget:
-        raise ValueError(f'拟合需要 {total} 个零件（碰撞 {len(boxes)}、外观 {len(decor)}、薄面 {len(panels)}），'
-                         f'超过预算 {budget}，请提高 --budget 或简化输入')
-    parts = [_world(p, origin, step, True) for p in boxes]
-    parts.extend(_world(p, origin, step, False) for p in decor)
-    parts.extend(panels)
-    predicted = raster_grid(boxes + decor)
-    elements = []
-    for i in range(0, total, MAX_PARTS):
-        chunk = parts[i:i+MAX_PARTS]
-        label = name if total <= MAX_PARTS else f'{name} {len(elements)+1}'
-        elements.append({'name': label, 'key': f'fit-{len(elements)+1}', 'parts': chunk,
-                         'host_solid': any(p['solid'] for p in chunk), 'separate_coplanar': False})
-    report = {'schema': 1, 'input_format': suffix.lower()[1:], 'mesh': mesh, 'cell_m': step,
-              'origin_m': origin, 'input_cells': len(grid), 'budget': budget, 'tolerance': tolerance,
-              'solid_cells': len(solid), 'solid_parts': len(boxes), 'panel_parts': len(panels),
-              'parts': total, 'elements': len(elements), 'warnings': warnings,
-              'shapes': dict(Counter(p.get('shape', 'panel') for p in parts))}
+    if native_match is not None:
+        if not isinstance(native_match, str) or collision in ('exact', 'proxy') or (mask and collision != 'none'):
+            raise ValueError('原生模型匹配只适用于无碰撞的装饰')
+        native, match = native_part(native_match, name if voxels else label or '', box)
+        if native:
+            direct.append(native)
+            warnings.append('原生模型使用目录尺寸和枢轴，预览为替身，导入后请核对外形。')
+        else:
+            warnings.append(match['reason'])
+    if not direct and voxels:
+        batches.append(_Batch(grid, [], [0, 0, 0], step, mask, collision, tolerance, limits))
+    elif not direct:
+        adaptive = adaptive and collision not in ('exact', 'proxy')
+        direct, batches, trials, mesh = _mesh_plans(
+            faces, resolution, budget, tolerance, collision, adaptive, limits)
+        if batches:
+            warnings.append('体素指标仅用于采样区域，不含直接识别的几何体、薄面及网格采样误差。')
+            if mesh['overlapping_cells']:
+                warnings.append('封闭分量有重叠，各自视为实体，内壳不会挖空，按输入分量顺序覆盖重叠格的颜色。')
+    parts = direct + [part for batch in batches for part in batch.parts]
+    usage = costs(parts)
+    check_limits(usage, limits)
+    single = batches[0] if len(batches) == 1 else None
+    report = {'schema': 1, 'input_format': suffix.lower()[1:], 'mesh': mesh,
+              'strategy': strategy, 'native_match': match, 'sampling': trials,
+              'cell_m': single.step if single else None, 'origin_m': single.origin if single else None,
+              'input_cells': sum(len(b.grid) for b in batches), 'budget': budget, 'limits': limits,
+              'tolerance': tolerance, 'solid_cells': sum(len(b.mask) for b in batches),
+              'proxy_parts': sum(b.proxy_count for b in batches), 'collision': collision,
+              'proxy_inset_m': max((b.inset for b in batches), default=0), 'warnings': warnings, **usage}
 
     def verify(decoded):
         readback = [p for e in decoded for p in e['parts']]
-        contacts = [_local(p, origin, step) for p in readback if p['solid']]
-        if raster_grid(contacts) != solid:
-            raise ValueError('拟合结果的碰撞体素与输入不符')
-        if not grid:
-            return {'grid_quality': None}
-        fitted = [_local(p, origin, step) for p in readback if p['template_id'] != 20001925]
-        sampled = raster_grid(fitted)
-        if sampled != predicted:
-            raise ValueError('GIA 单精度坐标改变了拟合格点，请移到原点附近或将 --tolerance 设为 0')
-        quality = _quality(grid, sampled)
-        loss = (quality['added_cells'] + quality['missing_cells']) / (len(grid) + quality['added_cells'])
-        if loss > tolerance or quality['recolored_cells']:
-            raise ValueError('拟合回读超过误差限制')
-        quality['occupancy_iou'] = round(1-loss, 6)
-        return {'grid_quality': quality}
+        start = len(direct)
+        results = []
+        for batch in batches:
+            end = start + len(batch.parts)
+            metrics = batch.verify(readback[start:end], tolerance)
+            results.append({'origin_m': batch.origin, 'cell_m': batch.step, 'quality': metrics})
+            start = end
+        if len(readback) != start:
+            raise ValueError('拟合回读零件数量不符')
+        # Direct shapes and panels have no sampled grid. Quantization can
+        # collapse distinct thin sheets far from the origin onto one plane.
+        for i, (original, actual) in enumerate(zip(parts, readback)):
+            if original.get('template_id') == 20001925:
+                size = [a*b for a, b in zip(original['scale'], (.1, 1.3, 2.7))]
+            elif i < len(direct) and 'shape' in original:
+                size = original['scale']
+            else:
+                continue
+            if math.dist(original['position_m'], actual['position_m']) > .01*min(size):
+                raise ValueError('GIA 单精度坐标偏移超过零件短边的 1%，请移到原点附近')
+        return {'grid_quality': results[0]['quality'] if single else None, 'grids': results}
 
-    return {'schema': 1, 'elements': elements}, report, verify
+    return _elements(name, parts), report, verify
