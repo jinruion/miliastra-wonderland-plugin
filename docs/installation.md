@@ -8,13 +8,26 @@
 
 | 项目 | 要求 |
 | --- | --- |
-| 操作系统 | 完整的本地工具需要 Windows x64。macOS、Linux 和 ARM 版 Windows 只能读 Skill 里的资料。 |
-| Python | 推荐 CPython 3.12 x64，发布验收使用此版本。安装器仍接受 CPython x64 3.11–3.14。MCP 启动器会复用已装好依赖的 Python，没有时用 PATH 上的 uv 自动准备。PowerShell 安装器需要本机已有兼容的 Python。 |
-| Node.js | MCP 启动器和内置界面预览需要 x64 Node.js 22 或以上。DeepSeek Harness 需要 24.9 或以上，并满足所用 DSH 版本自己的 Node.js 要求。 |
+| 操作系统 | Windows x64 提供完整安装包，发布前在该平台做全套验收。云端 Linux 已用于日常开发。其他平台有相应依赖即可尝试开发，尚未逐一验证。 |
+| Python | CPython 3.11–3.14，推荐 3.12。MCP 启动器会复用已装好依赖的 Python，没有时用 PATH 上的 uv 自动准备。自动安装需要当前平台有对应版本的二进制包。Windows PowerShell 安装器需要本机已有 x64 版 CPython。 |
+| Node.js | MCP 启动器和内置界面预览需要 Node.js 22 或以上。DeepSeek Harness 需要 24.9 或以上，并满足所用 DSH 版本自己的 Node.js 要求。 |
 | DeepSeek Harness | 安装范围见 [`engines.dsh`](../package.json)。DSH 0.3 需要插件 1.4.5 或更高版本。正式发布前只验收 npm 的 `latest` 版本。旧版 DSH 运行正常时可继续使用，遇到兼容问题请先升级 DSH。 |
 | 客户端 | 要调用工具，客户端得能启动本地 stdio MCP，或者直接在终端运行 CLI。只能载入 Skill 的会话可以用随包资料辅助创作，但调用不了工具，见下表最后一列。 |
 
 Python 版本和依赖以 [`pyproject.toml`](../pyproject.toml) 和 [`uv.lock`](../uv.lock) 为准。界面预览用插件自带的运行时和本机字体，不用另外下载组件。首次准备依赖可能需要联网。 [启动配置](runtime-environment.md)
+
+### 在云端或其他平台开发
+
+使用源码时，在有 `plugin.json` 的目录下准备好 Node.js 和 uv，运行以下命令。已有符合要求的 Python 环境时可以省去 uv。
+
+```sh
+node scripts/mcp_launcher.cjs --setup
+node scripts/mcp_launcher.cjs --check
+```
+
+客户端可通过 stdio 启动 `node scripts/mcp_launcher.cjs`，也可以直接[用 CLI 开发](runtime-environment.md#只用-cli)。在容器里配置[工程与输出目录](runtime-environment.md#连接-mcp-或切换工程)时，填写容器内可见的绝对路径。
+
+没有图形桌面也能制作关卡、生成界面预览和自动试玩。预览中文时请装好[本机字体](runtime-environment.md#界面预览的字体)。用 `simulate play` 打开鼠标试玩窗口还需要图形桌面和带 Tcl/Tk 的 Python。
 
 ## 安装协议与客户端
 
@@ -126,18 +139,16 @@ PowerShell 卸载需要能运行对应客户端的命令和一个可用的 Pytho
 
 在支持斜杠命令的 DeepSeek Harness 对话框里输入 `/miliastra-check`，可以直接看到本地运行检查的结果。MCP 启动失败时也能用。
 
-其他客户端连不上工具时，在 Windows PowerShell 里进入要检查的插件目录：
+其他客户端连不上工具时，在终端进入插件目录，运行 `node scripts/mcp_launcher.cjs --check`。
 
-- 客户端自己安装的副本：从 MCP 日志里找到 `scripts\mcp_launcher.cjs` 的路径，往上两级就是插件目录。
+- 客户端自己安装的副本：从 MCP 日志里找到 `scripts/mcp_launcher.cjs` 的路径，往上两级就是插件目录。
 - 用 PowerShell 登记的插件：在[安装记录](runtime-environment.md#复用-powershell-安装器配置的环境)的 `current.home` 下找 `miliastra-wonderland` 子目录。
 
-然后运行：
+在 Windows 上还可以用 PowerShell 运行自检脚本。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\check-install.ps1
 ```
-
-能运行 Node 的话，也可以直接执行 `node .\scripts\mcp_launcher.cjs --check`。
 
 自检会核对启动文件、Node.js、现有 Python 的版本和依赖，以及 PATH 上的 uv。如果只有 uv 可用，可以先[准备 Python 环境](runtime-environment.md#提前准备-python-环境)。按报告处理好问题后，重启客户端再试。
 

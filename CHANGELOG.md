@@ -5,7 +5,8 @@
 ## Unreleased
 
 - Graph Code 只认节点的当前名称。写了改名前的旧名时，报错会列出相近的现名。漏写端口时填的值改为编辑器存档里同类端口的多数值，攻击盒的打击类型默认改为斩击，冲量、打断值和击退朝向不写时留空。
-- 界面预览和试玩换成插件自己的运行时：Lua 用官方 5.3.6 编成，控件、补间和信号按真机表现实现，画面用本机字体绘制。Windows、macOS 和 Linux 都能预览、试玩和复盘，不用再下载画布组件。[用法](references/workflows/screen-preview.md)
+- MCP 启动器在云端 Linux 等开发环境中也能查找 Python、按锁文件准备依赖。Windows x64 仍是完整安装和发布验收的平台。[运行要求](docs/installation.md#运行要求)
+- 界面预览和试玩换成插件自己的运行时：Lua 用官方 5.3.6 编成，控件、补间和信号按真机表现实现，画面用本机字体绘制。预览和自动试玩无需图形桌面，也不用再下载画布组件。[用法](references/workflows/screen-preview.md)
 - `game play --open` 的页面把界面脚本画的控件叠在场景上，可以直接点。自动试玩报告会指出界面上没排下的文字。
 - 制作配置里的界面阶段从 `beyond` 改名为 `screen`，结果放在 `screen/`。手写界面工程改用 Lua 接口的字段名，见[按钮示例](samples/screen-button/project.json)。`gil.template_names` 和 `prototype.target_template_names` 不再需要，关卡里的动态模板都会带上。
 - `game read` 能读回更多编辑器做的关卡：一个控件挂几个脚本、分组的装备栏、只有出口的复合节点和存档用的结构体。玩家、角色和关卡实体不再算作读不出位置的物件。节点图读成代码再原样写回时，没写 `case _` 的分支、在循环外用到的循环项和较长的变量名都和原图一致。

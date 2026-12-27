@@ -30,13 +30,13 @@
 | --- | --- | --- |
 | `install.files` | 插件缺少启动所需文件 | 安装不完整，常见于只解压了 ZIP 的一部分。「详细原因」列出缺少的文件。通过原安装入口重装，或把原 ZIP 完整解压后再运行自检。 |
 | `install.files` | 无法识别 pyproject.toml 中的 Python 版本范围 | 插件目录里的 `pyproject.toml` 被改动或损坏。重新安装插件后再运行自检。 |
-| `runtime.platform` | 完整工具需要 Windows x64 和 x64 版 Node.js | 当前系统或 Node.js 不是 Windows x64。macOS、Linux 或 ARM 版 Windows 只能读 Skill 资料，本机工具无法启动。请在 Windows x64 上用 x64 版 Node.js 运行。 [运行要求](installation.md#运行要求) |
+| `runtime.platform` | 完整安装包需要 Windows x64 | PowerShell 安装器仅用于 Windows x64。在云端 Linux 等环境中，改用[源码启动](installation.md#在云端或其他平台开发)。 |
 | `runtime.node` | 当前 Node.js 版本过低 | 需要 Node.js 22 或更高版本，DeepSeek Harness 需要 24.9 或更高版本。升级后重新打开终端和客户端，旧窗口还会用旧的 PATH。 |
 | `runtime.binding` | 无法读取插件运行配置 | 运行绑定文件读不了，或 `MILIASTRA_WONDERLAND_RUNTIME_CONFIG`、`MILIASTRA_WONDERLAND_INSTALL_ROOT` 不是绝对路径。改成绝对路径，或清除这些变量后重试。 [运行环境](runtime-environment.md#连接-mcp-或切换工程) |
 | `runtime.python` | 指定的 Python 路径无效 | `MILIASTRA_WONDERLAND_PYTHON` 必须是绝对路径。改成绝对路径，或清除它，让启动器自己找 Python。 |
 | `runtime.python` | 指定的 Python 环境未通过启动检查 | 指定的 Python 版本不在支持范围内，或缺少插件依赖。「详细原因」列出没通过的项。换成已装好依赖的 Python，或清除变量后重试。 [启动时选择 Python](runtime-environment.md#启动时选择-python) |
 | `runtime.python` | 未找到可用的 Python 运行环境，PATH 上也没有可用的 uv | 本机既没有可用的 Python，也没有 uv。安装 uv 并确认 `uv --version` 能运行，或用 `MILIASTRA_WONDERLAND_PYTHON` 指定已装好依赖的 Python。 [提前准备 Python 环境](runtime-environment.md#提前准备-python-环境) |
-| `runtime.uv` | uv 准备环境或启动 MCP 失败 | 第一次启动时 uv 要下载依赖，网络慢或镜像和锁文件对不上都会失败。先在终端运行 `node .\scripts\mcp_launcher.cjs --setup` 准备好环境，网络不好时改用镜像。 [使用 PyPI 镜像](runtime-environment.md#使用-pypi-镜像) |
+| `runtime.uv` | uv 准备环境或启动 MCP 失败 | 在插件目录运行 `node scripts/mcp_launcher.cjs --setup`。下载慢时可[使用镜像](runtime-environment.md#使用-pypi-镜像)。若当前平台缺少对应的二进制包，可改用已装好依赖的 [Python 环境](runtime-environment.md#启动时选择-python)。 |
 | `runtime.mcp` | MCP 进程启动或运行失败 | Python 能启动，但 MCP 服务中途退出。「详细原因」给出退出码，上方日志里通常有 Python 的报错。运行自检，按报告修好后重新打开客户端。 |
 | `runtime.play` | 本地试玩未能启动或运行 | 只在本地试玩时出现。查看报错上方的试玩诊断，核对配置文件和关卡路径后重试。 |
 

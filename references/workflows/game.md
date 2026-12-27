@@ -144,7 +144,7 @@ MCP 的 `produce` 接收同一份文件的路径和 SHA-256。只做场景、只
 | `regressions` | 普通脚本、文字界面和组件均可携带多组回归。每个名字对应一局独立的 `events`、非空 `asserts` 和可选的 `render_checks`，都要通过。 |
 | `render_checks` | 主用例或任一独立用例最后一帧的绘制检查。指定名称和预期尺寸、位置、文本或可见的普通文本。 |
 
-`case`、`regressions` 和 `render_checks` 用界面预览运行，需要 Windows x64。
+`case`、`regressions` 和 `render_checks` 使用[界面预览](screen-preview.md)，无需图形桌面。
 
 中途回来的玩家要能接上进度：把每个人的进度和本局剩余秒数放进同一条消息。开局发送一次，之后每秒重发当前状态。重建界面先显示等待提示。消息延迟、丢失和重复时分别观察两位玩家。决定超时的是关卡内的倒计时。单独的 `labels[].countdown` 会随界面重开，从头数起，不能用它推断重进后的进度。
 

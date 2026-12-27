@@ -50,29 +50,29 @@ Codex 只把固定的几项系统变量传给插件，终端里设的变量到�
 
 ## 启动时选择 Python
 
-客户端用 Node 运行 `scripts/mcp_launcher.cjs`。设了 `MILIASTRA_WONDERLAND_PYTHON` 时，启动器只检查该绝对路径。否则按以下顺序检查解释器的版本、架构和依赖。
+客户端用 Node 运行 `scripts/mcp_launcher.cjs`。设了 `MILIASTRA_WONDERLAND_PYTHON` 时，启动器只检查该绝对路径。否则按以下顺序检查解释器的版本和依赖。
 
 1. 运行绑定中的 `python`。
-2. `VIRTUAL_ENV` 指向的虚拟环境。
-3. 安装根目录内各版本保留的 Python。跳过无法读取或不是目录的版本位置。
-4. 安装根目录下 `env\<uv.lock 摘要>` 里已准备好的环境，来自 `--setup` 或上一次自动准备。
-5. PATH 上的 `python.exe`，再查 Windows 的 `py.exe`。
+2. `VIRTUAL_ENV` 指向的虚拟环境。Windows 使用 `Scripts\python.exe`，其他平台使用 `bin/python`。
+3. Windows 上由 PowerShell 安装器保留的各版本 Python。跳过无法读取或不是目录的版本位置。
+4. 安装根目录内由 `--setup` 准备好的环境。Windows 使用 `env\<uv.lock 摘要>`，其他平台使用 `env/<平台>-<架构>/<uv.lock 摘要>`，其中平台和架构取自 Node.js，例如 `linux-x64`。
+5. 在 PATH 中查找解释器。Windows 依次查找 `python.exe`、`py.exe`，其他平台依次查找 `python3`、`python`。
 
 启动器给直接指定或在运行绑定中填写的 Python 最多 15 秒检查版本和导入依赖，自动查找时每次探测最多 5 秒。如果自检报告 `ETIMEDOUT`，可在系统负载降低后重跑自检。如果自检报告具体的依赖版本或导入错误，请核对指定的解释器和依赖。
 
-以上都不可用时，启动器通过 PATH 上的 uv 在安装根目录内准备锁定环境。默认根目录为 `%LOCALAPPDATA%\Miliastra Wonderland`，可通过 `MILIASTRA_WONDERLAND_INSTALL_ROOT` 改为其他绝对路径。本地没有依赖缓存时需要联网。 [安装自检](installation.md#安装自检) · [uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
+以上都不可用时，启动器通过 PATH 上的 uv 在安装根目录内准备锁定环境。Windows 的默认根目录为 `%LOCALAPPDATA%\Miliastra Wonderland`。其他平台使用 `$XDG_DATA_HOME/miliastra-wonderland`，当 `XDG_DATA_HOME` 未设置或不是绝对路径时使用 `~/.local/share/miliastra-wonderland`。可通过 `MILIASTRA_WONDERLAND_INSTALL_ROOT` 改为其他绝对路径。本地没有依赖缓存时需要联网。 [安装自检](installation.md#安装自检) · [uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
 
 ## 提前准备 Python 环境
 
 第一次启动容易因为准备依赖而超时。可以先在插件目录运行下面的命令，把 Python 环境准备好，再打开客户端。如果改过安装根目录，准备环境和启动客户端时要用同一个路径。
 
 ```powershell
-node .\scripts\mcp_launcher.cjs --setup
+node scripts/mcp_launcher.cjs --setup
 ```
 
 ### 使用 PyPI 镜像
 
-国内网络下载慢时可以用镜像。uv 的锁文件里记着依赖来源，换了下载源后 `--locked` 可能报告锁文件需要更新。这时可以改用随包的依赖清单，从镜像安装同版本的 wheel 并校验 SHA-256。下面以清华镜像和已安装的 CPython 3.12 x64 为例。 [uv 锁定规则](https://docs.astral.sh/uv/concepts/projects/sync/#checking-the-lockfile) · [pip 哈希校验](https://pip.pypa.io/en/stable/topics/secure-installs/) · [清华 PyPI 镜像](https://mirrors.tuna.tsinghua.edu.cn/help/pypi/)
+国内网络下载慢时可以用镜像。uv 的锁文件里记着依赖来源，换了下载源后 `--locked` 可能报告锁文件需要更新。这时可以改用随包的依赖清单，从镜像安装同版本的 wheel 并校验 SHA-256。下面以 Windows 上的 CPython 3.12 x64 和清华镜像为例。 [uv 锁定规则](https://docs.astral.sh/uv/concepts/projects/sync/#checking-the-lockfile) · [pip 哈希校验](https://pip.pypa.io/en/stable/topics/secure-installs/) · [清华 PyPI 镜像](https://mirrors.tuna.tsinghua.edu.cn/help/pypi/)
 
 ```powershell
 $miliastraVenv = Join-Path $env:LOCALAPPDATA 'Miliastra Python'
@@ -82,7 +82,7 @@ $miliastraPython = Join-Path $miliastraVenv 'Scripts\python.exe'
   -r .\scripts\runtime-requirements.lock -i https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 
-安装成功后，将 `$miliastraPython` 的实际路径填入[运行绑定](#运行绑定文件-runtimejson)的 `python`，或在客户端给 MCP 启动器设置 `MILIASTRA_WONDERLAND_PYTHON`。镜像须提供锁定的版本和对应的 Windows wheel。
+安装成功后，将 `$miliastraPython` 的实际路径填入[运行绑定](#运行绑定文件-runtimejson)的 `python`，或在客户端给 MCP 启动器设置 `MILIASTRA_WONDERLAND_PYTHON`。镜像须提供锁定的版本和当前平台对应的 wheel。
 
 ## 界面预览的字体
 
@@ -93,7 +93,7 @@ $miliastraPython = Join-Path $miliastraVenv 'Scripts\python.exe'
 在包含 `pyproject.toml` 与 `uv.lock` 的插件目录执行。uv 按锁文件准备依赖，已有具备依赖的 Python 可以直接运行 `scripts/qianxing.py`。
 
 ```powershell
-uv run --locked --no-build python -B .\scripts\qianxing.py --help
+uv run --locked --no-build python -B scripts/qianxing.py --help
 ```
 
 ### 复用 PowerShell 安装器配置的环境

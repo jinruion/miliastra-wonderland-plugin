@@ -548,7 +548,7 @@ script:EnableUpdate(<del>"false"</del><ins>false</ins>)</code></pre></div>
 <div class="body"><b>修好脚本报错</b><span>少写了 end、参数类型填错，AI 都能找出来，并直接给出改好的代码。</span></div></a>
 </div>''', ' alt')
 body += band('准备', '开始前你需要', '三样东西，缺一样都用不起来。', '''<div class="grid">
-<div class="card"><b>1. 一台 Windows 电脑</b><span>完整本地制作与画面回放需要 64 位 Windows、Node.js 和 uv。 <a href="install.html#准备">怎么装</a></span></div>
+<div class="card"><b>1. 开发环境</b><span>推荐在 Windows x64 上安装 Node.js 和 uv。也可以在云端 Linux 等环境中开发。 <a href="install.html#准备">怎么装</a></span></div>
 <div class="card"><b>2. 能使用本机工具的 AI</b><span>选择支持插件的客户端，允许当前会话访问作品文件夹。<a href="install.html#更多">可用客户端</a></span></div>
 <div class="card"><b>3. 要进游戏时再用编辑器</b><span>本地可以先检查玩法和界面。编辑器导入、联机和真机表现各自需要实测。</span></div>
 </div>''')
@@ -568,7 +568,7 @@ body += band('常见问题', '还有疑问？', '会不会改坏关卡、支不�
 ld_app = {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "千星奇域开发插件",
           "alternateName": ["千星奇域插件", "Miliastra Wonderland", "dsh-miliastra-wonderland"],
           "description": "告诉 AI 你的千星奇域玩法，让它制作、检查、修复和续改。可在 " + CLIENT_LIST + " 等兼容客户端使用。",
-          "applicationCategory": "DeveloperApplication", "operatingSystem": "Windows x64",
+          "applicationCategory": "DeveloperApplication", "operatingSystem": ["Windows x64", "Linux"],
           "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": True,
           "offers": {"@type": "Offer", "price": "0", "priceCurrency": "CNY"},
           "url": BASE, "codeRepository": GH, "downloadUrl": GH + "/releases/latest", "inLanguage": "zh-CN",
@@ -591,7 +591,9 @@ body = f'''<p class="lead">三步：准备好电脑，在你的 AI 客户端里�
 {cl}
 <p class="note">能否制作取决于这次对话能否调用本机工具、访问作品和保存副本。只连接聊天时，AI 可以讨论设计，无法写出本机作品。</p>
 <h2 id="准备">先准备电脑</h2>
-<p>插件的工具在你自己的电脑上运行，需要一台 64 位 Windows 电脑，再装两个免费的小工具。都装过的话可以跳过。</p>
+<p>推荐使用 Windows x64。我们在这个平台上完整测试安装、制作和试玩流程。下面的步骤适用于 Windows。</p>
+<p>在云端 Linux 等环境中开发，需要 Node.js 22+（DSH 需 24.9+）、CPython 3.11–3.14 和适用于当前平台的依赖二进制包。可用 uv 自动准备 Python 和依赖。<a href="{BLOB}docs/installation.md#运行要求">详细运行要求</a></p>
+<p>没有图形桌面也能生成预览和回放，运行自动试玩。想用鼠标试玩，需要图形桌面和 Tcl/Tk。</p>
 <ol class="steps">
 <li><b>装 Node.js</b>到 <a href="https://nodejs.org/zh-cn/download">Node.js 官网</a>下载 LTS 版安装，要 22 或更新的版本；用 DSH 的话要 24.9 或更新。也可以在 PowerShell 里运行：{cmd('winget install OpenJS.NodeJS.LTS')}</li>
 <li><b>装 uv</b>uv 会自动帮插件准备好 Python，你不用自己装 Python。在 PowerShell 里运行：{cmd('powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"')}<a href="https://docs.astral.sh/uv/getting-started/installation/">uv 安装说明</a></li>
@@ -603,7 +605,7 @@ body = f'''<p class="lead">三步：准备好电脑，在你的 AI 客户端里�
 <p>下面这些客户端支持同一个插件标准（Agent Plugins），也能装上千星奇域插件。没有逐一实测，菜单名称以客户端自己的说明为准。点开看步骤。</p>
 {more}
 <h2 id="zip">下载 ZIP 安装</h2>
-<p>客户端不支持从 GitHub 添加，或者你想固定用某个版本：到<a href="{ZIP}">下载页</a>下载 <b>Agent Plugins Windows x64 ZIP</b>。客户端能导入 ZIP 就直接导入；只能选文件夹的话，解压到一个单独的文件夹，选里面有 <code>plugin.json</code> 的那一层。</p>
+<p>在 Windows x64 上，如果客户端不支持从 GitHub 添加，或想固定使用某个版本，可以到<a href="{ZIP}">下载页</a>下载 <b>Agent Plugins Windows x64 ZIP</b>。客户端支持 ZIP 就直接导入。如果只能选文件夹，解压到单独的文件夹，选里面有 <code>plugin.json</code> 的那一层。</p>
 <p>想用 PowerShell 一键安装并登记到 Codex 或 Claude Code，见<a href="{BLOB}docs/installation.md#用-powershell-安装本地-zip">安装指南</a>。</p>
 <h2 id="确认">装好后确认一下</h2>
 <p>开一个新对话，直接问：</p>
@@ -664,13 +666,13 @@ faqs = [
  ('ai', '不会写代码，能用 AI 做千星奇域关卡吗？', '能。你用中文说清想做什么、想改哪里，代码由 AI 来写和检查。你要做的是：说清楚想要什么，看一眼 AI 的修改计划，把做好的文件导入编辑器，进游戏试玩。', [('tutorials/', '看看完整流程')]),
  ('名词', 'GIL、GIA、节点图、Lua 这些词是什么意思？', 'GIL 是整个关卡的文件，GIA 是单独的一份资源（比如一张节点图），节点图是用连线写游戏逻辑的方式，Lua 是写界面脚本的编程语言。', [('glossary.html', '名词解释')]),
  ('客户端', '支持哪些 AI 客户端？', '支持 ChatGPT/Codex、Claude、DeepSeek Harness（DSH）和其他兼容客户端。能否制作取决于当前会话的本地工具和文件授权。', [('install.html#更多', '更多客户端')]),
- ('准备', '安装前电脑要准备什么？', '一台 64 位 Windows 电脑，装好 Node.js（22 或更新，DSH 要 24.9 或更新）和 uv。uv 会自动准备 Python，你不用自己装 Python。', [('install.html#准备', '一步步准备')]),
+ ('准备', '安装前电脑要准备什么？', '推荐 Windows x64。装好 Node.js（22 或更新，DSH 要 24.9 或更新）和 uv。uv 会自动准备 Python 和依赖。', [('install.html#准备', '一步步准备')]),
  ('装好了吗', '怎么知道插件装好了？', '开一个新对话，问 AI「检查一下千星奇域插件能不能用」。它会运行插件的自检，告诉你哪些正常、哪些还缺。DSH 里也可以直接输入 /miliastra-check。', [('install.html#确认', '装好后确认')]),
  ('dsh', 'DSH 怎么安装千星奇域插件？', '在 DeepSeek Harness 里打开「插件 → 添加插件」，输入 dsh-miliastra-wonderland，装好后点「立即启用」。DSH 0.3 需要插件 1.4.5 或更新的版本。', [('dsh.html', 'DSH 安装与使用')]),
  ('节点图', '能用 AI 写千星奇域节点图吗？', '能。说出想要的效果，AI 会查好要用的节点，连好图，检查接线，再转成能导入编辑器的 GIA 文件。要放进已有关卡时，会先给你看修改计划。', [('tutorials/node-graph.html', '用 AI 写节点图')]),
  ('lua', 'Lua 脚本报错怎么办？', '把脚本交给 AI。它会告诉你是第几行、为什么错，给出改好的代码，再检查一遍确认没问题。', [('tutorials/lua-errors.html', '修好 Lua 报错')]),
  ('安全', '会不会改坏我的关卡？', 'AI 在副本里改动并核对实际差异。会扩大改动范围或影响老玩家资料时，先告诉你影响。导入编辑器时也请保留原件。', []),
- ('mac', '支持 Mac 吗？需要联网吗？', '完整本地制作与画面回放需要 64 位 Windows。首次准备依赖可能需要联网，AI 客户端另有自己的联网要求。', [(BLOB + 'docs/installation.md#运行要求', '详细运行要求')]),
+ ('mac', 'Mac 或 Linux 能用吗？需要联网吗？', '云端 Linux 已用于日常开发。macOS 尚未验证，能否使用取决于所需依赖是否有对应平台的二进制包。首次下载依赖需要联网，AI 客户端另有自己的联网要求。', [(BLOB + 'docs/installation.md#运行要求', '详细运行要求')]),
  ('知识库', '继续改作品时要提供什么？', '打开上次的作品文件夹，直接说哪里想改。在编辑器里又改过时，提供最新导出的副本。AI 会自己找对象和核对规则。需要了解技术细节时可随时追问。', []),
  ('mcp', '我用的客户端不在列表里，能用吗？', '支持 Agent Plugins 插件标准的，按安装页「更多客户端」的方法装：填 GitHub 地址，或导入 ZIP。只支持本地 MCP、不支持插件的客户端，也可以手动接入插件自带的 MCP 服务，这一步需要一些技术基础。', [(BLOB + 'docs/mcp.md', '手动接入说明')]),
  ('隐私', '我的关卡文件会被上传吗？', '插件的工具在你自己的电脑上运行，只读写你允许的文件夹，不会把文件传给插件作者。不过 AI 在对话里读到的内容（比如它查看的文件片段）会发给你所用 AI 客户端的服务商，按那家的隐私规则处理。', []),
@@ -696,7 +698,7 @@ body = f'''<p class="lead">如果你用的是 DeepSeek Harness（DSH），按包
 <li><b>启用</b>装好后点「立即启用」，然后开一个新对话。</li></ol>
 <p>DSH 0.3 需要插件 1.4.5 或更新的版本。以前用 GitHub 地址装过的，先把旧的卸载，再按包名重新装。 <a href="{NPM}">npm 包页面</a></p>
 <h2>电脑要求</h2>
-<ul><li>64 位 Windows 电脑。</li><li>装好 Node.js 24.9 或更新的版本（DSH 自己也需要它）。没有的话，到 Node.js 官网下载安装即可。</li><li>装好 uv。插件用它自动准备 Python，你不用自己装 Python。第一次准备时要联网。 <a href="install.html#准备">Node.js 和 uv 怎么装</a></li></ul>
+<ul><li>推荐 Windows x64，插件在这个平台上进行 DSH 发布验收。</li><li>装好 Node.js 24.9 或更新的版本（DSH 自己也需要它）。没有的话，到 Node.js 官网下载安装即可。</li><li>装好 uv。插件用它自动准备 Python，你不用自己装 Python。第一次准备时要联网。 <a href="install.html#准备">Node.js 和 uv 怎么装</a></li></ul>
 <p><a href="{BLOB}docs/installation.md#运行要求">完整运行要求</a></p>
 <h2>开始用</h2>
 <p>选择并授权一个空文件夹或已有作品，描述你的玩法。AI 会检查本次能否制作和试玩。</p>
@@ -736,7 +738,7 @@ body = '''<p class="lead">直接告诉 AI 想做什么，或者试过以后哪�
 <h2 id="流程">从一句话到能导入的关卡</h2>
 <p>不管做什么，大致都是这五步。</p>
 <ol class="steps">
-<li><b>安装插件</b>准备一台 64 位 Windows 电脑，装好 Node.js 和 uv，再在你的 AI 客户端里装上插件。ChatGPT/Codex、Claude 从插件市场装，DSH 按包名装，其他客户端填 GitHub 地址或导入 ZIP。 <a href="../install.html">安装步骤</a></li>
+<li><b>安装插件</b>装好 Node.js 和 uv，再在你的 AI 客户端里装上插件。ChatGPT/Codex、Claude 从插件市场装，DSH 按包名装，其他客户端填 GitHub 地址。Windows x64 用户也可导入 ZIP。 <a href="../install.html">安装步骤</a></li>
 <li><b>打开一个文件夹</b>从零开始做，就新建一个空文件夹；改已有的关卡，就打开放着关卡文件（GIL）的文件夹。AI 客户端会问你是否允许访问，选允许。</li>
 <li><b>告诉 AI 你想做什么</b>可以从一句话开始。特别在意的规则可以直接说。
 {q('做个能和电脑下的月亮棋，先连成一线就赢。')}</li>
@@ -751,7 +753,7 @@ body = '''<p class="lead">直接告诉 AI 想做什么，或者试过以后哪�
 </div>
 <h2 id="限制">开始前要知道的</h2>
 <ul>
-<li>完整本地制作和画面回放需要 64 位 Windows。</li>
+<li>没有图形桌面也能生成预览和回放，运行自动试玩。用鼠标试玩需要图形桌面和 Tcl/Tk。</li>
 <li>这是社区做的开源插件，不是官方的，插件本身免费；AI 客户端按它自己的方式收费。</li>
 <li>插件不会直接改你的原关卡文件，但导入编辑器前，还是建议你自己再看一眼。</li>
 </ul>
@@ -795,7 +797,7 @@ tut('moon-chess.html', '从一句话做出千星奇域月亮棋', '用千星奇�
 <h2>做出来给我玩</h2>
 {q('帮我做一个月亮棋。3×3 的夜空棋盘，我和电脑对手「少女」轮流放月亮，自己的三轮月亮先连成一线获胜。每方最多三轮月亮，放第四轮时自己最早的那轮先落下。30 手没人连线算平局。界面铺满全屏，要有比分和再来一局，我也要能接着改规则。')}
 <p>AI 会先建好棋盘的工程，再生成关卡文件 <code>level.gil</code>。如果你的 AI 客户端能运行命令，还可以让它打开一个试玩窗口：点空格放月亮；下一步就要落下的那轮月亮会变暗，标着「将落」；连成一线的三格会变亮，随后弹出结算卡片写明谁赢了，右边记着比分。点「再来一局」换另一方先手。整个画面都是棋盘和夜空，小地图、摇杆这些系统界面会隐藏。</p>
-<figure class="shot"><img src="../img/moon-chess.png" width="1600" height="900" alt="第 3 局轮到你：棋盘中间那轮金月调暗，写着「将落」，比分 1 : 1。" loading="lazy"><figcaption>第一版的软件回放截图。试玩窗口只能在 Windows 上打开。</figcaption></figure>
+<figure class="shot"><img src="../img/moon-chess.png" width="1600" height="900" alt="第 3 局轮到你：棋盘中间那轮金月调暗，写着「将落」，比分 1 : 1。" loading="lazy"><figcaption>第一版的软件回放截图。打开试玩窗口需要图形桌面和 Tcl/Tk。</figcaption></figure>
 <h2>改一下，其他照旧</h2>
 {q('把平局改成 20 手。棋盘外观、配色、胜负规则、少女和按钮都不变。第一版留着，我想用同样的走法比较。')}
 <p>AI 只改平局的手数，另存成第二版。两版按同样的顺序落子：第一版下到第 30 手才判平局，第二版到第 20 手就判平局。除了规则说明里的手数，两版的棋盘一模一样。</p>
@@ -956,7 +958,7 @@ script:EnableUpdate(<del>"false"</del><ins>false</ins>)</code></pre></div>
 <div class="body"><b>Fix script errors</b><span>A missing end or a wrong argument type: the AI finds it and gives you the fixed code.</span></div></a>
 </div>''', ' alt')
 body += band('prepare', 'What you need', 'Three things. Without any one of them it won\'t work.', '''<div class="grid">
-<div class="card"><b>1. A Windows computer</b><span>For full local previews use 64-bit Windows, Node.js and uv. <a href="install.html#prepare">Installation</a></span></div>
+<div class="card"><b>1. A development environment</b><span>We recommend Windows x64 with Node.js and uv. You can also develop on other platforms, including Linux in the cloud. <a href="install.html#prepare">Installation</a></span></div>
 <div class="card"><b>2. AI with local tools</b><span>Choose a compatible client and authorize the project folder. <a href="install.html#more">More clients</a></span></div>
 <div class="card"><b>3. The editor for in-game tests</b><span>Try a local preview first. Import, multiplayer and device behavior need separate verification.</span></div>
 </div>''')
@@ -992,7 +994,9 @@ body = f'''<p class="lead">Three steps: prepare your computer, install the plugi
 {cl}
 <p class="note">Creation requires access to local tools and the project folder. A chat without these permissions can help plan the game.</p>
 <h2 id="prepare">Prepare your computer</h2>
-<p>The plugin's tools run on your own computer. You need a 64-bit Windows computer and two free tools. Skip this if you already have them.</p>
+<p>We recommend Windows x64, where we test the full workflow from installation through level creation and playtesting. The steps below are for Windows.</p>
+<p>To develop on other platforms, including Linux in the cloud, you need Node.js 22+ (24.9+ for DSH), CPython 3.11–3.14 and binary packages for your platform. You can use uv to set up Python and the dependencies. <a href="{BLOB}docs/installation.md#运行要求">Full requirements (in Chinese)</a></p>
+<p>You can generate previews and replays and run automated playtests without a desktop. Playing with a mouse requires a graphical desktop and Tcl/Tk.</p>
 <ol class="steps">
 <li><b>Install Node.js</b>Download the LTS version from the <a href="https://nodejs.org/en/download">Node.js website</a>: version 22 or later, or 24.9 or later for DSH. Or run this in PowerShell:{cmd('winget install OpenJS.NodeJS.LTS')}</li>
 <li><b>Install uv</b>uv prepares Python for the plugin automatically, so you don't need to install Python yourself. Run this in PowerShell:{cmd('powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"')}<a href="https://docs.astral.sh/uv/getting-started/installation/">uv installation guide</a></li>
@@ -1004,7 +1008,7 @@ body = f'''<p class="lead">Three steps: prepare your computer, install the plugi
 <p>These clients support the same plugin standard (Agent Plugins) and can also install the Miliastra Wonderland plugin. They aren't each tested, and menu names may differ from the client's own documentation. Open one to see the steps.</p>
 {more}
 <h2 id="zip">Install from the ZIP</h2>
-<p>If your client can't add from GitHub, or you want to stay on a specific version: download the <b>Agent Plugins Windows x64 ZIP</b> from the <a href="{ZIP}">downloads page</a>. If the client can import a ZIP, import it directly; if it can only choose a folder, extract it to a folder of its own and choose the level that contains <code>plugin.json</code>.</p>
+<p>On Windows x64, if your client can't install from GitHub or you want a specific version, get the <b>Agent Plugins Windows x64 ZIP</b> from the <a href="{ZIP}">downloads page</a>. Import the ZIP directly if your client accepts it. Otherwise, extract it to a separate folder and select the folder containing <code>plugin.json</code>.</p>
 <p>To install with PowerShell and register it with Codex or Claude Code in one go, see the <a href="{BLOB}docs/installation.md#用-powershell-安装本地-zip">installation guide</a> (in Chinese).</p>
 <h2 id="check">Check it works</h2>
 <p>Start a new conversation and ask:</p>
@@ -1064,13 +1068,13 @@ faqs_en = [
  ('ai', "I can't code. Can I make Miliastra Wonderland levels with AI?", "Yes. You describe what you want to make or change, and the AI writes and checks the code. Your part: say clearly what you want, look over the AI's edit plan, import the files into the editor and play them in the game.", [('tutorials/', 'See the whole workflow')]),
  ('terms', 'What do GIL, GIA, node graph and Lua mean?', 'A GIL is the file for a whole level, a GIA is a single resource (such as one node graph), a node graph is game logic written by connecting nodes, and Lua is the programming language for UI scripts.', [('glossary.html', 'Glossary')]),
  ('clients', 'Which AI clients are supported?', 'ChatGPT/Codex, Claude, DeepSeek Harness (DSH) and other compatible clients can use this plugin. Check the tools and permissions in the current session.', [('install.html#more', 'More clients')]),
- ('prepare', 'What does my computer need before installing?', "A 64-bit Windows computer with Node.js (22 or later; 24.9 or later for DSH) and uv. uv prepares Python automatically, so you don't need to install Python yourself.", [('install.html#prepare', 'Step-by-step preparation')]),
+ ('prepare', 'What does my computer need before installing?', "We recommend Windows x64. Install Node.js 22 or later (24.9 or later for DSH) and uv. The plugin uses uv to set up Python and its dependencies.", [('install.html#prepare', 'Step-by-step preparation')]),
  ('installed', 'How do I know the plugin is installed?', 'Start a new conversation and ask the AI to "check whether the Miliastra Wonderland plugin works". It runs the plugin\'s self-check and tells you what works and what is missing. In DSH you can also type /miliastra-check.', [('install.html#check', 'Check it works')]),
  ('dsh', 'How do I install the plugin in DSH?', 'In DeepSeek Harness, open "Plugins → Add plugin", enter dsh-miliastra-wonderland, and click "Enable now" when it is installed. DSH 0.3 needs plugin version 1.4.5 or later.', [('dsh.html', 'DSH install and use')]),
  ('node-graphs', 'Can AI write Miliastra Wonderland node graphs?', 'Yes. Describe the effect you want; the AI looks up the nodes, wires the graph, checks the connections and turns it into a GIA file the editor can import. When it goes into an existing level, it shows you an edit plan first.', [('tutorials/node-graph.html', 'Write node graphs with AI')]),
  ('lua', 'What do I do when a Lua script fails?', 'Give the script to the AI. It tells you which line and why, gives you the fixed code and checks it again.', [('tutorials/lua-errors.html', 'Fix Lua errors')]),
  ('safety', 'Will it break my level?', "It never edits your original file directly. The AI gives you an edit plan first; after you agree, it saves the edited version as a new file and checks automatically that the original wasn't touched and that the new file only changed what the plan said. Before importing it into the editor, it's still worth taking a look yourself.", [('tutorials/gil-review.html', 'Edit levels safely')]),
- ('mac', 'Does it support Mac? Does it need the internet?', "Full previews require 64-bit Windows. First-time dependency setup may need internet access. Your AI client has its own requirements.", [(BLOB + 'docs/installation.md#运行要求', 'Requirements')]),
+ ('mac', 'Can I use a Mac or Linux? Do I need internet access?', "We use Linux in the cloud for everyday development. We haven't tested macOS. Compatibility depends on the availability of binary packages for your platform. Downloading dependencies requires internet access. Your AI client has its own requirements.", [(BLOB + 'docs/installation.md#运行要求', 'Requirements')]),
  ('reference', 'What should I bring to keep working?', "Open the last project folder and describe the change. If you edited the level in the editor, bring a new export. AI finds the objects and checks the rules. Ask for technical details whenever you want them.", []),
  ('mcp', "My client isn't listed. Can I use it?", 'If it supports the Agent Plugins standard, install it as described under "More clients" on the install page: enter the GitHub address or import the ZIP. Clients that only support local MCP, not plugins, can connect to the plugin\'s MCP server by hand, which needs some technical background.', [(BLOB + 'docs/mcp.md', 'Manual connection guide (in Chinese)')]),
  ('privacy', 'Are my level files uploaded?', "The plugin's tools run on your own computer, only read and write folders you allow, and never send files to the plugin's authors. However, what the AI reads in the conversation (such as parts of files it looks at) is sent to your AI client's provider and handled under that provider's privacy rules.", []),
@@ -1092,7 +1096,7 @@ body = f'''<p class="lead">If you use DeepSeek Harness (DSH), you can install th
 <li><b>Enable it</b>When it is installed, click "Enable now", then start a new conversation.</li></ol>
 <p>DSH 0.3 needs plugin version 1.4.5 or later. If you installed it from the GitHub URL before, uninstall the old one first, then reinstall by package name. <a href="{NPM}">npm package page</a></p>
 <h2 id="requirements">Computer requirements</h2>
-<ul><li>A 64-bit Windows computer.</li><li>Node.js 24.9 or later (DSH needs it too). If you don't have it, download it from the Node.js website.</li><li>uv. The plugin uses it to prepare Python automatically, so you don't need to install Python yourself. The first setup needs the internet. <a href="install.html#prepare">How to install Node.js and uv</a></li></ul>
+<ul><li>We recommend Windows x64, where we test the plugin in DSH before release.</li><li>Node.js 24.9 or later (DSH needs it too). If you don't have it, download it from the Node.js website.</li><li>uv. The plugin uses it to prepare Python automatically, so you don't need to install Python yourself. The first setup needs the internet. <a href="install.html#prepare">How to install Node.js and uv</a></li></ul>
 <p><a href="{BLOB}docs/installation.md#运行要求">Full requirements</a> (in Chinese)</p>
 <h2 id="use">Start using it</h2>
 <p>Authorize the folder with your project, or an empty one. Describe the game and AI will check what this session can do.</p>
@@ -1132,7 +1136,7 @@ body = '''<p class="lead">Describe a game or what went wrong while playing. AI p
 <h2 id="workflow">From one sentence to an importable level</h2>
 <p>Whatever you make, it's roughly these five steps.</p>
 <ol class="steps">
-<li><b>Install the plugin</b>Prepare a 64-bit Windows computer with Node.js and uv, then install the plugin in your AI client. ChatGPT/Codex and Claude install from the plugin marketplace, DSH by package name, and other clients by GitHub address or ZIP. <a href="../install.html">Installation steps</a></li>
+<li><b>Install the plugin</b>Install Node.js and uv, then add the plugin to your AI client. Use the plugin marketplace for ChatGPT/Codex and Claude, the package name for DSH, or the GitHub address for other clients. On Windows x64 you can also import the ZIP. <a href="../install.html">Installation steps</a></li>
 <li><b>Open a folder</b>To start from scratch, create an empty folder; to edit an existing level, open the folder that holds the level file (GIL). When your AI client asks whether to allow access, allow it.</li>
 <li><b>Describe the idea</b>Start small and mention any rules that matter to you.
 {q("Make a game of Moon Chess against the computer. Three moons in a row win.")}</li>
@@ -1147,7 +1151,7 @@ body = '''<p class="lead">Describe a game or what went wrong while playing. AI p
 </div>
 <h2 id="limits">Before you start</h2>
 <ul>
-<li>Full local previews need 64-bit Windows.</li>
+<li>You can generate previews and replays and run automated playtests without a desktop. Playing with a mouse requires a graphical desktop and Tcl/Tk.</li>
 <li>This is a community open-source plugin, not an official one, and the plugin itself is free; your AI client charges in its own way.</li>
 <li>The plugin never edits your original level file directly, but it's still worth taking a look yourself before importing into the editor.</li>
 </ul>
@@ -1166,7 +1170,7 @@ tut('moon-chess.html', 'Make Moon Chess from one sentence', 'Use the Miliastra W
 <h2>Make it and let me play</h2>
 {q("Make me Moon Chess. A 3×3 night-sky board where the computer opponent, the Damselette, and I take turns placing moons, and the first to line up three of their own moons wins. Each side keeps at most three moons; placing a fourth makes that side's oldest moon set first. No line within 30 moves is a draw. Fill the whole screen, and give me a score and a play-again button; I want to keep changing the rules.")}
 <p>The AI first sets up the board's project, then generates the level file <code>level.gil</code>. If your AI client can run commands, you can also have it open a play window: click an empty square to place a moon; the moon that sets next turns dim and is marked; the three squares of a winning line light up, then a result card shows who won, and the score is kept on the right. "Play again" lets the other side move first. The board and night sky fill the whole screen, and system HUD such as the minimap and joystick is hidden.</p>
-<figure class="shot"><img src="../../img/moon-chess.png" width="1600" height="900" alt="Round 3, your turn: the dimmed gold moon in the centre is marked as about to set, and the score is 1 : 1." loading="lazy"><figcaption>The first version, captured from the software replay. The play window only opens on Windows.</figcaption></figure>
+<figure class="shot"><img src="../../img/moon-chess.png" width="1600" height="900" alt="Round 3, your turn: the dimmed gold moon in the centre is marked as about to set, and the score is 1 : 1." loading="lazy"><figcaption>The first version, captured from the software replay. Opening the play window requires a graphical desktop and Tcl/Tk.</figcaption></figure>
 <h2>Change one thing, keep the rest</h2>
 {q('Make it a draw after 20 moves instead. Keep the board look, colors, win rules, the Damselette and the buttons. Keep the first version too; I want to compare them with the same moves.')}
 <p>The AI changes only the move limit and saves it as a second version. Played with the same moves, the first version calls a draw at move 30 and the second at move 20. Apart from the move count in the rules text, the boards look identical.</p>
@@ -1276,12 +1280,13 @@ page('404.html', '找不到这个页面 · 千星奇域开发插件', '页面不
 RAW = 'https://raw.githubusercontent.com/savormundane/miliastra-wonderland-plugin/main/'
 (OUT / 'llms.txt').write_text(f'''# 千星奇域开发插件（Miliastra Wonderland）
 
-> 也叫千星奇域插件。面向原神「千星奇域」（Miliastra Wonderland）创作者的开源、非官方 AI 开发插件，可在 ChatGPT/Codex、Claude、DeepSeek Harness（DSH）以及其他兼容 Agent Plugins 的客户端中使用。用中文和 AI 对话，就能查节点和 Lua API、写节点图（Graph Code 编译为 GIA）、排查 Lua 报错、审阅并另存关卡 GIL、按控件预算制作界面素材。完整本地工具需要 Windows x64。许可证 GPL-3.0-only，插件本身不收费。
+> 也叫千星奇域插件。面向原神「千星奇域」（Miliastra Wonderland）创作者的开源、非官方 AI 开发插件，可在 ChatGPT/Codex、Claude、DeepSeek Harness（DSH）以及其他兼容 Agent Plugins 的客户端中使用。用中文和 AI 对话，就能查节点和 Lua API、写节点图（Graph Code 编译为 GIA）、排查 Lua 报错、审阅并另存关卡 GIL、按控件预算制作界面素材。Windows x64 提供完整安装和发布验收，云端 Linux 已用于日常开发。许可证 GPL-3.0-only，插件本身不收费。
 
 - 仓库：{GH}
 - 每个页面都有 Markdown 版：把网址末尾的 .html 换成 .md，目录页用 index.md（例如 {BASE}index.md、{BASE}tutorials/index.md）。英文页在 en/ 下。
 - 支持的客户端：主要支持 ChatGPT/Codex、Claude/Claude Code、DeepSeek Harness（DSH），每次发版实测；更多客户端（VS Code/GitHub Copilot、Cursor、Kiro、Google Antigravity、智谱 ZCode 等兼容 Agent Plugins 标准的）也能安装。
-- 电脑要求：64 位 Windows，Node.js 22+（DSH 需 24.9+），uv（自动准备 Python）。
+- 开发需要 Node.js 22+（DSH 需 24.9+）、CPython 3.11–3.14 和适用于当前平台的依赖二进制包。可用 uv 自动准备 Python 和依赖。
+- 无桌面环境可生成预览和回放，运行自动试玩。用鼠标试玩需要图形桌面和 Tcl/Tk。
 - DSH 安装：在 DeepSeek Harness「插件 → 添加插件」输入 npm 包名 dsh-miliastra-wonderland 并启用；DSH 0.3 需要插件 1.4.5 或更新版本。
 - ChatGPT/Codex、Claude：在「插件 → 添加市场」输入 savormundane/miliastra-wonderland-plugin。其他客户端填 GitHub 地址或导入发行页的 ZIP。
 

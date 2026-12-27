@@ -12,13 +12,15 @@
 python -B scripts/check_repository.py
 ```
 
-需要运行工具时，用支持的 Windows x64、Python 和 Node.js 环境。已有插件专用 Python 可直接复用，或在仓库根创建锁定的专用环境。 [运行要求](../installation.md#运行要求) · [复用已安装的环境](../runtime-environment.md)
+完整回归、打包和发布验收在 Windows x64 上进行。日常开发也可以用云端 Linux 等环境。准备好 Node.js 后，直接复用已有的插件专用 Python，或在仓库根按锁文件创建虚拟环境。 [运行要求](../installation.md#运行要求) · [复用已安装的环境](../runtime-environment.md)
 
 ```powershell
 uv sync --locked --no-build
 $miliastraPython = (Resolve-Path .\.venv\Scripts\python.exe).Path
 & $miliastraPython -B scripts/qianxing.py doctor
 ```
+
+Linux、macOS 等系统可在 `uv sync --locked --no-build` 后运行 `.venv/bin/python -B scripts/qianxing.py doctor`。下表中 PowerShell 的 `& $miliastraPython` 换成 `.venv/bin/python` 即可。
 
 检出路径过深时，可用 `git -c core.longpaths=true clone` 并选择较短的目标目录。修改 Python 源码时，可用 Ruff 0.15.0 对本次涉及的文件执行 `ruff format --check`。
 

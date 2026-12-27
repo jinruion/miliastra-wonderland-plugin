@@ -20,8 +20,6 @@ def supported_python(version_info):
 
 
 def probe():
-    if sys.platform != 'win32' or platform.machine().lower() not in ('amd64', 'x86_64') or sys.maxsize < 2**32:
-        raise ValueError('完整插件需要 Windows x64。')
     if platform.python_implementation() != 'CPython' or not supported_python(sys.version_info):
         raise ValueError(f'请使用 CPython {PYTHON_RANGE}。')
     mismatches = []

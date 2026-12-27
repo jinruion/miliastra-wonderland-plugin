@@ -1,6 +1,6 @@
 # 界面脚本预览
 
-检查已有界面的布局、Lua 行为或断言时，用插件的界面运行时执行脚本，读取画面和日志。运行时用官方 Lua 5.3.6 编成的 WebAssembly 执行脚本，控件、补间、信号和按键按真机观察实现，画面用本地字体绘制，Windows、macOS 和 Linux 都能预览、试玩和复盘。回执里的 `client_runtime` 和 `software_preview` 分别记录行为与画面。[运行环境](../../docs/runtime-environment.md) · [架构](../../docs/how-it-works.md)
+检查已有界面的布局、Lua 行为或断言时，用插件的界面运行时执行脚本，读取画面和日志。运行时用官方 Lua 5.3.6 编成的 WebAssembly 执行脚本，控件、补间、信号和按键按真机观察实现，画面用本地字体绘制。预览和自动试玩无需图形桌面。回执里的 `client_runtime` 和 `software_preview` 分别记录行为与画面。[运行环境](../../docs/runtime-environment.md) · [架构](../../docs/how-it-works.md)
 
 ```text
 python scripts/qianxing.py simulate preview samples/screen-button/preview.json --out NEW_PREVIEW

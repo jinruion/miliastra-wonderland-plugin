@@ -383,8 +383,7 @@ SUPPORT = {
         },
         'studio': {
             'entry': 'simulate preview / play / review',
-            'commit': '2f88c2a5872d46fda3a48b924a037601d9fc2d7b',
-            'dependency': 'bundled Windows x64 canvas; Node 22+',
+            'dependency': 'Node 22+ and Pillow. Interactive play also needs Tcl/Tk and a graphical desktop.',
             'gil_controls': ['container', 'text', 'area', 'button'],
             'rendering': 'software PNG',
             'production_binding': '@level final GIL and SHA256',

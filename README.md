@@ -8,7 +8,7 @@
 
 语言：**简体中文** | [English](README.en.md)
 
-[![最新版本](https://img.shields.io/github/v/release/savormundane/miliastra-wonderland-plugin?label=版本)](https://github.com/savormundane/miliastra-wonderland-plugin/releases/latest) [![npm](https://img.shields.io/npm/v/dsh-miliastra-wonderland?label=DSH%20包)](https://www.npmjs.com/package/dsh-miliastra-wonderland) [![许可证](https://img.shields.io/badge/许可证-GPL--3.0-blue)](LICENSE) [![平台](https://img.shields.io/badge/平台-Windows%20x64-lightgrey)](docs/installation.md#运行要求)
+[![最新版本](https://img.shields.io/github/v/release/savormundane/miliastra-wonderland-plugin?label=版本)](https://github.com/savormundane/miliastra-wonderland-plugin/releases/latest) [![npm](https://img.shields.io/npm/v/dsh-miliastra-wonderland?label=DSH%20包)](https://www.npmjs.com/package/dsh-miliastra-wonderland) [![许可证](https://img.shields.io/badge/许可证-GPL--3.0-blue)](LICENSE) [![推荐平台](https://img.shields.io/badge/推荐平台-Windows%20x64-lightgrey)](docs/installation.md#运行要求)
 
 </div>
 
@@ -47,7 +47,7 @@ Miliastra Wonderland 是面向原神「千星奇域」创作者的非官方 AI �
 
 **其他安装方式**。[本地安装](docs/installation.md#本地安装) · [CLI 安装](docs/installation.md#cli-安装)
 
-需要 Windows x64。 [运行要求](docs/installation.md#运行要求) · [安装自检](docs/installation.md#安装自检)
+Windows x64 提供最完整的体验。云端 Linux 等环境也可用于开发。 [运行要求](docs/installation.md#运行要求) · [安装自检](docs/installation.md#安装自检)
 
 **当前版本 `1.7.1`**。 [发行与下载](https://github.com/savormundane/miliastra-wonderland-plugin/releases/tag/v1.7.1) · [版本记录](CHANGELOG.md)
 

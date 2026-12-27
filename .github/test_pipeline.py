@@ -36,21 +36,29 @@ class WorkflowPolicy(unittest.TestCase):
             root = Path(folder)
             (root / "scripts").mkdir()
             target = root / "scripts/runtime-requirements.lock"
-            target.write_bytes(b"old")
+            target.write_bytes(b"old\r\n")
+            payload = b"updated\n"
 
             def uv(command, **kwargs):
                 if command[1] == "export":
                     self.assertIn("--locked", command)
-                    Path(command[-1]).write_bytes(b"updated")
+                    self.assertEqual(Path(command[-1]).parent, target.parent)
+                    Path(command[-1]).write_bytes(payload)
 
             with patch.object(sync_runtime.subprocess, "run", side_effect=uv) as run:
                 with self.assertRaises(SystemExit):
                     sync_runtime.sync(root, check=True)
                 self.assertIn("--check", run.call_args_list[0].args[0])
-                self.assertEqual(target.read_bytes(), b"old")
+                self.assertEqual(target.read_bytes(), b"old\r\n")
                 sync_runtime.sync(root, check=False)
-                self.assertEqual(target.read_bytes(), b"updated")
+                self.assertEqual(target.read_bytes(), b"updated\r\n")
                 sync_runtime.sync(root, check=True)
+                self.assertEqual(target.read_bytes(), b"updated\r\n")
+                payload = b""
+                with self.assertRaisesRegex(SystemExit, "exported no dependencies"):
+                    sync_runtime.sync(root, check=False)
+                self.assertEqual(target.read_bytes(), b"updated\r\n")
+                self.assertEqual(list(target.parent.iterdir()), [target])
 
 
 class CiPlan(unittest.TestCase):
