@@ -1,4 +1,7 @@
-"""An offline local UI playtest page: the plugin's own client runtime and the checked case of a build, in one file."""
+"""The play page of a game played on its screen: the plugin's own client runtime and the checked case of a build, in one
+file that opens offline. Games made of components also show the rule decisions their script reports, try other
+parameter values on the spot and hand those values back to `game update`, directly when `game play --open` serves the
+page."""
 from base64 import b64encode
 import html
 import json
@@ -26,7 +29,8 @@ def _json(value):
 
 
 def offline_worker(code):
-    return (TEMPLATES / 'offline_loader.mjs').read_text(encoding='utf-8') + '\n' + code
+    tools = re.sub(r'^export ', '', (TEMPLATES / 'playtest_tools.mjs').read_text(encoding='utf-8'), flags=re.M)
+    return (TEMPLATES / 'offline_loader.mjs').read_text(encoding='utf-8') + '\n' + tools + '\n' + code
 
 
 def _runtime():
@@ -85,7 +89,42 @@ def _game(level, play, digest, project):
         if len(match) != 1:
             raise ValueError('无法从本次成品确认界面挂载')
         scripts.append({'path': row['path'], 'control': row['control_guid'], 'source': match[0]['source']})
-    return {'project': shown, 'scripts': scripts, 'case': pointer_events(play['case'])}
+    bundle = {'project': shown, 'scripts': scripts, 'case': pointer_events(play['case'])}
+    if 'component_map' in play:
+        bundle['components'] = _components(play['component_map'], digest, scripts)
+    return bundle
+
+
+def _components(mapping, digest, scripts):
+    """The instances of the build, the actions its script reports and where each behavior is created in it."""
+    from miliastra.client.component_review import verify_map
+    from miliastra.client.interfaces import action_index
+
+    if len(scripts) != 1:
+        raise ValueError('组件游戏需要单个挂载脚本')
+    verify_map(mapping, digest, scripts[0]['source'])
+    trace = mapping.get('wiring', {}).get('trace', False)
+    actions = [{'path': path, 'action': action, **port} for (path, action), port in action_index(mapping['instances']).items()]
+    return {'instances': mapping['instances'], 'script_sha256': mapping['script_sha256'],
+            'leaves': leaves(mapping, scripts[0]['source']), 'trace': trace, 'actions': actions if trace else []}
+
+
+def leaves(mapping, source):
+    """Every call in SOURCE that creates a behavior, in order, with the part around its values."""
+    from miliastra.client.components import create_call
+
+    found = []
+    at = source.find('\nlocal function create(')
+    for name, row in mapping['instances'].items():
+        for path, leaf in ([(f'{name}/{key}', child) for key, child in row['members'].items()] if 'members' in row
+                           else [(name, row)]):
+            head, values, tail = create_call(path, leaf)
+            index = source.find(head + values + tail, at) if at >= 0 else -1
+            if index < 0:
+                raise ValueError('试玩页找不到组件的创建位置')
+            at = index + len(head + values + tail)
+            found.append({'path': path, 'call': head + values + tail, 'head': head, 'tail': tail})
+    return found
 
 
 def build_page(level, version):
@@ -99,8 +138,9 @@ def build_page(level, version):
     game = read_json(level.parent / 'source/game.json')
     case = play.get('case', {})
     events = case.get('events', [])
-    # Do not offer a disconnected HUD or a recording of injected server messages as an interactive game.
-    if (not events or not case.get('asserts') or case.get('playerCount', 1) != 1
+    # Do not offer a disconnected HUD or a recording of injected server messages as an interactive game. Components
+    # declare the controls a player works, so their games are offered without a scripted round to watch.
+    if (not (events or 'component_map' in play) or not case.get('asserts') or case.get('playerCount', 1) != 1
             or any(e.get('kind') not in ('tap', 'pointer', 'click') for e in events)
             or any(game.get(key) for key in ('existing', 'signals', 'rules', 'behaviors', 'logic', 'spawn', *SECTIONS))
             or game.get('players') or any(game.get('scene', {}).values()) or 'script' not in game.get('ui', {})):

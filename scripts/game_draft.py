@@ -92,6 +92,6 @@ def trial(root):
                 raise ValueError('画面尺寸不对')
         return {'status': 'passed', 'schema': 1, 'sample': '月亮棋', 'level_sha256': digest,
                 'verified': {'write': 'passed', 'readback': 'passed', 'startup': 'passed',
-                             'interaction': 'passed', 'window': 'not_checked', 'editor': 'not_checked'},
+                             'interaction': 'passed', 'page': 'not_checked', 'editor': 'not_checked'},
                 'result': '和少女下了两局，一输一赢，棋盘画面和结算文字都对。临时样本已清理。',
                 'scope': 'software_preview'}

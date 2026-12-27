@@ -234,7 +234,9 @@ class Bridge:
                 raise ValueError('compare 必须是布尔值。')
             if 'recording' in args:
                 if 'recording_sha256' not in args or not args.get('preview') or 'mapping' in args:
-                    raise ValueError('软件复盘需要 preview=true、recording 和 recording_sha256，由配置选择挂载。')
+                    raise ValueError('重放试玩反馈需要 preview=true、recording 和 recording_sha256。')
+                if Path(args['spec']).name != 'manifest.json':
+                    raise ValueError('试玩反馈用作品 level 目录里的 manifest.json 作 spec。')
             elif 'recording_sha256' in args or args.get('compare'):
                 raise ValueError('需要提供 recording 文件。')
         if operation=='resources_lookup':

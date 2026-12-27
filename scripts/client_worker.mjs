@@ -110,15 +110,5 @@ export async function run(job) {
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {
   const job = JSON.parse(readFileSync(process.argv[2], 'utf8'));
-  if (process.argv[4] === '--play') {
-    const { playFrames } = await import('./preview_player.mjs');
-    await playFrames(session(job), job.observedControls, job.traceActions);
-  } else if (process.argv[4] === '--regressions') {
-    writeFileSync(process.argv[3], JSON.stringify(await regressions(session(job), job.regressions || {})), { flag: 'wx' });
-  } else if (job.recording) {
-    const { replaySession } = await import('./playtest_session.mjs');
-    await replaySession(session(job), process.argv[3], job.recording, job.observedControls, job.traceActions);
-  } else {
-    writeFileSync(process.argv[3], JSON.stringify(await run(job)), { flag: 'wx' });
-  }
+  writeFileSync(process.argv[3], JSON.stringify(await run(job)), { flag: 'wx' });
 }

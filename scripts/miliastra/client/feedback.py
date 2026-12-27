@@ -58,6 +58,8 @@ def _replay(raw, spec, trace, stage):
             raise ValueError('操作超出本版画布')
         texts = [str(p['text'])[:160] for p in view['paint'] if p.get('text')][:64]
         shutil.copyfile(root / 'result/preview.png', stage / 'preview.png')
+    from miliastra.client.observations import read_actions
+    actions = read_actions(result['logs'], spec.get('component_map'))
     # Provide input only. The AI must specify what ought to happen on the new version.
     inputs = {key: case[key] for key in ('name', 'duration', 'events')}
     write_json(stage / 'replay-inputs.json', inputs)
@@ -66,7 +68,9 @@ def _replay(raw, spec, trace, stage):
             'at': case['duration'], 'event_count': len(case['events']),
             'reported_text': trace['labels'], 'observed_text': texts,
             'replay_file': 'replay-inputs.json', **({'replay_inputs': inputs} if len(case['events']) <= 48 else {}),
-            'preview': 'preview.png', 'runtime_sha256': result['runtime_sha256']}
+            'preview': 'preview.png', 'runtime_sha256': result['runtime_sha256'],
+            # What the script decided on each action of the round, when the game reports its decisions.
+            **({'actions': actions} if actions is not None else {})}
 
 
 def _previous(folder, version, value, walk, stage, inputs):
@@ -149,6 +153,9 @@ def review(folder, feedback, out, *, expected_manifest=None, compare=False):
             # Identical inputs can and often should yield a different ending. This is an observation,
             # never a substitute for an authored assertion about what the new revision ought to do.
             report['same_observations'] = report['replay'] in ('matched_text', 'matched_walk')
+            if 'actions' in report and 'actions' in report['original']:
+                from miliastra.client.observations import first_rule_difference
+                report['first_rule_difference'] = first_rule_difference(report['original']['actions'], report['actions'])
             report['replay'] = 'compared_walk' if walk else 'compared_text'
             report['intent_checked'] = False
         write_json(stage / 'report.json', report)

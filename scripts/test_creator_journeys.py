@@ -293,7 +293,7 @@ end
         self.assertEqual(report['playtest']['feedback_default'], 'off')
         html = original.decode()
         self.assertNotIn(attack, html)
-        self.assertIn("connect-src 'none'", html)
+        self.assertIn("connect-src 'self'", html)
         self.assertNotIn(str(self.root), html)
         packet = json.loads(html.split('id="data">')[1].split('</script>')[0])
         self.assertIn(attack, packet['game']['scripts'][0]['source'])

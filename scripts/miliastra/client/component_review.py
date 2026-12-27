@@ -1,10 +1,9 @@
-"""Compare only the controls explicitly associated with a particular build and instance."""
+"""Check that a component map belongs to the mounted script of one build, control by control."""
 import re
 
 from authoring_io import canonical, require_fields, sha
-from miliastra.client.components import behaviors, binding_changes, parameter_changes, validate_parameter
+from miliastra.client.components import validate_parameter
 from miliastra.client.interfaces import check_interface, wiring_report
-from miliastra.client.observations import decisions
 
 
 def _hash(value):
@@ -88,119 +87,3 @@ def verify_map(mapping, artifact, code):
     if not source.startswith(header) or sha(source.encode()) != mapping['script_sha256']:
         raise ValueError('组件参数或观察绑定与关卡挂载脚本不匹配，请使用原始成品。')
     return sorted(names)
-
-
-def validate_observations(binding, points):
-    names = _controls(binding['component_map'], binding['artifact_sha256'])
-    for point in points:
-        states = point.get('controls', {})
-        if not isinstance(states, dict) or states.keys() != names:
-            raise ValueError('关键帧与实例观察列表不匹配。')
-        for state in states.values():
-            if not isinstance(state, dict) or state.get('status') not in ('observed', 'missing', 'ambiguous'):
-                raise ValueError('关键帧中的实例观察无效。')
-            if state['status'] == 'observed' and (
-                not _hash(state.get('state')) or type(state.get('pressed')) is not bool
-                or state.get('text') is not None and not isinstance(state['text'], str)
-            ):
-                raise ValueError('关键帧中的控件状态无效。')
-
-
-def _instance(name, controls, previous, points):
-    row = {'instance': name, 'first_difference': None, 'presses': 0, 'original_presses': 0, 'unresolved': [],
-           'actions': 0, 'original_actions': 0, 'first_rule_difference': None}
-    for index, (before, after) in enumerate(zip(previous, points)):
-        left, right = decisions(before, name), decisions(after, name)
-        row['original_actions'] += len(left)
-        row['actions'] += len(right)
-        if left != right and row['first_rule_difference'] is None:
-            row['first_rule_difference'] = index
-            if not row['first_difference']:
-                row['first_difference'] = {'index': index, 'kind': 'rule'}
-        for slot, control in controls.items():
-            a, b = before['controls'][control], after['controls'][control]
-            if a['status'] != 'observed' or b['status'] != 'observed':
-                if control not in row['unresolved']:
-                    row['unresolved'].append(control)
-                continue
-            row['presses'] += int(b['pressed'])
-            row['original_presses'] += int(a['pressed'])
-            if not row['first_difference'] and (a['state'], a['pressed']) != (b['state'], b['pressed']):
-                row['first_difference'] = {'index': index, 'control': control, 'role': slot,
-                                           'before': a.get('text'), 'after': b.get('text')}
-    exercised = (row['actions'] or row['presses']) and (row['original_actions'] or row['original_presses'])
-    row['status'] = ('incomplete' if row['unresolved'] or not controls and not exercised else
-                     'not_exercised' if not exercised else
-                     'changed' if row['first_difference'] else 'same')
-    return row
-
-
-def _downstream(links, targets, observed):
-    """Reachability is a declared relationship, not evidence of causation."""
-    paths = {target: [] for target in sorted(targets)}
-    pending = list(paths)
-    for current in pending:
-        for link in links:
-            target = link['to']
-            if link['from'] == current and target not in paths:
-                paths[target] = [*paths[current], link]
-                pending.append(target)
-    return {name: paths[name] for name in sorted(observed - targets) if name in paths}
-
-
-def _compatible(left, right):
-    return (left.keys() == right.keys() and all(
-        left[key]['parameters'].keys() == right[key]['parameters'].keys() and
-        all(left[key][field] == right[key][field] for field in ('type', 'controls', 'definition_sha256'))
-        for key in left))
-
-
-def compare_instances(original, binding, previous, points):
-    a, b = original.get('component_map'), binding.get('component_map')
-    if not a or not b or a['project'] != b['project']:
-        return {'status': 'not_comparable', 'reason': '缺少同一工程的两份组件映射。'}
-    roots_a, roots_b = a['instances'], b['instances']
-    bindings = binding_changes(roots_a, roots_b)
-    if bindings:
-        return {'status': 'not_comparable', 'binding_changes': bindings,
-                'reason': '控件绑定发生变化，无法单独归因到参数。保留原坐标逐帧对照。'}
-    left, right = behaviors(roots_a), behaviors(roots_b)
-    if (a['host_sha256'] != b['host_sha256'] or a['layout_sha256'] != b['layout_sha256']
-            or a.get('wiring') != b.get('wiring')
-            or not _compatible(roots_a, roots_b) or not _compatible(left, right)):
-        return {'status': 'not_comparable', 'reason': '手写脚本、布局、组件定义或接线已变，保留逐帧对照。'}
-    changes = parameter_changes(left, right)
-    # A local override may shield an instance from a change to the project default.
-    targets = {change['instance'] for change in changes
-               if canonical(change['before']['value']) != canonical(change['after']['value'])}
-    rows = [_instance(name, instance['controls'], previous, points) for name, instance in sorted(right.items())]
-    # A composition can own an action independently. Its controls already belong to the individual members.
-    reported = {event['owner'] for take in (previous, points) for point in take for event in point.get('actions', [])}
-    rows.extend(_instance(name, {}, previous, points) for name in sorted(reported - right.keys()))
-    observed = {row['instance'] for row in rows if row['first_difference']}
-    linked = _downstream(b.get('wiring', {}).get('links', []), targets, observed)
-    outside = observed - targets - linked.keys()
-    if outside:
-        status = 'outside'
-    elif any(row['status'] in ('incomplete', 'not_exercised') for row in rows):
-        status = 'incomplete'
-    elif targets - observed:
-        status = 'no_effect'
-    elif linked:
-        status = 'linked'
-    else:
-        status = 'within_observations' if targets else 'same'
-    result = {'status': status, 'changes': changes, 'instances': rows, 'targets': sorted(targets),
-              'outside': sorted(outside), 'changed': sorted(observed), 'linked': linked}
-    groups = {}
-    for name, row in roots_b.items():
-        if 'members' in row:
-            paths = {f'{name}/{key}' for key in row['members']}
-            owners = paths | {name}
-            groups[name] = {'members': sorted(paths), 'targets': sorted(paths & targets),
-                            'changed': sorted(owners & observed), 'outside': sorted(owners & outside),
-                            'linked': sorted(owners & linked.keys())}
-    if groups:
-        result['compositions'] = groups
-        result['composition_changes'] = [c for c in parameter_changes(roots_a, roots_b) if c['instance'] in groups]
-    return result

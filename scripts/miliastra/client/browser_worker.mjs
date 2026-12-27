@@ -1,7 +1,7 @@
 // Local-only worker: the plugin's client runtime, packed into the page by browser.py.
 // Project data goes to the Lua VM, never to JavaScript's module loader.
 let Session, normalizeCase, layers, apply, drawPaint, game, play, timer, lastPaint, tick, demo, recording, wasm, surface
-let paused = false
+let paused = false, scripts, reported = 0
 
 async function load(runtime) {
   wasm = Uint8Array.from(atob(runtime.wasm), c => c.charCodeAt(0))
@@ -13,7 +13,7 @@ async function load(runtime) {
 }
 
 async function fresh() {
-  play = new Session({wasm, project: game.project, scripts: game.scripts})
+  play = new Session({wasm, project: game.project, scripts: scripts || game.scripts})
   await play.start()
   if (game.case.language) play.rt.language = game.case.language
   // A click by name must land on a real point of that control, through what covers it.
@@ -33,6 +33,16 @@ async function fresh() {
   tick = 0
   lastPaint = null
   paused = false
+  reported = 0
+}
+
+// The rule decisions the script reported since the last look, with the tick they came in.
+function report() {
+  const logs = play.rt.logs
+  if (!game.components?.trace || reported === logs.length) return
+  const rows = readActions(logs.slice(reported))
+  reported = logs.length
+  if (rows.length) postMessage({type: 'actions', tick, rows})
 }
 
 function check(snap) {
@@ -76,27 +86,38 @@ async function start(mode) {
     demo = {events: spec.events, end, dt: spec.dt}
     playDue()
   }
+  postMessage({type: 'started', mode, tuned: !!scripts})
+  report()
   draw()
-  postMessage({type: 'started', mode})
   timer = setInterval(() => {
     if (paused) return
     try {
       play.step(demo ? demo.dt : 1 / 30)
       tick++
       if (demo) playDue()
+      report()
       draw()
       if (demo && tick * demo.dt + 1e-9 >= demo.end) {
         clearInterval(timer)
         postMessage({type: 'finished'})
       }
       if (tick > 3600 && recording) discard()
-    } catch (error) { fail(error) }
+    } catch (error) { trouble(error) }
   }, demo ? demo.dt * 1000 : 1000 / 30)
 }
 
 function discard() {
   recording = null
   postMessage({type: 'discarded'})
+}
+
+// Values the page tried may break the script. The round goes back to the build's values; anything else ends the page.
+function trouble(error) {
+  if (!scripts) return fail(error)
+  clearInterval(timer)
+  scripts = null
+  postMessage({type: 'untuned', detail: String(error?.message || error).slice(0, 300)})
+  start('play').catch(fail)
 }
 
 function fail(error) {
@@ -125,12 +146,21 @@ self.onmessage = async ({data}) => {
         if (recording.length < 600) recording.push({tick, action, x, y})
         else discard()
       }
+      report()
       draw()
     } else if (data.type === 'mark') {
       paused = true
       postMessage({type: 'marker', trace: recording && {tick, events: recording}})
+    } else if (data.type === 'hold') {
+      paused = true
+      postMessage({type: 'held', events: recording && [...recording]})
     } else if (data.type === 'resume') {
       paused = false
+    } else if (data.type === 'tune') {
+      // Other values for this round only. The page writes them back; the level is not touched here.
+      const {instances, leaves} = game.components
+      scripts = data.edits && [{...game.scripts[0], source: tunedSource(game.scripts[0].source, leaves, leafValues(instances, data.edits))}]
+      await start('play')
     }
-  } catch (error) { fail(error) }
+  } catch (error) { trouble(error) }
 }

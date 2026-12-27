@@ -173,13 +173,11 @@ def open_page(path: str | Path, *, port: int = 0, browser: bool = True) -> dict[
         manifest = path / 'level' / 'manifest.json'
         version = read_json(manifest).get('version') if manifest.is_file() else None
         from game_history import playtest_entry
-        if version and (entry := playtest_entry(path, version['level_sha256'])):
-            # A game played on its scripted screen opens the offline page that runs those scripts.
-            page = path / entry['path']
-            if browser:
-                import webbrowser
-                webbrowser.open(page.as_uri())
-            return {'status': 'opened', 'url': page.as_uri(), 'scope': entry['scope']}
+        if version and playtest_entry(path, version['level_sha256']):
+            # A game played on its scripted screen gets the page that runs those scripts, served so that what is
+            # tried there can be written back into the work.
+            from miliastra.client.serve import serve as serve_screen
+            return serve_screen(path, port=port, browser=browser)
         if version:
             ident = {key: version[key] for key in ('work_id', 'revision', 'level_sha256')}
         path, out = path / 'level' / 'level.gil', path / 'feedback'

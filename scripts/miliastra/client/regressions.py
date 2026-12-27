@@ -51,7 +51,7 @@ def _resolve_expectation(row, instances):
 # snapshot at the requested step, even during a pause or with later events pending.
 _DECISION_QUERY = r'''
 local actual = "missing"
-for _, line in ipairs(query.logs()) do
+for _, line in ipairs({query.logs()}) do  -- an array comes back as several values
     if line:sub(1, #prefix) == prefix then
         if actual ~= "missing" then actual = "invalid" break end
         actual = line:sub(#prefix + 1):match("^(b[01])\t[^\t]+\t[^\t]+\t[^\t]+\t[1-9]%d*$") or "invalid"

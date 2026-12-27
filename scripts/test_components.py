@@ -3,7 +3,6 @@ from copy import deepcopy
 import unittest
 
 from miliastra.client.components import compile_components, revise
-from miliastra.client.component_review import compare_instances
 
 
 def blueprint(mounts='bind(COMPONENTS.one, -200)\n    bind(COMPONENTS.two, 200)'):
@@ -96,61 +95,6 @@ class ComponentTests(unittest.TestCase):
             with self.subTest(edit=edit), self.assertRaises(ValueError):
                 compile_components(revise(spec, {'edits': edit}), b'')
             self.assertEqual(spec, original)
-
-    def test_unexpected_changes_and_missing_observations_are_explicit(self):
-        spec = revise(None, blueprint())
-        def binding(value):
-            _, data = compile_components(value, b'')
-            return {'component_map': {**data, 'project': 'demo', 'layout_sha256': '0'*64}}
-        a = binding(spec)
-        b = binding(revise(spec, {'edits': {'two': {'set': {'step': 2}}}}))
-        base = {'controls': {name+slot: {'state': 'old', 'status': 'observed', 'pressed': slot=='Input'}
-                             for name in ('one','two') for slot in ('Input','Value')}}
-        changed = deepcopy(base)
-        changed['controls']['twoValue']['state'] = 'new'
-        def compare():
-            return compare_instances(a, b, [base], [changed])
-        self.assertEqual(compare()['status'], 'within_observations')
-        changed['controls']['twoInput']['pressed'] = False
-        self.assertEqual(compare()['status'], 'incomplete')
-        changed['controls']['twoInput']['pressed'] = True
-        changed['controls']['oneValue']['state'] = 'unexpected'
-        self.assertEqual((compare()['status'], compare()['outside']), ('outside', ['one']))
-        for status in ('ambiguous','missing'):
-            changed['controls']['oneValue'] = {'status': status}
-            self.assertEqual(compare()['status'], 'incomplete')
-        changed = deepcopy(base)
-        self.assertEqual(compare()['status'], 'no_effect')
-        changed['controls']['oneInput']['pressed'] = False
-        base['controls']['oneInput']['pressed'] = False
-        self.assertEqual(compare()['status'], 'incomplete')
-        b['component_map']['host_sha256'] = 'f'*64
-        self.assertEqual(compare()['status'], 'not_comparable')
-
-    def test_override_shields_instance_from_changed_project_default(self):
-        spec = revise(None, blueprint())
-        spec['instances']['one']['overrides'] = {'step': 4}
-        def mapping(default):
-            _, data = compile_components({**spec, 'defaults': {'counter@1': {'step': default}}}, b'')
-            return {'component_map': {**data, 'project': 'test', 'layout_sha256': '0'*64}}
-        a, b = mapping(1), mapping(3)
-        before = {'controls': {name+role: {'state': 'old', 'status': 'observed', 'pressed': role == 'Input'}
-                               for name in ('one', 'two') for role in ('Input', 'Value')}}
-        after = deepcopy(before)
-        after['controls']['twoValue']['state'] = 'new'
-        result = compare_instances(a, b, [before], [after])
-        self.assertEqual(len(result['changes']), 2)
-        self.assertEqual(result['targets'], ['two'])
-        self.assertEqual(result['status'], 'within_observations')
-        after['controls']['oneValue']['state'] = 'unexpected'
-        self.assertEqual(compare_instances(a, b, [before], [after])['outside'], ['one'])
-        # An explicit override equal to the inherited value changes the origin alone.
-        c = mapping(4)
-        del spec['instances']['one']['overrides']
-        restored = compare_instances(c, mapping(4), [before], [before])
-        self.assertEqual(restored['status'], 'same')
-        self.assertEqual(restored['targets'], [])
-        self.assertEqual(restored['changes'][0]['after']['source'], 'project')
 
 
 if __name__ == '__main__':

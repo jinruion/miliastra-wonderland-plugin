@@ -184,7 +184,7 @@ class NativeWorkflowTests(unittest.TestCase):
         self.server.env = self.workspace_environment()
         return True
 
-    def test_moon_chess_live_pointer_uses_the_delivered_lua_and_keeps_idle_frame(self):
+    def test_moon_chess_pointer_uses_the_delivered_lua(self):
         from client_preview import run
         from level_authoring import compile_spec
 
@@ -200,32 +200,25 @@ class NativeWorkflowTests(unittest.TestCase):
         level.write_bytes(data)
         write_play(source, level.parent)
 
-        def drive(command, env):
-            def click(x, y):
-                return [['down', x, y], ['up', x, y]]
+        spec_path = level.parent / 'play.json'
+        spec = read_json(spec_path)
+        spec.pop('render_checks', None)          # they belong to the delivered case, not to these taps
 
-            # Empty board, idle frame, then the upper-left moon; a second click while the girl thinks changes nothing.
-            events = [[], [], click(400, 610), click(400, 610)]
-            requests = ''.join(json.dumps({'events': frame}) + '\n' for frame in events)
-            played = subprocess.run(command, input=requests, env=env, text=True, encoding='utf-8',
-                                    capture_output=True, timeout=45, check=True)
-            start, idle, move, again = map(json.loads, played.stdout.splitlines())
-            self.assertEqual(idle, {})
-            self.assertEqual((start['width'], start['height']), (1600, 900))
-            frames = [start, move] + ([again] if again else [])
-            from miliastra.client.draw import render
-            crops = []
-            for frame in frames:
-                png, _ = render(frame['paint'], frame['width'], frame['height'])
-                with Image.open(BytesIO(png)) as image:
-                    crops.append(image.crop((350, 240, 450, 340)).tobytes())
-            # The moon appears in the upper-left cell and stays there after the ignored click.
-            self.assertTrue(all(crop != crops[0] for crop in crops[1:]))
+        def cell(taps):
+            # Taps on the upper-left cell; a second one while the girl thinks changes nothing there.
+            spec['case'] = {'events': [{'kind': 'tap', 'x': 400, 'y': 610, 't': t} for t in taps], 'asserts': [], 'duration': 1.5}
+            write_json(spec_path, spec)
+            out = self.root / f'moon-{len(taps)}'
+            with patch('os.environ', {**os.environ, **self.server.env}):
+                result = run(spec_path, out, preview=True)
+            self.assertEqual(result['status'], 'passed', result['diagnostics'])
+            self.assertEqual(Path(result['gil_binding']['source']).name, 'level.gil')
+            with Image.open(out / 'preview.png') as image:
+                return image.crop((350, 240, 450, 340)).tobytes()
 
-        with patch('os.environ', {**os.environ, **self.server.env}), patch('preview_player.play_window', side_effect=drive):
-            result = run(level.parent / 'play.json', None, preview=True, interactive=True)
-        self.assertEqual(result['status'], 'closed')
-        self.assertEqual(Path(result['gil_binding']['source']).name, 'level.gil')
+        empty, once, twice = cell([]), cell([0.1]), cell([0.1, 0.2])
+        self.assertNotEqual(once, empty)
+        self.assertNotEqual(twice, empty)
 
     def assert_mounted_preview(self, outcome):
         self.assertFalse(outcome.is_error, outcome)
@@ -1770,7 +1763,7 @@ class NativeWorkflowTests(unittest.TestCase):
             async with Client(self.server, mode="legacy") as client:
                 trial = (await self.call(client, 'test_creation', {}))['result']
                 self.assertEqual(trial['verified']['interaction'], 'passed')
-                self.assertEqual(trial['verified']['window'], 'not_checked')
+                self.assertEqual(trial['verified']['page'], 'not_checked')
                 self.assertFalse(list(self.outputs.iterdir()))
                 bad = await self.call(client, 'create_game', {
                     'game': game, 'screen_lua': lua.replace('"轮到你放月亮"', '"该你了"'), 'output': '错误版'}, 'failed')
@@ -1841,7 +1834,7 @@ class NativeWorkflowTests(unittest.TestCase):
                 preview = await route("workspace_copy", file_tools=True, interactive=False)
                 self.assertIn(preview["candidate_delivery"], ("replay", "files"))
                 play = await route("workspace_copy", file_tools=True, interactive=True)
-                self.assertIn(play["candidate_delivery"], ("local_window", "files"))
+                self.assertIn(play["candidate_delivery"], ("local_page", "files"))
                 roots.clear()
                 await route("workspace_required", file_tools=True)
                 self.assertFalse((self.root / "plugin-data").exists())

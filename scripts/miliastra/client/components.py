@@ -335,10 +335,15 @@ def _members(name, group, row, instance, library, defaults):
     row.update(members=children, bindings=links)
 
 
-def _create(name, row):
+def create_call(name, row):
+    """The call that creates one behavior, as (head, values, tail): the play page swaps the values to try others."""
     values = {key: param['value'] for key, param in row['parameters'].items()}
     observer = f', observer({lua(name)})' if 'interface' in row else ''
-    return f"create({lua(row['type'])}, {lua(values)}, {lua(row['controls'])}{observer})"
+    return f"create({lua(row['type'])}, ", lua(values), f", {lua(row['controls'])}{observer})"
+
+
+def _create(name, row):
+    return ''.join(create_call(name, row))
 
 
 def _assemble(library, instances, trace):
@@ -447,37 +452,3 @@ def composition_recipe(spec, kind):
         result['definitions'] = custom
     return deepcopy(result)
 
-
-def behaviors(instances):
-    """Stable identities for the units that own state and observable controls."""
-    result = {}
-    for name, row in instances.items():
-        if 'members' in row:
-            result.update({f'{name}/{key}': member for key, member in row['members'].items()})
-        else:
-            result[name] = row
-    return result
-
-
-def binding_changes(before, after):
-    changes = []
-    for name in sorted(before.keys() & after.keys()):
-        a, b = before[name]['controls'], after[name]['controls']
-        for slot in sorted(a.keys() | b.keys()):
-            if a.get(slot) != b.get(slot):
-                changes.append({'instance': name, 'slot': slot, 'before': a.get(slot), 'after': b.get(slot)})
-    return changes
-
-
-def parameter_changes(before, after):
-    changes = []
-    for name in sorted(before.keys() | after.keys()):
-        left, right = before.get(name), after.get(name)
-        if not left or not right or left['type'] != right['type']:
-            changes.append({'instance': name, 'before': left and left['type'], 'after': right and right['type']})
-            continue
-        for key in sorted(left['parameters'].keys() | right['parameters'].keys()):
-            a, b = left['parameters'].get(key), right['parameters'].get(key)
-            if canonical(a) != canonical(b):
-                changes.append({'instance': name, 'parameter': key, 'before': a, 'after': b})
-    return changes

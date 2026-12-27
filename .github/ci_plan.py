@@ -90,7 +90,7 @@ NPM_PREVIEW = "test_release.ReleaseTests.test_npm_preview_uses_only_committed_fi
 SAMPLES = {
     "samples/screen-button/*": "test_playtest",
     "samples/creator-demos/moon/*": (
-        "test_mcp_native_workflow.NativeWorkflowTests.test_moon_chess_live_pointer_uses_the_delivered_lua_and_keeps_idle_frame "
+        "test_mcp_native_workflow.NativeWorkflowTests.test_moon_chess_pointer_uses_the_delivered_lua "
         "test_release_behaviors.ReleaseBehaviorTests.test_moon_chess_preview_resolves_templates_from_the_selected_level"
     ),
     "samples/creator-demos/mech/mech.py": "test_art_capabilities.MechSampleTests.test_mech_sample_fits_one_element_and_reads_back",
@@ -119,16 +119,18 @@ SUITES = {
                               "joint_simulator.py", "lua_host.*", "miliastra/play/*"),
     "test_game_existing": ("game_existing.py", "game_read.py", "game_update.py", "game_build.py", "miliastra/native/*"),
     "test_game_systems": ("game_systems.py", "game_rules.py", "game_build.py", "game_changes.py", "game_update.py"),
-    "test_playtest test_interfaces": ("playtest*", "preview_player*", "qianxing_playtest.py", "miliastra/client/observations.py"),
-    "test_playtest test_components test_compositions": ("miliastra/client/component_review.py",),
-    "test_playtest test_game_build test_interfaces": ("miliastra/client/regressions.py",),
+    "test_playtest test_interfaces": ("qianxing_playtest.py",),
+    "test_play_page test_interfaces": ("miliastra/client/observations.py",),
+    "test_play_page": ("miliastra/client/playtest_tools.mjs", "miliastra/client/serve.py", "game_play.py"),
+    "test_play_page test_components test_compositions": ("miliastra/client/component_review.py",),
+    "test_play_page test_game_build test_interfaces": ("miliastra/client/regressions.py",),
     "test_client_types test_chinese_lookup": ("miliastra/client/luals.py", "miliastra/client/check.py"),
     "test_chinese_lookup": ("knowledge*", "platform-sources.json", "capabilit*"),
     "test_playtest test_release_behaviors test_client_types": (
         "client_preview.py", "client_worker.mjs", "miliastra/client/runtime/*", "miliastra/client/draw.py",
         "miliastra/client/ui_tree.py", "client_simulator.*", "lua_host.*", "joint_simulator.py",
     ),
-    "test_creator_journeys.CreatorJourneys.test_offline_game_and_marker_cannot_switch_version_or_supply_code": (
+    "test_creator_journeys.CreatorJourneys.test_offline_game_and_marker_cannot_switch_version_or_supply_code test_play_page": (
         "miliastra/client/browser*", "miliastra/client/offline_loader.mjs", "miliastra/client/feedback.py",
         "miliastra/client/replay.html",
     ),

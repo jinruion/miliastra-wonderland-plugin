@@ -4,7 +4,7 @@ import unittest
 
 from lua_host import lua_execute
 from authoring_io import sha
-from miliastra.client.component_review import compare_instances, verify_map
+from miliastra.client.component_review import verify_map
 from miliastra.client.components import compile_components, composition_recipe, revise
 
 
@@ -113,31 +113,6 @@ class CompositionTests(unittest.TestCase):
                          {'members': {'absent': {'set': {'step': 1}}}}]:
                 with self.subTest(edit=edit), self.assertRaises(ValueError):
                     execute(revise(revise(None, game), {'edits': {'two': edit}}))
-
-    def test_sibling_changes_are_outside_scope(self):
-        spec = revise(None, combined_blueprint())
-        a = mapping(spec)
-        b = mapping(revise(spec, {'edits': {'two': {'set': {'amount': 3}}}}))
-        before = {'controls': {value: {'status': 'observed', 'state': 'old', 'pressed': slot in ('press', 'switch')}
-                               for row in a['component_map']['instances'].values()
-                               for slot, value in row['controls'].items()}}
-        after = deepcopy(before)
-        after['controls']['twoValue']['state'] = 'new'
-        def compare():
-            return compare_instances(a, b, [before], [after])
-        self.assertEqual(compare()['targets'], ['two/meter'])
-        self.assertEqual(compare()['status'], 'within_observations')
-        after['controls']['two/state']['state'] = 'unexpected'
-        self.assertEqual(compare()['status'], 'outside')
-        self.assertEqual(compare()['compositions']['two']['outside'], ['two/gate'])
-        self.assertEqual(compare()['compositions']['one']['changed'], [])
-        b = mapping(revise(spec, {'edits': {'two': {'bind': {'press': 'Button'}}}}))
-        self.assertEqual(compare()['status'], 'not_comparable')
-        self.assertEqual(compare()['binding_changes'][0]['slot'], 'press')
-        b = mapping(revise(spec, {'edits': {'two': {'set': {'amount': 3},
-                     'members': {'meter': {'set': {'step': 1}}}}}}))
-        self.assertEqual(compare()['targets'], [])
-        self.assertEqual(compare()['outside'], ['two/gate', 'two/meter'])
 
     def test_component_map_is_bound_to_the_generated_script(self):
         spec = revise(None, combined_blueprint())

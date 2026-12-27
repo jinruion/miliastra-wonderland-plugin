@@ -1,4 +1,5 @@
-"""Play a screen of client controls and scripts in the plugin's runtime: preview it, check a case, or try it with the mouse.
+"""Play a screen of client controls and scripts in the plugin's runtime: preview it or check a case. To try it by hand,
+`game play WORK --open` opens the play page of a build.
 
 A spec (schema 2) names the controls (`gil`: a client root of a level; `project`: a control tree in JSON), every
 script with its SHA-256, and a qxqy-autotest case. `@level` binds the final GIL of a build.
@@ -114,10 +115,7 @@ def load(path, final_gil=None):
     return spec, project, scripts, inputs, bound, binding
 
 
-def run(path, out, *, final_gil=None, preview=False, interactive=False, record=None, recording=None, compare=False, component_map=None):
-    if ((record is not None and not interactive) or (compare and recording is None)
-            or recording is not None and (interactive or out is None or not preview)):
-        raise ValueError('请分别使用 play 记录、review 复盘，跨版本对照需要提供记录。')
+def run(path, out, *, final_gil=None, preview=False, component_map=None):
     spec, project, scripts, inputs, bound, binding = load(path, final_gil)
     if type(spec.get('render', False)) is not bool:
         raise ValueError('render 需要是布尔值')
@@ -134,8 +132,8 @@ def run(path, out, *, final_gil=None, preview=False, interactive=False, record=N
     if 'component_map' in spec:
         from miliastra.client.component_review import verify_map
         if binding is None or len(scripts) != 1:
-            raise ValueError('组件复盘需要当前单脚本 GIL。')
-        observed = verify_map(spec['component_map'], binding['sha256'], scripts[0]['source'])
+            raise ValueError('组件游戏需要当前单脚本 GIL。')
+        verify_map(spec['component_map'], binding['sha256'], scripts[0]['source'])
         component_map = spec['component_map']
     digest = runtime_digest()
     job = {'project': project, 'scripts': scripts, 'case': pointer_events(spec['case'])}
@@ -149,17 +147,6 @@ def run(path, out, *, final_gil=None, preview=False, interactive=False, record=N
     with tempfile.TemporaryDirectory(prefix='miliastra-screen-') as td:
         td = Path(td)
         command = [node(), str(WORKER), str(td / 'job.json'), str(td / 'result.json')]
-        if interactive or recording is not None:
-            from playtest_session import run_session
-            session_binding = {'kind': 'gil' if binding else 'project', 'spec_sha256': inputs[str(Path(path).resolve())],
-                               'runtime_sha256': digest, 'artifact_sha256': binding['sha256'] if binding else inputs[str(resolve(Path(path).resolve().parent, spec['project']))],
-                               'mounts': [{k: v for k, v in item.items() if k != 'source'} for item in spec['scripts']]}
-            if 'component_map' in spec:
-                session_binding['component_map'] = spec['component_map']
-                job['observedControls'] = observed
-                job['traceActions'] = spec['component_map'].get('wiring', {}).get('trace', False)
-            done = run_session(command, None, job, inputs, session_binding, out, record=record, recording=recording, compare=compare)
-            return done or {'status': 'closed', 'layer': 'interactive_software_preview', 'gil_binding': binding}
         write_json(td / 'job.json', job)
         proc = subprocess.run(command, capture_output=True, text=True, encoding='utf-8', timeout=90)
         if proc.returncode:
