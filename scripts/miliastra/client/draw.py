@@ -18,18 +18,11 @@ FONTS = {
               '/usr/share/fonts/truetype/wqy/wqy-microhei.ttc', '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf'],
 }
 LINE = 1.2
-# Pixel art made of text rows (miliastra/assets/rich_rows.py) is laid out for one █, so it is drawn by that glyph's
-# measures on every computer, not by the system font, whose █ is anywhere from 16 to 32 wide at size 32. Pixels at
-# the sizes rows use, the same as runtime_text_row_layout.lua: advance, left edge, top below the line, height.
-BLOCK = {32: (23, 0, 11, 34), 28: (20, 0, 10, 32)}
+# Text row pictures use the advance, top and height from runtime_text_row_layout.lua.
+BLOCK = {32: (23, 11, 34), 28: (20, 10, 32)}
 # Official pictures our own picture code draws shapes with (miliastra/assets/shapes.py).
 SHAPES = {100001: 'rect', 100002: 'ellipse', 100003: 'triangle'}
 TAG = re.compile(r'<(/?)(color|b|i|size)(?:=([^>]*))?>', re.I)
-
-
-def block(size):
-    """The measures of █ at a font size. Sizes rows do not use are scaled from 32."""
-    return BLOCK.get(size) or tuple(v * size / 32 for v in BLOCK[32])
 
 
 @lru_cache(None)
@@ -38,13 +31,6 @@ def font_file():
         if Path(path).is_file():
             return path
     return None
-
-
-def advance(text, size):
-    """Width of a piece of text: glyphs the game draws as blocks by their measure, the rest with the system font."""
-    if text and set(text) == {'█'}:
-        return block(size)[0] * len(text)
-    return font(size).getlength(text)
 
 
 @lru_cache(512)
@@ -108,6 +94,19 @@ def layout(item, size=None):
     text = str(item.get('text') or '').replace('\r\n', '\n').replace('\\n', '\n')
     parts = runs(text, base)
     rich = len(parts) > 1 or (parts and parts[0][1] != base)
+    # Only the generated single-line colour runs use the pixel grid. Ordinary labels
+    # containing █ keep their font, wrapping and outline, including mixed text.
+    if (size in BLOCK and text.startswith('<color=#') and parts and item.get('outline') is None
+            and not item.get('bgColor') and not item.get('adaptive')
+            and item.get('align', 'Left') == 'Left' and item.get('valign', 'Top') == 'Top'
+            and all(own is None and not chunk.strip('█') for chunk, _, own in parts)):
+        default, top, tall = BLOCK[size]
+        step = item.get('glyphAdvance', default)
+        row = [(chunk, color, size) for chunk, color, _ in parts]
+        plain = ''.join(t for t, _, _ in row)
+        if len(plain) * step <= width + .5 and top + tall <= height:
+            return {'lines': [row], 'size': size, 'fits': True, 'visible': 1, 'heights': [size * LINE],
+                    'rich': bool(rich), 'plain': [plain], 'grid': (step, top, tall)}
     lines, line, used = [], [], 0.0
     for chunk, color, scale in parts:
         each = scale or size
@@ -117,7 +116,7 @@ def layout(item, size=None):
                 line, used = [], 0.0
                 continue
             for word in re.findall(r'[A-Za-z0-9_.,!?\'"%:;-]+\s*|\s+|.', piece):
-                w = advance(word, each)
+                w = font(each).getlength(word)
                 if used + w > width + 0.5 and line and word.strip():
                     lines.append(line)
                     line, used = [], 0.0
@@ -140,7 +139,7 @@ def layout(item, size=None):
             'plain': [''.join(t for t, _, _ in row) for row in lines]}
 
 
-def _local_text(item, scale, blank=None):
+def _local_text(item, shape, scale, blank=None):
     from PIL import Image, ImageDraw
     box = item['box']
     w, h = max(1, math.ceil(box['width'] * scale)), max(1, math.ceil(box['height'] * scale))
@@ -149,7 +148,6 @@ def _local_text(item, scale, blank=None):
     bg = rgba(item.get('bgColor'), (0, 0, 0, 0))
     if bg[3]:
         draw.rectangle([0, 0, w, h], fill=bg)
-    shape = layout(item)
     total = sum(shape['heights'][:shape['visible']])
     valign = item.get('valign') or 'Top'
     y = 0 if valign == 'Top' else (box['height'] - total) / 2 if valign == 'Middle' else box['height'] - total
@@ -158,43 +156,32 @@ def _local_text(item, scale, blank=None):
         if blank == k:
             y += shape['heights'][k]
             continue
-        width = sum(advance(t, s) for t, _, s in row)
+        width = sum(font(s).getlength(t) for t, _, s in row)
         align = item.get('align') or 'Left'
         x = 0 if align == 'Left' else (box['width'] - width) / 2 if align == 'Middle' else box['width'] - width
         for text, color, size in row:
             line_top = y + (shape['heights'][k] - size * LINE) / 2
-            if text and set(text) == {'█'}:
-                step, left, top, tall = block(size)
-                for _ in text:
-                    _ink(image, ((x + left) * scale, (line_top + top) * scale,
-                                 (x + left + step) * scale, (line_top + top + tall) * scale), color)
-                    x += step
-                continue
             f = font(size * scale)
             kwargs = {'stroke_width': max(1, round(scale)), 'stroke_fill': rgba(outline)} if outline is not None else {}
             draw.text((x * scale, (line_top + size * 0.1) * scale), text, font=f, fill=color, **kwargs)
             x += font(size).getlength(text)
         y += shape['heights'][k]
-    return image, shape
+    return image
 
 
-def _ink(image, box, color):
-    """Cover a box with partial pixels at its edges, as a glyph's ink is smoothed."""
+def _place_row(canvas, item, shape):
+    """Place one RGBA pixel per glyph, keeping the control's transform and clipping masks."""
     from PIL import Image
-    x0, y0, x1, y1 = box
-    left, top = max(0, math.floor(x0)), max(0, math.floor(y0))
-    right, bottom = min(image.width, math.ceil(x1)), min(image.height, math.ceil(y1))
-    for py in range(top, bottom):
-        cover_y = min(y1, py + 1) - max(y0, py)
-        for px in range(left, right):
-            cover = cover_y * (min(x1, px + 1) - max(x0, px))
-            if cover <= 0:
-                continue
-            under = image.getpixel((px, py))
-            alpha = color[3] / 255 * cover
-            out = under[3] / 255 * (1 - alpha) + alpha
-            mix = [(color[n] * alpha + under[n] * under[3] / 255 * (1 - alpha)) / out if out else 0 for n in range(3)]
-            image.putpixel((px, py), (*(round(v) for v in mix), round(out * 255)))
+    step, top, tall = shape['grid']
+    row = shape['lines'][0]
+    width = len(shape['plain'][0])
+    pixels = Image.frombytes('RGBA', (width, 1), b''.join(bytes(color) * len(text) for text, color, _ in row))
+    box = item['box']
+    x, y = box['left'], box['bottom'] + box['height'] - top - tall
+    a, b, c, d, e, f = item['matrix']
+    grid = {'box': {'left': 0, 'bottom': 0, 'width': width, 'height': 1},
+            'matrix': (a * step, b * step, c * tall, d * tall, a*x + c*y + e, b*x + d*y + f)}
+    _place(canvas, pixels, grid, 1, item.get('clips'), nearest=True)
 
 
 def _local_image(item, scale):
@@ -254,7 +241,7 @@ def _local_key(item, scale):
     return image
 
 
-def _place(canvas, local, item, scale, clips):
+def _place(canvas, local, item, scale, clips, *, nearest=False):
     """Put the local drawing of one item on the canvas through its matrix, inside the boxes that clip it."""
     from PIL import Image
     a, b, c, d, e, f = item['matrix']
@@ -276,7 +263,8 @@ def _place(canvas, local, item, scale, clips):
     ox, oy = to_local(x0, y0)
     px, py = to_local(x0 + 1, y0)
     qx, qy = to_local(x0, y0 + 1)
-    tile = local.transform((x1 - x0, y1 - y0), Image.AFFINE, (px - ox, qx - ox, ox, py - oy, qy - oy, oy), resample=Image.BILINEAR)
+    tile = local.transform((x1 - x0, y1 - y0), Image.AFFINE, (px - ox, qx - ox, ox, py - oy, qy - oy, oy),
+                           resample=Image.NEAREST if nearest else Image.BILINEAR)
     if clips:
         mask = Image.new('L', (x1 - x0, y1 - y0), 255)
         from PIL import ImageChops, ImageDraw
@@ -310,8 +298,13 @@ def render(items, width, height, *, background=None, blank=None):
     for item in items:
         scale = _scale(item['matrix'])
         if item['kind'] in ('textbox', 'textwindow'):
-            local, shape = _local_text(item, scale, blank[1] if blank and blank[0] == item['id'] else None)
-            layouts[item['id']] = shape
+            shape = layouts[item['id']] = layout(item)
+            hide = blank[1] if blank and blank[0] == item['id'] else None
+            if 'grid' in shape:
+                if hide != 0:
+                    _place_row(canvas, item, shape)
+                continue
+            local = _local_text(item, shape, scale, hide)
         elif item['kind'] == 'image':
             local = _local_image(item, scale)
         elif item['kind'] == 'keyhint':
