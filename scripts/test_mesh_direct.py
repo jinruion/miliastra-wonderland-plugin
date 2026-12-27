@@ -99,6 +99,19 @@ class MeshDirectTest(unittest.TestCase):
             self.assertLess(min(math.dist(corner, _world((x, y, 0)))
                                 for x, y in product((-2, 2), (-3, 3))), 1e-7)
 
+    def test_multicolour_sheet_keeps_rectangular_patches_and_rejects_holes(self):
+        faces = _tiles()
+        tiled = [(*f[:3], BLUE if i < 24 else GOLD) for i, f in enumerate(faces)]
+        for only_sheets in (False, True):
+            parts, residual, counts = detect(tiled, only_sheets=only_sheets)
+            self.assertFalse(residual)
+            self.assertEqual(counts['direct_sheets'], 2)
+            self.assertEqual([p['color'] for p in parts], [list(BLUE), list(GOLD)])
+            for part in parts:
+                self.assertLess(math.dist(sorted(part['scale']), (.01, 2, 6)), 1e-7)
+        self.assert_residual(tiled[:14] + tiled[16:])
+        self.assert_residual([(*tiled[0][:3], GOLD)] + tiled[1:])
+
     def test_sheet_only_pass_keeps_the_closed_mesh(self):
         sphere = _mesh(10009002)
         parts, remaining, counts = detect(sphere + _tiles(), only_sheets=True)

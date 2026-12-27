@@ -303,8 +303,8 @@ def detect(triangles, *, tolerance=.04, only_sheets=False):
     """Return native parts, untouched residual triangles and recognition counts.
 
     The curve limit is a radial chord error, capped at 4% even if the later
-    sampler is more permissive. Multicolour components must split into complete
-    monochrome solids, never sheets peeled off an otherwise closed volume.
+    sampler is more permissive. Split colours only on complete solids or
+    planar tiled rectangles. Never peel sheets off a closed volume.
     """
     parts, matched, sheets = [], set(), 0
     for component, closed in _components(triangles):
@@ -315,12 +315,17 @@ def detect(triangles, *, tolerance=.04, only_sheets=False):
         colors = defaultdict(list)
         for face in component:
             colors[face[3]].append(face)
-        if len(colors) > 1 and any(len(faces) < 4 for faces in colors.values()):
-            continue
-        groups = ([(component, closed)] if len(colors) == 1 else
-                  [pair for faces in colors.values() for pair in _components(faces)])
-        if len(colors) > 1 and not all(flag for _, flag in groups):
-            continue
+        groups = [(component, closed)]
+        if len(colors) > 1:
+            if any(len(faces) < (4 if closed else 2) for faces in colors.values()):
+                continue
+            # Require both the complete sheet and every colour patch to be
+            # rectangles. A fold or a cutout must survive the fallback.
+            if not closed and not _recognize(component, False, 0):
+                continue
+            groups = [pair for faces in colors.values() for pair in _components(faces)]
+            if any(flag != closed for _, flag in groups):
+                continue
         proposals = []
         for group, flag in groups:
             part = _recognize(group, flag, min(.04, tolerance))
