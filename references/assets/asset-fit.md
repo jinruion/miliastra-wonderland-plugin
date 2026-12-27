@@ -38,7 +38,9 @@ python scripts/qianxing.py assets fit layers.json --spec fit.json --preview --ou
 - **GEIMG 图元**：顶层写 `"format":"geimg-shapes"`、`"format_version":1`、`"space":"source_image_pixels"` 和最多 10,000 项的 `shapes`，可另写与项数一致的 `count`。每项的 `t` 为 `circle`（`x`、`y`、`r`）、`ellipse` 或 `line`（`x`、`y`、`rx`、`ry`、`a`），`rgba` 是四个 0 到 255 的整数，角度 `a` 用弧度。清单里的 `canvas` 写导出时的源图宽高。[分层动画样例](../../samples/creator-demos/png/beacon-motion/layers.json)
 - **彩色文本行**：图片或基础图形加 `"render":"rgba-rows"`，用文本框按行绘制，需要在 `mount.textbox_template_index` 填文本框模板索引。底图按显示尺寸编码，其他图层和轨道仍用原图坐标。`mount.max_bytes` 限制每个文本框的 UTF-8 字节数。字形以挂载截图为准。[翠鸟分层清单](../../samples/creator-demos/png/kingfisher-layers.json)
 
-挂载时各层画布大小相同。先从总预算扣除图形、文本行和运动容器，再给每个非空图片层至少一个控件。其余控件按图片层的 `weight` 分配，默认 1，可填正数。达到单层上限后，其他层继续分配。完全透明的图片层不占控件。两层以上的叠放效果看顶层 `preview.png`。
+- **整图彩色文本行**：加 `"render":"indexed-rows"`，用文本框逐行绘制，可按可用控件数降低采样分辨率。[用法和代价](#整图彩色文本行)
+
+挂载时各层画布大小相同。先从总预算扣除图形、固定的 `rgba-rows` 文本行和运动容器，再给每个非空图片层和 `indexed-rows` 层至少一个控件。其余控件按这些层的 `weight` 分配，默认 1，可填正数。达到单层上限后，其他层继续分配。完全透明的图片层不占控件。两层以上的叠放效果看顶层 `preview.png`。
 
 例如让指针在表盘上独立移动，可以给指针和表盘各准备一张透明背景的 512 × 512 图片，清单这样写：
 
@@ -49,9 +51,28 @@ python scripts/qianxing.py assets fit layers.json --spec fit.json --preview --ou
 ]}
 ```
 
-用 `motion.tracks.pointer` 单独配置指针位移。看 `catalog.json` 中每层的 `allocated_controls` 与实际 `controls`，再检查刻度所在区域的 `region_errors`。只有需要拟合的位图层能单独设 `weight` 和 `detail`。
+用 `motion.tracks.pointer` 单独配置指针位移。看 `catalog.json` 中每层的 `allocated_controls` 与实际 `controls`，再检查刻度所在区域的 `region_errors`。只有使用图元拟合的位图层能单独设 `detail`。
 
 当一个图片层需要超过 1,000 个图元时，填写 `mount` 并关闭 `gia`。在这种客户端挂载方式下，分到超过 1,000 个控件的图片会自动使用高精度拟合。单屏总量仍受 10,000 个控件限制，需事先扣除已有界面与挂载根节点。先用较小预算确认构图，再在目标设备上检查首次加载和动画帧率。
+
+## 整图彩色文本行
+
+纹理复杂或需要保留细线时，可用文本框模板逐行绘制整张图片。只生成客户端脚本，不输出 GIA。分层清单例如
+
+```json
+{"schema":1,"layers":[{"name":"dial","source":"dial.png","render":"indexed-rows","tolerance":4}]}
+```
+
+把清单交给 `asset_fit` 或 `assets fit`，配置沿用图片挂载格式，另填文本框模板。下面的两个索引需换成关卡里的实际值。
+
+```json
+{"schema":2,"max_controls":800,"mount":{"template_index":101,"textbox_template_index":102,"width":480,"height":320,"max_bytes":4096}}
+```
+
+- 工具在 1,048,576 个采样像素以内按显示尺寸试算。每个框最多 `columns` 列（默认 512，范围 1–512），同时受 `mount.max_bytes` 限制，默认含颜色标签共 4096 个 UTF-8 字节。控件不足时近似搜索更小的等比网格。看 `catalog.json` 的 `grid_size` 确认是否缩小。
+- `tolerance` 是合并相邻颜色时每个 RGB 通道相对采样值允许的最大差值，范围 0–32，默认 4。透明度单独保留。设为 0 可保留网格颜色，显示缩放、字体和字形抗锯齿仍会改变画面。
+- 重复色段可在 Lua 中共用索引。重复较少时直接保存连续色段。查看 `mount.lua_utf8_bytes` 和 `mount.text_utf8_bytes`，分别衡量脚本和启动时展开的文本。控件少也可能产生大量文字，先检查加载、内存和帧率。
+- 用 `preview=true` 检查挂载后的最后一列和行间接缝。Windows 软件模板中 `indexed-rows` 用 28 号字，字距 20，`rgba-rows` 用 32 号字，字距 23。游戏字体不同时，单一文本模式可用 `mount.glyph_advance` 指定该字号的实测字距（1–64）。两种模式混用时保留各自的默认值。
 
 ## 用彩色文本行补一小块纹理
 

@@ -11,10 +11,41 @@ for i, row in ipairs(rows) do
 end
 return {tiles=tiles}
 end)()
--- Windows Beyond, █ at fontSize 32. A one-pixel row needs its own calibration
--- because glyph hinting changes its coverage. Check both scales in the game's font.
-local singlePixelRow = MOUNT.height == MOUNT.grid_height
-local advance, inkHeight, leftInset, topInset = 22.67, singlePixelRow and 32 or 34, 2, singlePixelRow and 4 or 2.5
+-- Block glyph metrics measured in the Windows software preview.
+local function layoutTextRow(control, row, cellX, cellY, width, height)
+    -- Snap shared grid boundaries to pixels, including rows that span a fractional
+    -- number of display pixels. Keep the entire block centred as a unit.
+    local x, y = row.x * cellX, row.y * cellY
+    local left, top = width / 2, height / 2
+    if cellX >= 1 and cellY >= 1 then
+        local x0, y0 = math.floor(x + 0.5), math.floor(y + 0.5)
+        cellX = (math.floor((row.x + row.width) * cellX + 0.5) - x0) / row.width
+        cellY = math.floor((row.y + 1) * cellY + 0.5) - y0
+        x, y = x0, y0
+        left, top = math.floor(left + 0.5), math.floor(top + 0.5)
+    end
+    local compact = row.fontSize == 28
+    local advance = MOUNT.glyph_advance or (compact and 20 or 23)
+    local sx, sy = cellX / advance, cellY / (compact and 32 or 34)
+    local px = x - left
+    local py = top - y + (compact and 10 or 11) * sy
+    control:SetAnchorMin(0.5, 0.5)
+    control:SetAnchorMax(0.5, 0.5)
+    control:SetPivot(0, 1)
+    control:SetSizeDelta(row.width * math.max(23, advance) + 6, 54)
+    control:SetLocalScale(sx, sy, 1)
+    control:SetAnchoredPosition(px, py)
+    control.horizontalAlignment = Enum.TextHorizontalAlignment.Left
+    control.verticalAlignment = Enum.TextVerticalAlignment.Top
+    control.fontSize = row.fontSize
+    control.adaptiveFontSize = false
+    control.enableOutline = false
+    control.fontColor = Color.FromRGBA(255, 255, 255, 255)
+    control.bgColor = Color.FromRGBA(0, 0, 0, 0)
+    control.text = row.text
+    return px, py
+end
+
 local labels = {}
 local ready = false
 
@@ -29,27 +60,12 @@ end
 function OnStart()
     if ready then return end
     local cellX, cellY = MOUNT.width / MOUNT.grid_width, MOUNT.height / MOUNT.grid_height
-    local sx, sy = cellX / advance, cellY / inkHeight
     local ok, detail = pcall(function()
         for _, row in ipairs(DATA.tiles) do
             local control = game.InstantiateClientUIControl(MOUNT.template_index, script.object)
             assert(control and control.alive, "无法创建文本框，请核对文本模板索引和剩余控件数。")
             labels[#labels + 1] = control
-            control:SetAnchorMin(0.5, 0.5)
-            control:SetAnchorMax(0.5, 0.5)
-            control:SetPivot(0, 1)
-            control:SetSizeDelta(row.width * advance + 6, 54)
-            control:SetLocalScale(sx, sy, 1)
-            control:SetAnchoredPosition(row.x * cellX - MOUNT.width / 2 - leftInset * sx,
-                                        MOUNT.height / 2 - row.y * cellY + topInset * sy)
-            control.horizontalAlignment = Enum.TextHorizontalAlignment.Left
-            control.verticalAlignment = Enum.TextVerticalAlignment.Top
-            control.fontSize = row.fontSize
-            control.adaptiveFontSize = false
-            control.enableOutline = false
-            control.fontColor = Color.FromRGBA(255, 255, 255, 255)
-            control.bgColor = Color.FromRGBA(0, 0, 0, 0)
-            control.text = row.text
+            layoutTextRow(control, row, cellX, cellY, MOUNT.width, MOUNT.height)
             control:SetActive(true)
             control:SetVisible(true)
         end

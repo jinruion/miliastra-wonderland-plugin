@@ -32,7 +32,7 @@ def bind_gil(mount, base, inputs, container_index=None):
                     or not matches[0]['reciprocal_reference_verified']
                     or any(r['parent'] == index for r in ui['controls'])):
                 raise ValueError(f'关卡中的{label}模板须有可回读的模板关联与无子控件的根，请核对索引。')
-    resolved = {k: mount[k] for k in ('width', 'height', 'textbox_template_index', 'max_bytes')
+    resolved = {k: mount[k] for k in ('width', 'height', 'textbox_template_index', 'max_bytes', 'glyph_advance')
                 if k in mount}
     return {**resolved, 'template_index': binding['template_index']}, binding
 

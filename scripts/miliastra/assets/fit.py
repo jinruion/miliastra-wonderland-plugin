@@ -47,11 +47,15 @@ def parameters(spec: Any) -> dict[str, Any]:
         check_mount_budget(spec.get('max_total_controls', spec.get('max_controls')))
         mount = cfg['mount']
         index = lambda key: type(mount.get(key)) is int and 0 < mount[key] <= 0x7fffffff
-        if not isinstance(mount, dict) or set(mount) - {'textbox_template_index', 'max_bytes'} not in map(set, MOUNT) or not index('width') or not index('height'):
+        if not isinstance(mount, dict) or set(mount) - {'textbox_template_index', 'max_bytes', 'glyph_advance'} not in map(set, MOUNT) or not index('width') or not index('height'):
             raise ValueError('mount 写 template_index（图片模板索引），或 gil、sha256、template 和 control，再写正整数 width 和 height')
         for key in ('template_index', 'textbox_template_index', 'max_bytes'):
             if key in mount and not index(key):
                 raise ValueError(f'mount.{key} 须是正整数')
+        if 'glyph_advance' in mount:
+            advance = mount['glyph_advance']
+            if 'textbox_template_index' not in mount or type(advance) not in (int, float) or not 1 <= advance <= 64:
+                raise ValueError('mount.glyph_advance 须是 1–64 的字宽，需提供文本框模板。')
         if 'gil' in mount and (not isinstance(mount['gil'], str) or not mount['gil'].strip() or not isinstance(mount['sha256'], str)
                                or not re.fullmatch('[0-9a-f]{64}', mount['sha256']) or mount['template'] is None):
             raise ValueError('mount.gil 需要关卡文件路径、它的 SHA-256 和已有的图片模板')
@@ -97,7 +101,7 @@ def _layers(source: Path, inputs: dict[str, str], detail=None) -> list[dict[str,
     for layer in listed:
         name = layer.get('name') if isinstance(layer, dict) else None
         if not isinstance(name, str) or not re.fullmatch('[A-Za-z0-9_-]+', name) or name in names or not isinstance(layer.get('source'), str) or \
-                set(layer) - {'name', 'source', 'canvas', 'render', 'region', 'detail', 'weight'} or 'canvas' in layer and 'render' in layer:
+                set(layer) - {'name', 'source', 'canvas', 'render', 'region', 'detail', 'weight', 'columns', 'tolerance'} or 'canvas' in layer and 'render' in layer:
             raise ValueError('每个图层写不重复的 name（字母、数字、_ 或 -）和 source，图片层可加 detail 和 weight，其他层可加 canvas 或 render')
         names.add(name)
         path = (source.parent / layer['source']).resolve()
@@ -105,8 +109,18 @@ def _layers(source: Path, inputs: dict[str, str], detail=None) -> list[dict[str,
             raise ValueError('图层文件须在清单所在的目录里')
         inputs[str(path)] = sha_file(path)
         row: dict[str, Any] = {'name': name, 'digest': inputs[str(path)], 'text': 'render' in layer}
-        if row['text'] and layer['render'] != 'rgba-rows':
-            raise ValueError('render 只能写 "rgba-rows"')
+        if row['text'] and layer['render'] not in ('rgba-rows', 'indexed-rows'):
+            raise ValueError('render 只能写 "rgba-rows" 或 "indexed-rows"')
+        if layer.get('render') == 'indexed-rows':
+            row['indexed'] = True
+            row['columns'] = layer.get('columns', 512)
+            row['tolerance'] = layer.get('tolerance', 4)
+            if type(row['columns']) is not int or not 1 <= row['columns'] <= 512:
+                raise ValueError('indexed-rows 的 columns 应为 1–512 的整数。')
+            if type(row['tolerance']) is not int or not 0 <= row['tolerance'] <= 32:
+                raise ValueError('indexed-rows 的 tolerance 应为 0–32 的整数。')
+        elif {'columns', 'tolerance'} & layer.keys():
+            raise ValueError('只有 indexed-rows 可指定 columns 和 tolerance。')
         if path.suffix.lower() == '.json':
             spec = read_json(path)
             if isinstance(spec, dict) and spec.get('format') == 'geimg-shapes':
@@ -129,22 +143,24 @@ def _layers(source: Path, inputs: dict[str, str], detail=None) -> list[dict[str,
         row['size'] = row['drawing']['size'] if 'drawing' in row else list(row['image'].size)
         if 'region' in layer:
             region = layer['region']
-            if not row['text'] or not isinstance(region, list) or len(region) != 4:
-                raise ValueError('region 仅用于彩色文本行，写原图像素 [左, 上, 宽, 高]')
+            if layer.get('render') != 'rgba-rows' or not isinstance(region, list) or len(region) != 4:
+                raise ValueError('region 仅用于 rgba-rows，写原图像素 [左, 上, 宽, 高]')
             shapes.validate_detail({'regions': [[*region, 1]]}, row['size'])
             row['region'] = region
-        if row['text'] or 'drawing' in row:
+        if row.get('indexed') and 'detail' in layer:
+            raise ValueError('indexed-rows 按整张图采样，不接受 detail。')
+        if (row['text'] and not row.get('indexed')) or 'drawing' in row:
             if 'detail' in layer or 'weight' in layer:
                 raise ValueError(f'图层 {name}：只有需要拟合的图片层可以设置 detail 和 weight')
         else:
-            if 'detail' in layer or detail is not None:
+            if not row['text'] and ('detail' in layer or detail is not None):
                 row['detail'] = shapes.validate_detail(layer.get('detail', detail), row['size'])
             weight = layer.get('weight', 1)
             if type(weight) not in (int, float) or not 0 < weight <= sys.float_info.max:
                 raise ValueError(f'图层 {name} 的 weight 须是正数')
             row['weight'] = weight
         made.append(row)
-    if detail is not None and not any('weight' in row for row in made):
+    if detail is not None and not any('detail' in row for row in made):
         raise ValueError('detail 需要至少一个可拟合的图片层')
     return made
 
@@ -181,6 +197,8 @@ def build(source: str | Path, spec_path: str | Path, out: str | Path, *, preview
     if mount and 'gil' in mount:
         mount, bound = bind_gil(mount, spec_path.parent, inputs, (motion or {}).get('container_template_index'))
     layers = _layers(source, inputs, cfg.get('detail'))
+    if mount and 'glyph_advance' in mount and len({bool(row.get('indexed')) for row in layers if row['text']}) > 1:
+        raise ValueError('不同字号不能共用 glyph_advance，混合彩色文本模式时请保留各自的默认字宽。')
     client = mount is not None and not cfg['gia']
     if not client and cfg['max_controls'] > EDITOR_GROUP_CONTROLS and any('detail' in row for row in layers):
         raise ValueError(f'单组最多 {EDITOR_GROUP_CONTROLS} 个控件，更多图元请设置 mount 并关闭 gia，或调低 max_controls')
@@ -199,9 +217,12 @@ def build(source: str | Path, spec_path: str | Path, out: str | Path, *, preview
         moving = bool(motion) and 'container_template_index' in motion and row['name'] in motion['tracks']
         if row['text']:
             if not mount or 'textbox_template_index' not in mount or cfg['gia']:
-                raise ValueError('render="rgba-rows" 需要 mount.textbox_template_index，且不能同时输出 GIA。')
-            row['tiles'], row['raster'] = _text_rows(row, mount)
-            row['controls'] = len(row['tiles'])
+                raise ValueError('彩色文本行需要 mount.textbox_template_index，且不能同时输出 GIA。')
+            if row.get('indexed') and row['image'].getchannel('A').getbbox():
+                row['controls'] = None
+            else:
+                row['tiles'], row['raster'] = _text_rows(row, mount, 0)
+                row['controls'] = len(row['tiles'])
         elif 'drawing' in row:
             row['controls'] = len(row['drawing']['elements'])
             if cfg['gia'] and row['controls'] > EDITOR_GROUP_CONTROLS:
@@ -217,6 +238,10 @@ def build(source: str | Path, spec_path: str | Path, out: str | Path, *, preview
     limit = cfg['max_controls'] if client else min(cfg['max_controls'], EDITOR_GROUP_CONTROLS)
     for row, share in zip(open_rows, _shares(open_rows, left, limit)):
         row['allocated_controls'] = share
+        if row.get('indexed'):
+            row['tiles'], row['raster'] = _text_rows(row, mount, share)
+            row['controls'] = len(row['tiles'])
+            continue
         if share > EDITOR_GROUP_CONTROLS and 'detail' not in row:
             row['detail'] = shapes.validate_detail({})
         row['drawing'] = shapes.drawing(row['image'], share, detail=row.get('detail'), client=client)
@@ -232,10 +257,15 @@ def build(source: str | Path, spec_path: str | Path, out: str | Path, *, preview
             size = [math.ceil(v) for v in row['size']]
             entry = {'name': row['name'], 'path': row['name'] + '/asset.json', 'target': 'text' if row['text'] else 'shapes', 'controls': row['controls'], 'container_controls': row['group']}
             if row['text']:
-                from miliastra.assets.rich_rows import data_lua as text_lua
+                from miliastra.assets.rich_rows import data_lua, indexed_lua
 
+                text_lua = indexed_lua if row.get('indexed') else data_lua
                 payload, picture = text_lua(row['tiles'], source_size=row['size'], grid_size=row['raster'].size), row['raster'].resize(size, Image.Resampling.NEAREST)
                 entry['text_utf8_bytes'] = sum(len(tile['text'].encode('utf-8')) for tile in row['tiles'])
+                if row.get('indexed'):
+                    entry.update(render='indexed-rows', grid_size=list(row['raster'].size), columns=row['columns'],
+                                 tolerance=row['tolerance'], weight=row['weight'], allocated_controls=row.get('allocated_controls', 0),
+                                 error=wrong(picture, row['image']))
                 if 'region' in row:
                     entry['region'] = row['region']
                 data: dict[str, Any] = {'tiles': row['tiles']}
@@ -254,8 +284,13 @@ def build(source: str | Path, spec_path: str | Path, out: str | Path, *, preview
             (dest / 'data.lua').write_text(payload, encoding='utf-8', newline='\n')
             entry['lua_utf8_bytes'] = len(payload.encode('utf-8'))
             picture.save(dest / 'preview.png')
-            write_json(dest / 'asset.json', {'schema': 1, 'generator': ASSET_GENERATOR, 'target': entry['target'], 'source_sha256': row['digest'], 'source_size': row['size'],
-                                             'grid_size': list(row['raster'].size) if row['text'] else size, 'controls': row['controls'], 'data': data})
+            asset = {'schema': 1, 'generator': ASSET_GENERATOR, 'target': entry['target'], 'source_sha256': row['digest'],
+                     'source_size': row['size'], 'grid_size': list(row['raster'].size) if row['text'] else size,
+                     'controls': row['controls'], 'data': data}
+            if row['text']:
+                asset['parameters'] = {'max_controls': row.get('allocated_controls', min(total, cfg['max_controls']) - row['group']),
+                                       'max_bytes': mount.get('max_bytes', 4096)}
+            write_json(dest / 'asset.json', asset)
             catalog.append(entry)
             pictures.append(picture)
         summary: dict[str, Any] = {'schema': 2, 'layers': catalog, 'max_total_controls': total, 'total_controls': sum(row['controls'] + row['group'] for row in layers),
@@ -276,13 +311,17 @@ def build(source: str | Path, spec_path: str | Path, out: str | Path, *, preview
                       **{k: summary[k] for k in ('layers', 'composite_preview', 'mount', 'status', 'asset_preview', 'total_controls') if k in summary})
 
 
-def _text_rows(row: dict[str, Any], mount: dict[str, Any]) -> tuple[list[dict[str, Any]], Image.Image]:
+def _text_rows(row: dict[str, Any], mount: dict[str, Any], controls=0) -> tuple[list[dict[str, Any]], Image.Image]:
     """A layer drawn with coloured text, a line of pixels to a text box."""
     from miliastra.assets.pipeline import compile_grid
 
     image = row['image']
     scale = min(mount['width'] / image.width, mount['height'] / image.height)
     grid = tuple(max(1, round(side * scale)) for side in image.size)
+    if row.get('indexed'):
+        from miliastra.assets.rich_rows import indexed_rows
+
+        return indexed_rows(image, grid, controls, mount.get('max_bytes', 4096), row['columns'], row['tolerance'])
     if math.prod(grid) > MAX_GRID_PIXELS:
         raise ValueError('彩色文本层的整张画布最多 1,048,576 个像素，请减小挂载宽高。')
     # Only encode the requested patch. Keep the full grid for positioning and layer motion.

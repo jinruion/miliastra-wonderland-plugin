@@ -1196,6 +1196,86 @@ class StaticDefinitionGraph:
                 with self.assertRaisesRegex(ValueError, 'region'):
                     build(layers, config, root / 'invalid')
 
+    def test_indexed_rows_round_trip_long_odd_width_rows_through_lua(self):
+        from lua_host import LuaHost
+        from miliastra.assets.inspection import inspect
+        from miliastra.client.draw import font_file, render
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            layers, spec, dest = root / 'layers.json', root / 'fit.json', root / 'out'
+            image = Image.new('RGBA', (513, 129))
+            image.putdata([(x % 79, 90, 200, 255) if x < 512 else (255, 0, 0, 255)
+                           for _ in range(image.height) for x in range(image.width)])
+            image.save(root / 'strip.png')
+            layer = {'name': 'strips', 'source': 'strip.png', 'render': 'indexed-rows', 'tolerance': 0}
+            write_json(layers, {'schema': 1, 'layers': [layer]})
+            mount = {'template_index': 10, 'textbox_template_index': 11, 'width': 513, 'height': 129}
+            write_json(spec, {'schema': 2, 'max_controls': 600, 'mount': mount})
+            result = build(layers, spec, dest)
+            report = inspect(dest / 'strips/asset.json')
+            self.assertEqual(report['checks']['text_tile_bytes']['status'], 'passed')
+            self.assertEqual(report['checks']['control_budget']['status'], 'passed')
+            self.assertEqual(result['layers'][0]['error'], 0)
+            self.assertEqual(result['layers'][0]['grid_size'], [513, 129])
+            self.assertLess(result['mount']['lua_utf8_bytes'], report['text_bytes'] // 4)
+            script = (dest / 'mounted.lua').read_text(encoding='utf-8')
+            with LuaHost(script, templates={11: {'name': 'Row', 'kind': 'textbox'}}) as host:
+                items = host.request('screen')['paint']
+                self.assertEqual([item['text'] for item in items], [t['text'] for t in report['tiles']])
+                # The advance calibration is specific to the Windows preview font.
+                if font_file() and Path(font_file()).name.lower() == 'msyh.ttc':
+                    pixels, layouts = render(items, 1600, 900)
+                    self.assertTrue(all(line['fits'] for line in layouts.values()))
+                    with Image.open(io.BytesIO(pixels)) as shot:
+                        actual = shot.crop((543, 385, 1056, 514))
+                        self.assertEqual(actual.tobytes(), image.tobytes())
+
+    def test_indexed_rows_preserve_alpha_and_bound_error_and_working_size(self):
+        from miliastra.assets.rich_rows import indexed_rows
+
+        image = Image.new('RGBA', (97, 17))
+        image.putdata([(x, x + 1, 255 - x, y * 15) for y in range(17) for x in range(97)])
+        original = image.tobytes()
+        tiles, encoded = indexed_rows(image, image.size, 300, 256)
+        self.assertEqual(encoded.size, image.size)
+        self.assertEqual(image.tobytes(), original)
+        self.assertTrue(all(len(row['text'].encode()) <= 256 for row in tiles))
+        for i, (a, b) in enumerate(zip(original, encoded.tobytes())):
+            self.assertLessEqual(abs(a - b), 0 if i % 4 == 3 else 4)
+        image.putalpha(255)
+        tiles, small = indexed_rows(image, (1920, 1080), 50, 512, columns=25)
+        self.assertTrue(0 < len(tiles) <= 50)
+        self.assertLessEqual(math.prod(small.size), 1048576)
+        self.assertTrue(all(t['width'] <= 25 for t in tiles))
+        with self.assertRaisesRegex(ValueError, '字节'):
+            indexed_rows(image, image.size, 50, 25)
+
+    def test_indexed_rows_share_controls_with_images_and_handle_empty_layers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            layers, cfg = root / 'layers.json', root / 'spec.json'
+            Image.new('RGBA', (32, 32), 'red').save(root / 'base.png')
+            Image.new('RGBA', (32, 32)).save(root / 'empty.png')
+            mount = {'template_index': 10, 'textbox_template_index': 11, 'width': 32, 'height': 32}
+            write_json(cfg, {'schema': 2, 'max_controls': 20, 'mount': mount})
+            text = {'name': 'text', 'source': 'base.png', 'render': 'indexed-rows', 'weight': 3}
+            rows = [{'name': 'image', 'source': 'base.png'}, text, {**text, 'name': 'blank', 'source': 'empty.png'}]
+            write_json(layers, {'schema': 1, 'layers': rows})
+            result = build(layers, cfg, root / 'out')
+            self.assertEqual([r['allocated_controls'] for r in result['layers']], [5, 15, 0])
+            self.assertEqual(result['mount']['textbox_controls'], 15)
+            for invalid in ({'columns': True}, {'tolerance': 33}, {'region': [0, 0, 3, 3]}, {'detail': {}}):
+                write_json(layers, {'schema': 1, 'layers': [{**text, **invalid}]})
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    build(layers, cfg, root / 'invalid')
+            with self.assertRaisesRegex(ValueError, 'glyph_advance'):
+                parameters({'schema': 2, 'max_controls': 20, 'mount': {**mount, 'glyph_advance': -3}})
+            write_json(cfg, {'schema': 2, 'max_controls': 100, 'mount': {**mount, 'glyph_advance': 20}})
+            write_json(layers, {'schema': 1, 'layers': [text, {'name': 'row', 'source': 'base.png', 'render': 'rgba-rows'}]})
+            with self.assertRaisesRegex(ValueError, 'glyph_advance'):
+                build(layers, cfg, root / 'mixed')
+
     def test_fit_large_detail_budget_is_for_dynamic_controls_only(self):
         from lua_host import LuaHost
 

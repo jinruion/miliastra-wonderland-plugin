@@ -285,7 +285,7 @@ def server(bridge):
 
     @app.tool(structured_output=True, annotations=NEW_OUTPUT)
     async def asset_fit(
-        input: Annotated[str, Field(description='图片、图形 JSON 或分层清单。清单可混用图片、图形与 GEIMG v1 图元；图片和基础图形层可设 render="rgba-rows"。')],
+        input: Annotated[str, Field(description='图片、图形 JSON 或分层清单。清单可混用图片、图形与 GEIMG v1 图元。彩色文本可用 indexed-rows 绘制整图，或用 rgba-rows 补绘局部。')],
         spec: Annotated[str, Field(description='写明控件预算、挂载目标和图层动画的 JSON 路径。')],
         output: OutputDirectory,
         ctx: Context,
@@ -293,7 +293,7 @@ def server(bridge):
         spec_sha256: OptionalSpecChecksum = None,
         preview: AssetRender = False,
     ) -> types.CallToolResult:
-        """把图片分层拆成旋转的矩形、椭圆和三角形，在控件预算内拼出来，并生成可播放平移动画的挂载 Lua。
+        """按控件预算用图元或彩色文本行绘制图片，生成可播放分层平移动画的挂载 Lua。
 
         对于绑定 GIL 的挂载，用 result.mount.gil_binding.control_guid 定位 native_plan
         的 bind_client_lua 目标。source 和 fit_catalog 使用输出目录内的 mounted.lua 和
