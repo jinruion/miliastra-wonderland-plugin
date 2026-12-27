@@ -115,7 +115,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(needs.repository.outputs.groups) }}
+        include: ${{ fromJSON(needs.repository.outputs.groups) }}
     runs-on: windows-2025
     timeout-minutes: 40
     env: &windows
@@ -158,13 +158,15 @@ jobs:
           $env:MILIASTRA_WONDERLAND_PYTHON = (Get-Command python).Source
           node scripts/mcp_launcher.cjs --check
       - name: Fetch the editor-saved levels used by tests
+        if: matrix.hub
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           git clone --depth 1 --quiet https://github.com/savormundane/miliastra-wonderland-hub "$env:RUNNER_TEMP/hub"
           "MILIASTRA_HUB=$env:RUNNER_TEMP/hub" >> $env:GITHUB_ENV
       - name: Run selected Python regressions
         env:
-          TESTS: ${{ needs.repository.outputs.tests }}
+          TESTS: ${{ matrix.tests }}
           GROUP: ${{ matrix.group }}
           MILIASTRA_TEST_GRAPH_REBUILD: ${{ github.event_name == 'schedule' && '1' || '0' }}
         shell: pwsh
