@@ -22,7 +22,7 @@ const mirrorRecovery = '若依赖源连接缓慢或镜像与锁文件冲突，�
 // Python and the project and output directories have their own runtime.json fields.
 const BINDING_ENVIRONMENT = new Set([
   'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY',
-  'MILIASTRA_WONDERLAND_BEYOND_NATIVE_ROOT', 'MILIASTRA_WONDERLAND_LUALS', 'MILIASTRA_WONDERLAND_INSTALL_ROOT',
+  'MILIASTRA_WONDERLAND_LUALS', 'MILIASTRA_WONDERLAND_INSTALL_ROOT',
   'MILIASTRA_WONDERLAND_MCP_BUILD_TIMEOUT_SECONDS', 'MILIASTRA_WONDERLAND_MCP_TIMEOUT_SECONDS',
 ]);
 
@@ -38,13 +38,6 @@ function probeUv(env) {
   return spawnSync(uvCommand, ['--version'], {
     cwd: plugin, env, encoding: 'utf8', timeout: 2500, windowsHide: true,
   });
-}
-
-// The lock covers these targets. A preconfigured Python can serve portable
-// commands independently of the availability of an automatic installation.
-function supportsLockedInstall() {
-  return process.arch === 'x64' && (windows
-    || (process.platform === 'linux' && Boolean(process.report.getReport().header.glibcVersionRuntime)));
 }
 
 function installRoot(env) {
@@ -264,10 +257,6 @@ function start() {
   let args = runArgs;
   let useUv = false;
   if (!command) {
-    if (!supportsLockedInstall()) {
-      throw startupError('runtime.platform', '当前平台不在自动安装的依赖锁范围内（Windows x64、Linux x64 glibc）。',
-        pythonRecovery, [`${process.platform}/${process.arch}, ${node}`, ...failures].join('\n'));
-    }
     const check = uv || probeUv(env);
     if (check.status !== 0) {
       throw startupError('runtime.python', '未找到可用的 Python 运行环境，PATH 上也没有可用的 uv。',
@@ -288,7 +277,7 @@ function start() {
     } else {
       console.log(`Python 环境通过版本、依赖和导入检查（${command}）。`);
     }
-    console.log('下一步 重新打开客户端，在新对话中用插件查询服务端「创建实体」节点，确认工具已连通。');
+    console.log('启动环境检查结束。打开并授权作品文件夹，在新对话里说「帮我做个点一下会亮灯的小院」。AI 会检查本次会话能否制作并自测。');
     return;
   }
   if (settingUp && !useUv) {

@@ -28,18 +28,10 @@ def run(ctx):
         if 'client' in ctx.job and 'gil' not in ctx.job:
             raise ValueError('把客户端写进关卡需要明确写 gil.mapping')
         if ctx.job.get('protocol_native') and ctx.job.get('protocol', {}).get('schema') == 2:
-            from miliastra.client.signal_binding import bind_replies
-            ctx.bind_replies = bind_replies
+            from miliastra.client.signal_binding import bind_protocol
 
-            ctx.outgoing = [
-                s for s in ctx.job['protocol']['signals'] if s['direction'] == 'server_to_client'
-            ]
-            if ctx.outgoing:
-                ctx.raw, ctx.bound = ctx.bind_replies(
-                    (ctx.stage / 'level.gil').read_bytes(),
-                    [s['name'] for s in ctx.outgoing],
-                    {s['name']: s.get('target', 'signal_source') for s in ctx.outgoing},
-                )
+            ctx.raw, ctx.bound = bind_protocol((ctx.stage / 'level.gil').read_bytes(), ctx.job)
+            if ctx.bound:
                 (ctx.stage / 'level.gil').write_bytes(ctx.raw)
                 write_json(ctx.stage / 'protocol-client-targets.json', ctx.bound)
         if ctx.job.get('protocol_native'):
@@ -257,67 +249,12 @@ def run(ctx):
         ctx.evidence['whitebox_geometry'].update(
             report='whitebox/manifest.json', parts=ctx.result['part_count']
         )
-    # Inspect the final container after every native mutation and Lua writeback,
-    # including mappings that were never materialized as loose .lua files.
-    from miliastra.client.check import inspect as inspect_client
-    ctx.inspect_client = inspect_client
+    from miliastra.client.final import inspect_outputs, require_valid, startup
 
-    ctx.client_reports = []
-    ctx.api_target = (
-        ctx.stage / 'level.gil' if (ctx.stage / 'level.gil').exists() else ctx.stage / 'build/client.lua'
-    )
-    if ctx.client_contract is not None:
-        if not ctx.api_target.exists():
-            raise ValueError('接口约定检查需要最终 GIL 或客户端 Lua')
-        write_json(ctx.stage / 'client-api-contract.json', ctx.client_contract)
-    if (ctx.stage / 'level.gil').exists():
-        ctx.source_map = (
-            read_json(ctx.stage / 'source-map.json')
-            if (ctx.stage / 'source-map.json').exists()
-            else None
-        )
-        ctx.client_reports.append(
-            {
-                'artifact': 'level.gil',
-                **ctx.inspect_client(
-                    ctx.stage / 'level.gil', source_map=ctx.source_map, contract=ctx.client_contract
-                ),
-            }
-        )
-    for ctx.source in sorted(ctx.stage.rglob('*.lua')):
-        if 'graphs' in ctx.source.relative_to(ctx.stage).parts:
-            continue
-        ctx.client_reports.append(
-            {
-                'artifact': ctx.source.relative_to(ctx.stage).as_posix(),
-                **ctx.inspect_client(
-                    ctx.source, contract=ctx.client_contract if ctx.source == ctx.api_target else None
-                ),
-            }
-        )
-    ctx.client_status = (
-        'failed'
-        if any(r['status'] == 'failed' for r in ctx.client_reports)
-        else 'not_checked'
-        if any(r['status'] == 'not_checked' for r in ctx.client_reports)
-        else 'passed'
-        if any(r['scripts'] for r in ctx.client_reports)
-        else 'not_applicable'
-    )
-    ctx.api_status = next(
-        (r['checks']['api'] for r in ctx.client_reports if 'contract_sha256' in r), 'not_checked'
-    )
-    ctx.client_report = {
-        'schema': 2,
-        'status': ctx.client_status,
-        'layer': 'static',
-        'artifacts': ctx.client_reports,
-        'api': ctx.api_status,
-        'references': 'not_checked',
-        'editor': 'not_checked',
-        'host': 'not_checked',
-    }
-    write_json(ctx.stage / 'client-check.json', ctx.client_report)
+    ctx.api_target, ctx.client_report = inspect_outputs(ctx.stage, contract=ctx.client_contract)
+    ctx.client_reports = ctx.client_report['artifacts']
+    ctx.api_status = ctx.client_report['api']
+    ctx.client_status = ctx.client_report['status']
     ctx.state('client_check')
     ctx.evidence['client_check'].update(
         status=ctx.client_status, report='client-check.json', scope='final_embedded_and_loose_Lua'
@@ -342,28 +279,10 @@ def run(ctx):
         'report': 'client-check.json',
         'scope': 'contract_bound_final_client',
     }
-    if ctx.client_status in ('failed', 'not_checked'):
-        raise ValueError('最终 Lua 检查没有通过：' + canonical(ctx.client_report))
-    if (ctx.stage / 'level.gil').exists():
-        # Every script in the level runs its OnInit and OnStart once, on any system, before delivery.
-        from client_simulator import check_startup
-        from level_authoring import inspect_bindings
-
-        ctx.startup_mappings = list(dict.fromkeys(
-            s['name'] for s in inspect_bindings((ctx.stage / 'level.gil').read_bytes())['scripts']))
-        if ctx.startup_mappings and not ctx.doctor()['lua_runtime']:
-            raise ValueError('检查客户端 Lua 的启动需要 Node 22 和随包的 Lua 运行时')
-        ctx.startup_reports = [check_startup(ctx.stage / 'level.gil', mapping) for mapping in ctx.startup_mappings]
-        for report in ctx.startup_reports:
-            report['source'] = 'level.gil'
-        if ctx.startup_reports:
-            write_json(ctx.stage / 'client-startup.json', ctx.startup_reports)
-            failed = [d for r in ctx.startup_reports if r['status'] != 'passed' for d in r['diagnostics']]
-            if failed:
-                raise ValueError('客户端 Lua 启动时出错：' + '；'.join(
-                    f"{d.get('mapping')} 第 {d.get('line', '?')} 行：{d['message']}" for d in failed))
-            ctx.evidence['client_startup'] = {'status': 'passed', 'layer': 'lua_model',
-                                              'report': 'client-startup.json', 'scope': 'every_embedded_script'}
+    require_valid(ctx.client_report)
+    if startup(ctx.stage, ctx.doctor):
+        ctx.evidence['client_startup'] = {'status': 'passed', 'layer': 'lua_model',
+                                          'report': 'client-startup.json', 'scope': 'every_embedded_script'}
     if ctx.resource_check is not None and ctx.resource_check['check_client']:
         from resource_catalogue import check_client as check_client_resources
         ctx.check_client_resources = check_client_resources
@@ -383,11 +302,11 @@ def run(ctx):
     ctx.final_gil_path = ctx.stage / 'level.gil'
     ctx.final_gil_sha256 = (
         sha_file(ctx.final_gil_path)
-        if ('simulation' in ctx.job or 'beyond' in ctx.job) and ctx.final_gil_path.is_file()
+        if ('simulation' in ctx.job or 'screen' in ctx.job) and ctx.final_gil_path.is_file()
         else None
     )
     if 'simulation' in ctx.job:
-        from joint_simulator import run
+        from joint_simulator import run, SimulationFailure
         ctx.run = run
 
         ctx.sp = ctx.track(resolve(ctx.base, ctx.job['simulation']['spec']))
@@ -400,7 +319,13 @@ def run(ctx):
                 if ctx.item['source'] == '@level'
                 else str(ctx.track(resolve(ctx.sp.parent, ctx.item['source'])))
             )
-        ctx.result = ctx.run(ctx.scene, ctx.sp.parent, ctx.job['simulation'].get('timeout', 30))
+        capture = bool(ctx.final_gil_sha256 and all(item['source'] == ctx.staged_level
+                       for item in ctx.scene['clients'] + ([ctx.server] if ctx.server else [])))
+        try:
+            ctx.result = ctx.run(ctx.scene, ctx.sp.parent, ctx.job['simulation'].get('timeout', 30), capture=capture)
+        except SimulationFailure as exc:
+            ctx.evidence['simulation'] = {'status': 'failed', 'diagnostics': exc.diagnostics}
+            raise
         ctx.inputs.merge(
             {p: h for p, h in ctx.result['inputs'].items() if not Path(p).is_relative_to(ctx.stage)},
             'simulation',
@@ -417,6 +342,9 @@ def run(ctx):
             ctx.artifact_names.get(source, source): digest
             for source, digest in ctx.result['inputs'].items()
         }
+        if ctx.result.get('keyframes'):
+            from miliastra.client.frames import export
+            ctx.evidence['replay'] = export(ctx.stage, ctx.result, ctx.final_gil_sha256)
         write_json(ctx.stage / 'simulation.json', {**ctx.result, 'inputs': ctx.report_inputs})
         ctx.state('simulation')
         ctx.evidence['simulation']['layer'] = (
@@ -455,6 +383,7 @@ def run(ctx):
             ctx.evidence[ctx.layer] = {
                 'status': ctx.model_status if ctx.bound or not ctx.sources else 'not_checked',
                 'model_status': ctx.model_status,
+                'scope': ctx.result['scope'],
                 'report': 'simulation.json' if ctx.sources else None,
                 'artifact_scope': 'final_gil'
                 if ctx.bound
@@ -469,6 +398,8 @@ def run(ctx):
             for layer in ('lua_model', 'native_graph_model')
         )
         ctx.evidence['simulation'].update(
+            scope=ctx.result['scope'],
+            server_mounts=ctx.result['provenance']['server_mounts'],
             artifact_scope='final_gil' if ctx.final_scene else 'external_or_mixed',
             artifact_sha256=ctx.final_gil_sha256 if ctx.final_scene else None,
             report='simulation.json',
@@ -486,33 +417,32 @@ def run(ctx):
             raise ValueError('实验有失败项，详见制作证据')
         ctx.state('experiment')
         ctx.evidence['experiment']['layer'] = 'simulation'
-    if 'beyond' in ctx.job:
-        from beyond_backend import run as run_beyond
-        ctx.run_beyond = run_beyond
+    if 'screen' in ctx.job:
+        from client_preview import run as run_screen
+        ctx.run_screen = run_screen
 
-        schema(ctx.job['beyond'], ('spec', 'backend', 'component_map'), ('spec',))
-        ctx.external = ctx.track(resolve(ctx.base, ctx.job['beyond']['spec']))
-        if 'component_map' in ctx.job['beyond']:
+        schema(ctx.job['screen'], ('spec', 'component_map'), ('spec',))
+        ctx.external = ctx.track(resolve(ctx.base, ctx.job['screen']['spec']))
+        if 'component_map' in ctx.job['screen']:
             # The game description's component map: startup controls and regression roles resolve against it.
-            ctx.component_map = json.loads(ctx.read_input(ctx.track(resolve(ctx.base, ctx.job['beyond']['component_map'])), 'beyond'))
-        ctx.outcome = ctx.run_beyond(
+            ctx.component_map = json.loads(ctx.read_input(ctx.track(resolve(ctx.base, ctx.job['screen']['component_map'])), 'screen'))
+        ctx.outcome = ctx.run_screen(
             ctx.external,
-            resolve(ctx.base, ctx.job['beyond']['backend']) if 'backend' in ctx.job['beyond'] else None,
-            ctx.stage / 'beyond',
+            ctx.stage / 'screen',
             final_gil=ctx.final_gil_path,
             component_map=ctx.component_map,
         )
         ctx.inputs.merge(
             {p: h for p, h in ctx.outcome['inputs'].items() if not Path(p).is_relative_to(ctx.stage)},
-            'beyond',
+            'screen',
         )
-        ctx.preview = read_json(ctx.stage / 'beyond/external-simulation.json')
+        ctx.preview = read_json(ctx.stage / 'screen/screen.json')
         ctx.binding = ctx.preview['gil_binding']
         ctx.bound = bool(ctx.final_gil_sha256 and ctx.binding and ctx.binding['sha256'] == ctx.final_gil_sha256)
-        if ctx.bound and 'backend' not in ctx.job['beyond']:
+        if ctx.bound:
             # The UI and every selected script were read from the same verified GIL.
             # Keep this round playable after the editable project is moved or changed.
-            ctx.playable = json.loads(ctx.read_input(ctx.external, 'beyond'))
+            ctx.playable = json.loads(ctx.read_input(ctx.external, 'screen'))
             for ctx.mount in [ctx.playable['gil'], *ctx.playable['scripts']]:
                 ctx.mount.update(source='level.gil', sha256=ctx.final_gil_sha256)
             if ctx.component_map is not None:
@@ -522,17 +452,17 @@ def run(ctx):
             'artifact_scope': 'final_gil' if ctx.bound else 'external_or_mixed',
             'artifact_sha256': ctx.final_gil_sha256 if ctx.bound else None,
         }
-        ctx.state('external_simulation')
-        ctx.evidence['external_simulation'].update(
-            layer='external_lua_model',
-            report='beyond/external-simulation.json',
+        ctx.state('screen_play')
+        ctx.evidence['screen_play'].update(
+            layer='client_runtime',
+            report='screen/screen.json',
             final_gil_status=ctx.preview['status'] if ctx.bound else 'not_checked',
             **ctx.attribution,
         )
         if 'regressions' in ctx.preview['checks']:
             ctx.evidence['regressions'] = {
-                **ctx.preview['checks']['regressions'], **ctx.attribution, 'layer': 'external_lua_model',
-                'report': 'beyond/external-simulation.json',
+                **ctx.preview['checks']['regressions'], **ctx.attribution, 'layer': 'client_runtime',
+                'report': 'screen/screen.json',
             }
         if ctx.component_map:
             from miliastra.client.interfaces import wiring_report
@@ -541,12 +471,12 @@ def run(ctx):
             ctx.evidence['wiring'] = {
                 **ctx.wiring_report(ctx.component_map['instances'], ctx.component_map.get('wiring', {})),
                 'startup': ctx.preview['checks'].get('startup', {'status': 'not_checked', 'controls': []}),
-                **ctx.attribution, 'layer': 'external_lua_model',
+                **ctx.attribution, 'layer': 'client_runtime',
             }
-        ctx.evidence['external_software_preview'] = {
+        ctx.evidence['screen_preview'] = {
             'status': ctx.preview['rendering'],
             'layer': 'software_preview',
-            'report': 'beyond/render.json' if ctx.preview['preview_generated'] else None,
+            'report': 'screen/render.json' if ctx.preview['preview_generated'] else None,
             'final_gil_status': ctx.preview['rendering'] if ctx.bound else 'not_checked',
             **ctx.attribution,
         }
@@ -568,6 +498,9 @@ def run(ctx):
         }
     ctx.evidence['editor'] = {'status': 'not_checked'}
     ctx.evidence['host'] = {'status': 'not_checked'}
+    if ctx.storage_spec is not None:
+        from miliastra.storage_trial import finalize
+        finalize(ctx)
     ctx.evidence['real_storage_reentry'] = {'status': 'not_checked'}
     ctx.evidence['v3_pipeline'] = {'status': 'passed'}
     # Copy only stable reviewable artifacts; internal jobs contain temporary paths.

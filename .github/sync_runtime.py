@@ -1,4 +1,4 @@
-"""Keep the shared Windows and Linux pip export in sync with the plugin's uv lock."""
+"""Keep the pip export in sync with the plugin's cross-platform uv lock."""
 
 import argparse
 from pathlib import Path

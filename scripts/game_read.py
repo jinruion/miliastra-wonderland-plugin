@@ -16,10 +16,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from authoring_io import read_json, sha, write_json
+from authoring_io import output_directory, read_json, sha, sha_file, write_json
 
-PLAYER_MODEL, CHARACTER_MODEL = 1000000, 1000001
-LEVEL_ENTITY = 1094713345
 VARIABLE_TYPES = {3: 'integer', 4: 'boolean', 5: 'float', 6: 'string'}
 
 
@@ -41,7 +39,7 @@ def contents(raw: bytes) -> dict[str, Any]:
     """What a description can name in the level, and a summary of the rest."""
     from level_inventory import container, fields, unique, vals
     from miliastra.native.core import get
-    from miliastra.native.scene import is_creature_id, spatial_objects, typed_record
+    from miliastra.native.scene import CHARACTER_MODEL, LEVEL_ENTITY, PLAYER_MODEL, is_creature_id, spatial_objects, typed_record
     from miliastra.native.scene_edits import read_object_look
     from miliastra.native.variables import read as read_variables, scalar_default, scalar_payload
 
@@ -218,7 +216,7 @@ def _readme(name: str, found: dict[str, Any], graphs: list[dict[str, Any]], reco
     if s['other_player_variables']:
         lines.append('- 列表、字典等类型的玩家变量（在 `source/records/units.json` 里）：' + '、'.join(s['other_player_variables']))
     if s['unread_objects']:
-        lines.append(f"- 读不出位置的物件 {s['unread_objects']} 个（多为玩家槽位等内置对象）")
+        lines.append(f"- 读不出位置的物件 {s['unread_objects']} 个")
     if lines[-1].endswith('：'):
         lines.append('- 没有')
     if left:
@@ -237,7 +235,7 @@ def read(level: str | Path, out: str | Path, *, name: str | None = None) -> dict
     from miliastra.native.settings_outline import outline
 
     level = Path(level).resolve()
-    out = Path(out).resolve()
+    out = Path(out).absolute()
     if out.exists():
         raise ValueError('输出目录已存在，请指定新目录：' + str(out))
     raw = level.read_bytes()
@@ -263,11 +261,7 @@ def read(level: str | Path, out: str | Path, *, name: str | None = None) -> dict
     settings, left = files(records, still), unread_settings(records, still)
     bind(records, raw, bindings)
 
-    staging = out.parent / (out.name + '.reading')
-    if staging.exists():
-        shutil.rmtree(staging)
-    staging.mkdir(parents=True)
-    try:
+    with output_directory(out) as staging:
         graphs = write_all(model(raw), staging / 'graphs')
         game['existing']['graphs'] = [{'name': g['name'], **({'composite': True} if g.get('composite') else {}),
                                        **({'source': 'graphs/' + g['file']} if 'file' in g else {})} for g in graphs]
@@ -298,10 +292,10 @@ def read(level: str | Path, out: str | Path, *, name: str | None = None) -> dict
                   'kept_unchanged': found['summary'],
                   'description': 'source/game.json', 'output_directory': str(out)}
         write_json(level_dir / 'read-report.json', report)
-        staging.rename(out)
-    except BaseException:
-        shutil.rmtree(staging, ignore_errors=True)
-        raise
+        from game_delivery import seal
+        report['version'] = seal(staging, kind=report['kind'])['version']
+        if sha_file(level) != report['level_sha256']:
+            raise ValueError('读回期间原关卡已更改，请重新读回当前版本')
     return report
 
 

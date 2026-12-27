@@ -1,6 +1,6 @@
 # 运行环境
 
-插件的本地工具要用到三样东西：一个工程目录和一个输出目录，一个装好依赖的 Python，做界面预览时还要 Canvas 组件。插件 MCP 和命令行（CLI）用的是同一套本地工具和同一套查找规则。
+插件的本地工具要用到三样东西：一个工程目录和一个输出目录，一个装好依赖的 Python，以及运行界面脚本用的 Node。插件 MCP 和命令行（CLI）用的是同一套本地工具和同一套查找规则。
 
 [安装指南](installation.md) · [运行要求](installation.md#运行要求) · [本地 MCP 服务](mcp.md)
 
@@ -30,7 +30,7 @@ Codex 只把固定的几项系统变量传给插件，终端里设的变量到�
 }
 ```
 
-客户端不把终端里的环境变量传给插件时（例如 Codex），代理和其他插件设置写进 `environment`。启动器只补上客户端没传来的那几项，可填 `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY`、`MILIASTRA_WONDERLAND_INSTALL_ROOT`、`MILIASTRA_WONDERLAND_LUALS`、`MILIASTRA_WONDERLAND_BEYOND_NATIVE_ROOT`、`MILIASTRA_WONDERLAND_MCP_TIMEOUT_SECONDS` 和 `MILIASTRA_WONDERLAND_MCP_BUILD_TIMEOUT_SECONDS`。解释器和两个目录用上面的字段。
+客户端不把终端里的环境变量传给插件时（例如 Codex），代理和其他插件设置写进 `environment`。启动器只补上客户端没传来的那几项，可填 `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY`、`MILIASTRA_WONDERLAND_INSTALL_ROOT`、`MILIASTRA_WONDERLAND_LUALS`、`MILIASTRA_WONDERLAND_MCP_TIMEOUT_SECONDS` 和 `MILIASTRA_WONDERLAND_MCP_BUILD_TIMEOUT_SECONDS`。解释器和两个目录用上面的字段。
 
 ```json
 {
@@ -50,17 +50,17 @@ Codex 只把固定的几项系统变量传给插件，终端里设的变量到�
 
 ## 启动时选择 Python
 
-客户端用 Node 运行 `scripts/mcp_launcher.cjs`。设了 `MILIASTRA_WONDERLAND_PYTHON` 时，启动器只检查该绝对路径。否则按以下顺序检查解释器的版本、架构和依赖。
+客户端用 Node 运行 `scripts/mcp_launcher.cjs`。设了 `MILIASTRA_WONDERLAND_PYTHON` 时，启动器只检查该绝对路径。否则按以下顺序检查解释器的版本和依赖。
 
 1. 运行绑定中的 `python`。
-2. `VIRTUAL_ENV` 指向的虚拟环境。
-3. Windows 安装根目录内各版本保留的 Python。跳过无法读取或不是目录的版本位置。
-4. 由 `--setup` 或上一次自动准备的环境。Windows 使用安装根目录下的 `env\<uv.lock 摘要>`，Linux 使用 `env/linux-x64/<uv.lock 摘要>`。
-5. Windows 查找 PATH 上的 `python.exe` 和 `py.exe`。Linux 依次查找 `python3` 和 `python`。
+2. `VIRTUAL_ENV` 指向的虚拟环境。Windows 使用 `Scripts\python.exe`，其他平台使用 `bin/python`。
+3. Windows 上由 PowerShell 安装器保留的各版本 Python。跳过无法读取或不是目录的版本位置。
+4. 安装根目录内由 `--setup` 准备好的环境。Windows 使用 `env\<uv.lock 摘要>`，其他平台使用 `env/<平台>-<架构>/<uv.lock 摘要>`，其中平台和架构取自 Node.js，例如 `linux-x64`。
+5. 在 PATH 中查找解释器。Windows 依次查找 `python.exe`、`py.exe`，其他平台依次查找 `python3`、`python`。
 
 启动器给直接指定或在运行绑定中填写的 Python 最多 15 秒检查版本和导入依赖，自动查找时每次探测最多 5 秒。如果自检报告 `ETIMEDOUT`，可在系统负载降低后重跑自检。如果自检报告具体的依赖版本或导入错误，请核对指定的解释器和依赖。
 
-以上都不可用时，启动器通过 PATH 上的 uv 在安装根目录内准备锁定环境。Windows 默认根目录为 `%LOCALAPPDATA%\Miliastra Wonderland`。Linux 使用 `$XDG_DATA_HOME/miliastra-wonderland`，未指定绝对路径时使用 `~/.local/share/miliastra-wonderland`。可通过 `MILIASTRA_WONDERLAND_INSTALL_ROOT` 改为其他绝对路径。本地没有依赖缓存时需要联网。 [安装自检](installation.md#安装自检) · [uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
+以上都不可用时，启动器通过 PATH 上的 uv 在安装根目录内准备锁定环境。Windows 的默认根目录为 `%LOCALAPPDATA%\Miliastra Wonderland`。其他平台使用 `$XDG_DATA_HOME/miliastra-wonderland`，当 `XDG_DATA_HOME` 未设置或不是绝对路径时使用 `~/.local/share/miliastra-wonderland`。可通过 `MILIASTRA_WONDERLAND_INSTALL_ROOT` 改为其他绝对路径。本地没有依赖缓存时需要联网。 [安装自检](installation.md#安装自检) · [uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
 
 ## 提前准备 Python 环境
 
@@ -72,7 +72,7 @@ node scripts/mcp_launcher.cjs --setup
 
 ### 使用 PyPI 镜像
 
-国内网络下载慢时可以用镜像。uv 的锁文件里记着依赖来源，换了下载源后 `--locked` 可能报告锁文件需要更新。这时可以改用随包的依赖清单，从镜像安装同版本的 wheel 并校验 SHA-256。下面以清华镜像和已安装的 CPython 3.12 x64 为例。 [uv 锁定规则](https://docs.astral.sh/uv/concepts/projects/sync/#checking-the-lockfile) · [pip 哈希校验](https://pip.pypa.io/en/stable/topics/secure-installs/) · [清华 PyPI 镜像](https://mirrors.tuna.tsinghua.edu.cn/help/pypi/)
+国内网络下载慢时可以用镜像。uv 的锁文件里记着依赖来源，换了下载源后 `--locked` 可能报告锁文件需要更新。这时可以改用随包的依赖清单，从镜像安装同版本的 wheel 并校验 SHA-256。下面以 Windows 上的 CPython 3.12 x64 和清华镜像为例。 [uv 锁定规则](https://docs.astral.sh/uv/concepts/projects/sync/#checking-the-lockfile) · [pip 哈希校验](https://pip.pypa.io/en/stable/topics/secure-installs/) · [清华 PyPI 镜像](https://mirrors.tuna.tsinghua.edu.cn/help/pypi/)
 
 ```powershell
 $miliastraVenv = Join-Path $env:LOCALAPPDATA 'Miliastra Python'
@@ -82,22 +82,18 @@ $miliastraPython = Join-Path $miliastraVenv 'Scripts\python.exe'
   -r .\scripts\runtime-requirements.lock -i https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 
-安装成功后，将 `$miliastraPython` 的实际路径填入[运行绑定](#运行绑定文件-runtimejson)的 `python`，或在客户端给 MCP 启动器设置 `MILIASTRA_WONDERLAND_PYTHON`。镜像须提供锁定的版本和当前平台的 wheel。Linux 虚拟环境使用 `bin/python`，可以用同一份依赖清单安装。
+安装成功后，将 `$miliastraPython` 的实际路径填入[运行绑定](#运行绑定文件-runtimejson)的 `python`，或在客户端给 MCP 启动器设置 `MILIASTRA_WONDERLAND_PYTHON`。镜像须提供锁定的版本和当前平台对应的 wheel。
 
-<a id="beyond-首次下载代理"></a>
+## 界面预览的字体
 
-## 预览组件首次下载
-
-Windows x64 从项目发布页获取 Canvas ZIP，Linux x86_64（glibc）从 npm 获取对应的原生包。两者都验证归档和解包后的文件摘要，按归档摘要分开缓存。Linux 预览另从 Noto CJK 项目获取固定版本的思源黑体（Noto Sans SC），同样校验后缓存；已用 `QXQY_FONT_PATH` 或 Beyond 字体设置指定字体时不下载。已缓存的组件可离线使用。云端无桌面时用 `simulate preview` 生成软件预览。
-
-首次运行挂载脚本的预览时，插件会查找本地 Canvas 组件，缺少时按版本下载。可在启动客户端前设置 `HTTPS_PROXY`、`HTTP_PROXY` 或 `NO_PROXY`，由客户端传给 MCP；客户端不传时写进 [`runtime.json`](#运行绑定文件-runtimejson) 的 `environment`。如果主机与容器的代理地址不同，请检查进程收到的大小写两组代理变量。若已解包对应版本的 Canvas 文件，可将 `MILIASTRA_WONDERLAND_BEYOND_NATIVE_ROOT` 设为其绝对路径。目录内的相对路径和 SHA-256 以[锁定清单](../vendor/beyond/native-canvas.json)为准。
+界面预览用本机字体绘制中文：Windows 用微软雅黑或黑体，macOS 用苹方，Linux 用 Noto Sans CJK、文泉驿或 Droid Sans Fallback。Linux 上没有这些字体时，先装 `fonts-noto-cjk`。
 
 ## 只用 CLI
 
 在包含 `pyproject.toml` 与 `uv.lock` 的插件目录执行。uv 按锁文件准备依赖，已有具备依赖的 Python 可以直接运行 `scripts/qianxing.py`。
 
 ```powershell
-uv run --locked --no-build python -B .\scripts\qianxing.py --help
+uv run --locked --no-build python -B scripts/qianxing.py --help
 ```
 
 ### 复用 PowerShell 安装器配置的环境

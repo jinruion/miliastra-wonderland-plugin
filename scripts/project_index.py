@@ -375,14 +375,14 @@ def index_with_records(data, namespace='level', *, include_scene, include_gamepl
 
 def build_scene(data, namespace='level'):
     """Index the scene and serialized mounts without interpreting graph ports."""
-    from miliastra.native.scene import GIL_HEADER, STATIC_GIA_HEADER, identified_records, spatial_objects, typed_record
+    from miliastra.native.scene import GIL_HEADER, STATIC_GIA_HEADER, builtin_role, identified_records, spatial_objects, typed_record
 
     header, root = container(data)
     if header[1:4] not in (GIL_HEADER, STATIC_GIA_HEADER):
         raise ValueError('Scene scope requires calibrated GIL or GIA framing')
     fmt = 'gil' if header[1:4] == GIL_HEADER else 'gia'
     unresolved = []
-    spatial = spatial_objects(header, root, unresolved)
+    spatial = spatial_objects(header, root, unresolved, creatures=True)
     objects, references, issues = [], [], []
     seen = set()
 
@@ -428,7 +428,8 @@ def build_scene(data, namespace='level'):
                         name = get(get(label or b'', 11, default=b''), 1, default=b'').decode('utf-8')
                     except ValueError as exc:
                         unresolved.append({'section': section, 'id': ident, 'error': str(exc)})
-                source = obj(kind, ident, name, section=section, spatial=detail)
+                role = None if detail else builtin_role(section, raw)
+                source = obj(kind, ident, name, section=section, spatial=detail, **({'builtin': role} if role else {}))
                 for part in (detail or {}).get('decorations', []):
                     target = obj('decoration', part['id'], part['name'], (kind, ident),
                                  section=27, owner_section=section, owner_id=ident, spatial=part)
@@ -532,6 +533,14 @@ def select(report,selector):
     return matches[0]
 
 
+def effect_search(path, query, *, near_m=None, radius_m=None, limit=20):
+    from miliastra.native.effects import search_effects
+    path = Path(path).resolve()
+    result = search_effects(path.read_bytes(), query, near_m=near_m, radius_m=radius_m, limit=limit)
+    result['inputs'] = {str(path): result['base_sha256']}
+    return result
+
+
 def search(report, query, kind=None, limit=20):
     if not isinstance(query, str) or not query.strip():
         raise ValueError('Project search requires a nonempty query')
@@ -601,7 +610,9 @@ def main(argv=None):
         command=commands.add_parser(name);command.add_argument('input')
         if name == 'search':
             command.add_argument('query')
-            command.add_argument('--scope', choices=['scene','gameplay'])
+            command.add_argument('--scope', choices=['scene','gameplay','effects'])
+            command.add_argument('--near-m', nargs=3, type=float, metavar=('X','Y','Z'))
+            command.add_argument('--radius-m', type=float)
             command.add_argument('--kind')
             command.add_argument('--limit', type=int, default=20)
             command.add_argument('--out')
@@ -617,9 +628,16 @@ def main(argv=None):
         from miliastra.client.components import library_summary
         print(json.dumps(library_summary(), ensure_ascii=False, indent=2))
         return 0
-    result=inspect(args.input,scope=getattr(args,'scope',None),include_defaults=True)
+    if getattr(args, 'scope', None) == 'effects':
+        if args.kind is not None:
+            parser.error('effects searches by behavior, not by kind')
+        result = effect_search(args.input, args.query, near_m=args.near_m, radius_m=args.radius_m, limit=args.limit)
+    else:
+        if getattr(args, 'near_m', None) is not None or getattr(args, 'radius_m', None) is not None:
+            parser.error('--near-m and --radius-m require --scope effects')
+        result=inspect(args.input,scope=getattr(args,'scope',None),include_defaults=True)
     selector = {k:getattr(args,k) for k in ('key','kind','name','id') if getattr(args,k,None) is not None}
-    if args.operation == 'search':
+    if args.operation == 'search' and args.scope != 'effects':
         result = search(result,args.query,args.kind,args.limit)
     elif selector:
         result=consumers(result,selector,args.transitive)

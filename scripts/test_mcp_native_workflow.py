@@ -181,21 +181,11 @@ class NativeWorkflowTests(unittest.TestCase):
         return env
 
     def configure_canvas(self):
-        archive = os.environ.get('MILIASTRA_TEST_BEYOND_ARCHIVE')
-        if not archive and not os.environ.get('MILIASTRA_WONDERLAND_BEYOND_NATIVE_ROOT'):
-            return False
         self.server.env = self.workspace_environment()
-        if archive:
-            from beyond_native import extract_native_archive, read_native_lock
-
-            lock = read_native_lock(PLUGIN / 'vendor/beyond')
-            cache = Path(self.server.env['MILIASTRA_WONDERLAND_PLUGIN_DATA']) / 'beyond-native'
-            cache.mkdir(parents=True)
-            extract_native_archive(lock, Path(archive), cache / lock['sha256'])
         return True
 
     def test_moon_chess_live_pointer_uses_the_delivered_lua_and_keeps_idle_frame(self):
-        from beyond_backend import run
+        from client_preview import run
         from level_authoring import compile_spec
 
         if not self.configure_canvas():
@@ -223,15 +213,17 @@ class NativeWorkflowTests(unittest.TestCase):
             self.assertEqual(idle, {})
             self.assertEqual((start['width'], start['height']), (1600, 900))
             frames = [start, move] + ([again] if again else [])
+            from miliastra.client.draw import render
             crops = []
             for frame in frames:
-                with Image.open(BytesIO(b64decode(frame['png']))) as image:
+                png, _ = render(frame['paint'], frame['width'], frame['height'])
+                with Image.open(BytesIO(png)) as image:
                     crops.append(image.crop((350, 240, 450, 340)).tobytes())
             # The moon appears in the upper-left cell and stays there after the ignored click.
             self.assertTrue(all(crop != crops[0] for crop in crops[1:]))
 
         with patch('os.environ', {**os.environ, **self.server.env}), patch('preview_player.play_window', side_effect=drive):
-            result = run(level.parent / 'play.json', None, None, preview=True, interactive=True)
+            result = run(level.parent / 'play.json', None, preview=True, interactive=True)
         self.assertEqual(result['status'], 'closed')
         self.assertEqual(Path(result['gil_binding']['source']).name, 'level.gil')
 
@@ -346,6 +338,11 @@ class NativeWorkflowTests(unittest.TestCase):
                 })
                 output = Path(delivery["output"])
                 self.assertEqual(output, self.outputs / "portable")
+                resume = delivery["result"]["continuation"]
+                self.assertEqual(Path(resume["project_root"]), output / "portable/workspace")
+                self.assertEqual(Path(resume["spec"]), output / "portable/workspace/project/portable.json")
+                self.assertEqual(resume["sha256"], sha_file(Path(resume["spec"])))
+                self.assertEqual(resume["project_inputs"]["project/client.lua"], sha_file(source))
                 snapshot = read_json(output / "portable/portable.json")
                 if sys.platform == "linux":
                     import sysconfig
@@ -404,7 +401,7 @@ class NativeWorkflowTests(unittest.TestCase):
         if canvas:
             write_json(preview, scene)
         job = self.project / 'game.json'
-        write_json(job, {'schema': 2, 'level': {'spec': layout.name}, **({'beyond': {'spec': preview.name}} if canvas else {})})
+        write_json(job, {'schema': 2, 'level': {'spec': layout.name}, **({'screen': {'spec': preview.name}} if canvas else {})})
 
         async def run():
             async with Client(self.server) as client:
@@ -438,7 +435,7 @@ class NativeWorkflowTests(unittest.TestCase):
                 self.assertNotEqual(produced[0][1], produced[1][1])
                 self.assertTrue(all(sha_file(gil) == digest for gil, digest in produced))
                 if canvas:
-                    button = PLUGIN / 'samples/beyond-button'
+                    button = PLUGIN / 'samples/screen-button'
                     for path in ('project.json', 'button.lua'):
                         shutil.copyfile(button / path, self.project / path)
                     write_json(preview, {**read_json(button / 'preview.json'), 'render': True})
@@ -645,7 +642,7 @@ class NativeWorkflowTests(unittest.TestCase):
                 self.assertEqual(mount['controls'] + 1, 122)  # The existing mount root also occupies the screen.
                 self.assertEqual(mount['text_utf8_bytes'], 96576)
                 self.assertEqual(sha_file(output / 'mounted.lua'), sha_file(sample / config.parent / 'mounted.lua'))
-                self.assertEqual(read_json(output / 'beyond.json')['scripts'][0]['sha256'], mount['sha256'])
+                self.assertEqual(read_json(output / 'preview.json')['scripts'][0]['sha256'], mount['sha256'])
                 self.assertEqual(read_json(output / 'catalog.json')['total_controls'], mount['controls'])
                 self.assertEqual([row['target'] for row in result['layers']], ['text', 'shapes'])
 
@@ -657,7 +654,7 @@ class NativeWorkflowTests(unittest.TestCase):
 
         asyncio.run(run())
 
-    def test_fit_mount_uses_the_same_lua_for_beyond(self):
+    def test_fit_mount_previews_the_same_lua(self):
         from miliastra.assets.pipeline import wrong
 
         sample = PLUGIN / 'samples/creator-demos/png'
@@ -682,10 +679,10 @@ class NativeWorkflowTests(unittest.TestCase):
                 self.assertEqual(response['inputs_sha256']['input'], source_digest)
                 mounted = output / 'mounted.lua'
                 mounted_sha256 = sha_file(mounted)
-                preview_spec = output / 'beyond.json'
+                preview_spec = output / 'preview.json'
                 self.assertEqual(read_json(preview_spec)['scripts'][0]['sha256'], mounted_sha256)
                 self.assertEqual(response['outputs_sha256']['mounted.lua'], mounted_sha256)
-                self.assertEqual(response['outputs_sha256']['beyond.json'], sha_file(preview_spec))
+                self.assertEqual(response['outputs_sha256']['preview.json'], sha_file(preview_spec))
                 code = mounted.read_text(encoding='utf-8')
                 self.assertIn('function OnStart()', code)
                 self.assertIn((output / 'image/data.lua').read_text(encoding='utf-8').strip(), code)
@@ -882,7 +879,7 @@ class NativeWorkflowTests(unittest.TestCase):
                 self.assertEqual(mounted_response["outputs_sha256"]["mounted.lua"], mount["sha256"])
                 mounted_dir = Path(mounted_response["output"])
                 self.assertEqual(sha_file(mounted_dir / "data.lua"), sha_file(output / "data.lua"))
-                self.assertEqual(read_json(mounted_dir / "beyond.json")["scripts"][0]["sha256"], mount["sha256"])
+                self.assertEqual(read_json(mounted_dir / "preview.json")["scripts"][0]["sha256"], mount["sha256"])
                 image, = [item for item in mounted.content if item.type == "image"]
                 with Image.open(BytesIO(b64decode(image.data))) as thumbnail:
                     self.assertEqual(thumbnail.size, (144, 96))
@@ -1042,7 +1039,7 @@ class NativeWorkflowTests(unittest.TestCase):
                 expected = read_json(out / "asset.json")["data"]["tiles"]
                 self.assertEqual([tiles[i].text for i in range(1, len(tiles) + 1)], [t["text"] for t in expected])
                 self.assertIn("<color=#00000000>", tiles[1].text)
-                self.assertEqual(read_json(out / "beyond.json")["scripts"][0]["sha256"], sha_file(out / "mounted.lua"))
+                self.assertEqual(read_json(out / "preview.json")["scripts"][0]["sha256"], sha_file(out / "mounted.lua"))
 
         asyncio.run(run())
 
@@ -1566,6 +1563,66 @@ class NativeWorkflowTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_find_the_light_operating_the_bridge_from_just_the_finished_file(self):
+        from production_core import produce
+
+        from test_play import DRAWBRIDGE
+
+        write_json(self.root / 'game.json', DRAWBRIDGE)
+        produce(self.root / 'game.json', self.root / 'draft')
+        source = self.root / 'draft/level/level.gil'
+        shutil.copyfile(source, self.project / '旧作.gil')
+
+        async def run():
+            async with Client(self.server) as client:
+                request = {'input': '旧作.gil', 'scope': 'effects', 'query': '激活实体组件上的基础运动器'}
+                found = (await self.call(client, 'project_inspect', request))['result']
+                self.assertEqual(found['resolution'], 'unique')
+                self.assertEqual(found['base_sha256'], sha_file(source))
+                self.assertFalse(found['runtime_checked'])
+                light, = found['matches']
+                self.assertEqual(light['event'], '进入碰撞触发器时')
+                self.assertEqual(light['name'], '踏灯')
+                destination, = light['referenced_entities']
+                stopped = (await self.call(client, 'project_inspect', dict(
+                    request, query='运动器停止', near_m=[0, 0, 5], radius_m=0.5)))['result']
+                self.assertEqual(stopped['matches'][0]['entity_id'], destination['entity_id'])
+                self.assertEqual(stopped['matches'][0]['part_count'], 3)
+                self.assertNotEqual(light['entity_id'], destination['entity_id'])
+                none = (await self.call(client, 'project_inspect', dict(
+                    request, near_m=[0, 0, 5], radius_m=0.5)))['result']
+                self.assertEqual(none['resolution'], 'no_match')
+                invalid = await client.call_tool('project_inspect', dict(request, radius_m=0.5))
+                self.assertTrue(invalid.is_error, invalid)
+                self.assertIn('radius_m requires near_m', str(invalid.content))
+                self.assertFalse(list(self.outputs.iterdir()))
+                preview = await client.call_tool('scene_preview', {'input': '旧作.gil', 'output': '外观'})
+                self.assertFalse(preview.is_error, preview)
+                manifest = preview.structured_content['result']
+                description = DRAWBRIDGE
+                authored = description['scene']
+                models = {m['key']: len(m['parts']) for m in authored['models']['elements']}
+                expected = sum(models[o['model']] if 'model' in o else 1 for o in authored['objects'])
+                self.assertEqual(manifest['coverage']['current']['appearance']['parts'], expected)
+                images = [i for i in preview.content if isinstance(i, types.ImageContent)]
+                self.assertEqual(len(images), 3)
+                self.assertEqual(sha(b64decode(images[-1].data)), manifest['files']['appearance.png'])
+
+                # The same export supports both automatic exploration and author-defined routes.
+                params = {'spec': '旧作.gil', 'sha256': sha_file(source)}
+                auto = await self.call(client, 'simulate', dict(params, output='自动试玩'))
+                self.assertEqual(auto['result']['kind'], 'game_play')
+                self.assertEqual(auto['result']['level_sha256'], params['sha256'])
+                self.assertTrue(auto['result']['plays'])
+                selected = await self.call(client, 'simulate', dict(
+                    params, routes=description['routes'], output='过桥复测'))
+                self.assertEqual(selected['result']['level_sha256'], params['sha256'])
+                self.assertEqual({row['name']: row['status'] for row in selected['result']['routes']},
+                                 dict.fromkeys(description['routes'], 'passed'))
+                self.assertEqual(sha_file(self.project / '旧作.gil'), params['sha256'])
+
+        asyncio.run(run())
+
     def test_trace_preview_write_and_verify(self):
         sample = PLUGIN / "samples/creator-demos/gil"
         self.assertEqual(self.raw, (sample / "entrance.gil").read_bytes())
@@ -1679,6 +1736,99 @@ class NativeWorkflowTests(unittest.TestCase):
                         "rebuild": False, "portable": False,
                     }, "failed")
                     self.assertEqual(stale["result"]["source_changes"], [str(reference)])
+
+        asyncio.run(run())
+
+    def test_inline_creation_uses_the_same_final_gil_and_leaves_no_project_files(self):
+        if not self.configure_canvas():
+            self.skipTest('需要锁定的 Canvas 运行库')
+        empty = self.root / '新委托'
+        empty.mkdir()
+        self.server.args[-3] = str(empty)
+        src = PLUGIN / 'samples/creator-demos/moon'
+        game = read_json(src / 'game.json')
+        game['ui']['script'] = 'screen.lua'
+        lua = (src / 'moon.lua').read_text(encoding='utf-8')
+
+        async def run():
+            async with Client(self.server, mode="legacy") as client:
+                trial = (await self.call(client, 'test_creation', {}))['result']
+                self.assertEqual(trial['verified']['interaction'], 'passed')
+                self.assertEqual(trial['verified']['window'], 'not_checked')
+                self.assertFalse(list(self.outputs.iterdir()))
+                bad = await self.call(client, 'create_game', {
+                    'game': game, 'screen_lua': lua.replace('"轮到你放月亮"', '"该你了"'), 'output': '错误版'}, 'failed')
+                self.assertIn('轮到你放月亮', bad['error'])
+                self.assertFalse(list(self.outputs.iterdir()))
+                made = await client.call_tool('create_game', {'game': game, 'screen_lua': lua, 'output': '初版'})
+                self.assertFalse(made.is_error)
+                self.assertEqual(sum(item.type == 'image' for item in made.content), 1)
+                result = made.structured_content['result']
+                saved = result['continuation']
+                self.assertEqual(saved['level']['sha256'], trial['level_sha256'])
+                self.assertEqual(sha_file(saved['level']['path']), trial['level_sha256'])
+                self.assertEqual(saved['preview']['artifact_scope'], 'final_gil')
+                self.assertTrue(Path(saved['description']).is_file())
+                entry = saved['playtest']
+                self.assertEqual(entry['scope'], 'local_ui')
+                self.assertEqual(entry['sha256'], sha_file(entry['path']))
+                self.assertEqual(entry['level_sha256'], trial['level_sha256'])
+                again = await self.call(client, 'simulate', {**result['play_arguments'], 'output': '再试'})
+                self.assertEqual(again['result']['checks']['assertions']['executed'], 27)
+                opened = await self.call(client, 'project_inspect', dict(saved['resume_arguments'], query='sources'))
+                state = opened['result']
+                self.assertEqual(state['current']['screen_lua'], lua)
+                self.assertEqual(state['playtest']['sha256'], entry['sha256'])
+                note = self.outputs / 'feedback.json'
+                write_json(note, {'schema': 'miliastra-feedback/v1', 'note': '少女下得太快',
+                                  **{k: result['version'][k] for k in ('work_id', 'revision', 'level_sha256')}})
+                feedback = await self.call(client, 'simulate', {
+                    'spec': saved['resume_arguments']['input'], 'sha256': saved['resume_arguments']['sha256'],
+                    'recording': str(note), 'recording_sha256': sha_file(note), 'preview': True, 'output': '回访'})
+                self.assertEqual(feedback['result']['replay'], 'not_recorded')
+                self.assertFalse(state['unbuilt_changes'])
+                self.assertEqual(result['version']['revision'], state['version']['revision'])
+                spec = state['current']['game']
+                spec['intent'] = {'request': '保留下棋规则，给脚本补一句说明。', 'keep': ['三轮连线算赢']}
+                revised = await self.call(client, 'create_game', {
+                    'input': saved['resume_arguments']['input'], 'sha256': opened['inputs_sha256']['input'],
+                    'game': spec, 'screen_lua': lua + '\n-- 月亮棋\n', 'output': '改版'})
+                self.assertEqual(revised['result']['version']['parent'], result['version']['revision'])
+                self.assertTrue((self.outputs / '改版/history/level.gil').is_file())
+                self.assertEqual(revised['result']['checks']['playtest_cases'], 'passed')
+                self.assertFalse(list(empty.iterdir()))
+
+        asyncio.run(run())
+
+    def test_creation_follows_session_permissions_not_client_brand(self):
+        roots = []
+
+        async def list_roots(_):
+            return types.ListRootsResult(roots=[types.Root(uri=directory.as_uri()) for directory in roots])
+
+        async def run():
+            params = StdioServerParameters(command=sys.executable, args=self.server.args[:-4],
+                                           env=self.workspace_environment())
+            async with Client(params, list_roots_callback=list_roots, mode="legacy") as client:
+                async def route(expected, **host):
+                    result = (await self.call(client, "doctor", host))["result"]["creation"]
+                    self.assertEqual(result["route"], expected)
+                    self.assertEqual(set(result["verified"].values()), {"not_checked"})
+                    return result
+
+                first = await route("workspace_required", file_tools=True, interactive=True)
+                self.assertFalse(first["workspace_bound"])
+                self.assertIsNone(first["candidate_delivery"])
+                roots.append(self.project)
+                await route("check_host")
+                await route("inline_game", file_tools=False)
+                preview = await route("workspace_copy", file_tools=True, interactive=False)
+                self.assertIn(preview["candidate_delivery"], ("replay", "files"))
+                play = await route("workspace_copy", file_tools=True, interactive=True)
+                self.assertIn(play["candidate_delivery"], ("local_window", "files"))
+                roots.clear()
+                await route("workspace_required", file_tools=True)
+                self.assertFalse((self.root / "plugin-data").exists())
 
         asyncio.run(run())
 

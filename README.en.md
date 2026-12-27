@@ -8,11 +8,11 @@
 
 Language: **English** | [简体中文](README.md)
 
-[![Latest release](https://img.shields.io/github/v/release/savormundane/miliastra-wonderland-plugin?label=release)](https://github.com/savormundane/miliastra-wonderland-plugin/releases/latest) [![npm](https://img.shields.io/npm/v/dsh-miliastra-wonderland?label=DSH%20package)](https://www.npmjs.com/package/dsh-miliastra-wonderland) [![License](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE) [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20x64-lightgrey)](docs/installation.md#运行要求)
+[![Latest release](https://img.shields.io/github/v/release/savormundane/miliastra-wonderland-plugin?label=release)](https://github.com/savormundane/miliastra-wonderland-plugin/releases/latest) [![npm](https://img.shields.io/npm/v/dsh-miliastra-wonderland?label=DSH%20package)](https://www.npmjs.com/package/dsh-miliastra-wonderland) [![License](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE) [![Recommended platform](https://img.shields.io/badge/recommended-Windows%20x64-lightgrey)](docs/installation.md#运行要求)
 
 </div>
 
-Miliastra Wonderland is an unofficial, open-source and free AI development plugin for creators of Genshin Impact's Miliastra Wonderland. It works in ChatGPT/Codex, Claude, DeepSeek Harness (DSH) and other clients that support Agent Plugins. Talk to the AI to look up nodes and Lua APIs, write node graphs, fix Lua errors, review GIL level files and make UI assets, then import the results into the Miliastra Wonderland editor.
+Miliastra Wonderland is an unofficial, open-source and free AI development plugin for creators of Genshin Impact's Miliastra Wonderland. It works in ChatGPT/Codex, Claude, DeepSeek Harness (DSH) and other clients that support Agent Plugins. Describe what your players should experience. AI builds and checks a copy in the authorized project and revises it from your feedback.
 
 > [!TIP]
 > **New here?** The [getting-started site](https://savormundane.github.io/miliastra-wonderland-plugin/en/) has step-by-step installation, follow-along tutorials, a [glossary](https://savormundane.github.io/miliastra-wonderland-plugin/en/glossary.html) and a [FAQ](https://savormundane.github.io/miliastra-wonderland-plugin/en/faq.html). No programming background needed.
@@ -23,12 +23,11 @@ Miliastra Wonderland is an unofficial, open-source and free AI development plugi
 
 ## What it can do
 
-| Skill | Tasks |
+| Tell the AI | What it takes care of |
 | --- | --- |
-| [Miliastra Editor](skills/miliastra-editor/SKILL.md) | Look up platform rules, the client Lua API, and model, template, sound and effect resources; locate objects in a project; turn one sentence into a playable prototype; write and check UI Lua and try it in the software preview; build static scenery. |
-| [Miliastra Graph Code](skills/miliastra-graph-code/SKILL.md) | Look up node signatures, ports and events; write and check server and client node graphs and composite nodes, and compile them to GIA; mount them into an existing level when needed. |
-| [Miliastra GIL](skills/miliastra-gil/SKILL.md) | Inspect objects, variables and references in GIL levels and GIA resources; audit types, references and editor limits; compare two versions; wire node graphs, scripts and UI into an existing level, then review the edit plan, save a separate copy and verify it. |
-| [Miliastra Assets](skills/miliastra-assets/SKILL.md) | Turn PNG or GEIMG layers into UI icons and layered pseudo-L2D animations; compare quality and control count within a control budget; preview the result and generate mountable Lua. |
+| Make a garden post office. Give children another try for a wrong delivery. | Build the interface and check wrong deliveries, double taps and restarts. |
+| Light a lantern to lower the bridge. Win by crossing the river. | Build a ferry landing with its scenery and rules in one level. |
+| Paint just the pad by the start gold. | Locate the pad by its position and effects, compare versions and keep the original. |
 
 | 2D: an image becomes a UI icon | 3D: whitebox shapes become a mech |
 | --- | --- |
@@ -50,34 +49,23 @@ The plugin supports three protocols: **Agent Plugins, Claude and DSH**. [Protoco
 
 **Other ways to install.** [Local install](docs/installation.md#本地安装) · [CLI install](docs/installation.md#cli-安装)
 
-Runs on Windows x64 and Linux x86_64 (glibc). [Linux setup](docs/installation.md#linux-和云端环境) · [Requirements](docs/installation.md#运行要求) · [Installation check](docs/installation.md#安装自检)
+Windows x64 offers the full experience. You can also develop on other platforms, including Linux in the cloud. [Requirements](docs/installation.md#运行要求) · [Installation check](docs/installation.md#安装自检)
 
 **Current version `1.7.1`**. [Release and downloads](https://github.com/savormundane/miliastra-wonderland-plugin/releases/tag/v1.7.1) · [Changelog](CHANGELOG.md)
 
 ## Quick start
 
-Once the plugin is enabled, start a session that can call local tools and pick one of these three ways in.
+Open an empty folder or a folder containing your level. Grant the current session access and describe the result you want.
 
-### Use it as a reference
+> Build a ferry landing at dusk. Light the lamp to lower a bridge. Win by crossing the river.
 
-Ask about nodes, the Lua API or platform rules directly. No project files are needed.
-Node ports, the Lua API and the bundled rule notes can be looked up offline. Some platform material is only indexed with links to the official pages, so details there require opening the original.
+After a first look, say “Let the bridge take two more seconds to come down.” For an existing level, try “My friend gets points even if they stand still. Fix that and keep the course.”
 
-> I want a door to open 3 seconds after the player steps on a trap. How should I wire the node graph, and what are the common pitfalls?
+The AI checks the tools and permissions in this session. It offers a playable entry when available or a copy with the results of offline checks. Editor import, multiplayer and device behavior need separate tests.
 
-### Build a prototype from scratch
+Open the local page for supported games to play a round. Walk through a level, share the screen with a second player, or try the controls in a UI game. Describe a change directly or save feedback for the exact version. Input recording is off by default. [Playtesting and feedback](references/workflows/playtest-recording.md)
 
-Open an empty folder as the project and describe the gameplay and controls in one sentence to get a first version.
-
-> Make Moon Chess. The computer opponent, the Damselette, and I take turns placing moons on a 3×3 night sky, and the first to line up three of their own moons wins. Each side keeps at most three moons; placing a fourth makes that side's oldest moon set. Fill the whole screen, keep score, and start a new round afterwards. Let me play it, and keep an editable project.
-
-[Start with your own gameplay](references/workflows/staged-production.md#从一句话到可试玩的客户端原型) · [Play Moon Chess, change a rule, add it to a lobby](samples/creator-demos/moon/README.md)
-
-### Audit, understand and edit an existing project
-
-Open an existing project, point to the level file or source code, and say what you want to understand or change.
-
-> On my level, reaching the finish sometimes doesn't count as clearing it. Find out what's wrong, fix it and save a separate copy for me.
+[Start with your own gameplay](references/workflows/staged-production.md#从一句话到可试玩的客户端原型) · [Play Moon Chess and revise a rule](samples/creator-demos/moon/README.md)
 
 ## Contributing
 
@@ -94,33 +82,37 @@ Documentation is in Chinese.
 
 - **Getting started.** Step-by-step installation, follow-along tutorials, a glossary and a FAQ. [Getting-started site](https://savormundane.github.io/miliastra-wonderland-plugin/en/) · [FAQ](https://savormundane.github.io/miliastra-wonderland-plugin/en/faq.html)
 - **User documentation.** Installation, troubleshooting, project binding, MCP and terminal tools. [Documentation index](docs/README.md)
-- **How it works.** The plugin's parts, how level edits avoid damaging the original file, how far the tools can verify, and all 28 MCP tools. [How it works](docs/how-it-works.md)
+- **How it works.** The plugin's parts, how level edits avoid damaging the original file, how far the tools can verify, and the MCP tool list. [How it works](docs/how-it-works.md)
 - **Tutorials and samples.** Moon Chess, level review, Lua debugging and image-to-primitive conversion. [Tutorial index](samples/creator-demos/README.md)
 - **Technical reference.** Platform sources, file formats, tool workflows and verification scope. [Reference index](references/README.md)
 
 ## Acknowledgements
 
-**Node graphs and simulation**
-
-- Thanks to Ayaya_Miliastra_Editor for laying the groundwork for the node graph toolchain. [Ayaya_Miliastra_Editor](https://github.com/AyayaXiaowang/Ayaya_Miliastra_Editor)
-- Thanks to miliastra-beyond-simulator for offline simulation and interface preview. [miliastra-beyond-simulator](https://github.com/1475505/miliastra-beyond-simulator)
-- Thanks to miliastra-search for organizing node IDs, ports and enums. [miliastra-search](https://github.com/klee-windtrace/miliastra-search)
-
-**Platform material and assets**
+**Platform reference**
 
 - Thanks to Miliastra-knowledge for organizing platform material. [Miliastra-knowledge](https://github.com/1475505/Miliastra-knowledge)
+- Thanks to miliastra-search for organizing node IDs, ports and enums. [miliastra-search](https://github.com/klee-windtrace/miliastra-search)
+- Thanks to miliastra-lua-api for annotating the client Lua API; the interface runtime's API table is generated from it. [miliastra-lua-api](https://github.com/haminpants/miliastra-lua-api)
+
+**Assets and samples**
+
 - Thanks to genshin-miliastra-mcp for organizing sound, effect material and scene samples. [genshin-miliastra-mcp](https://github.com/8itlab/genshin-miliastra-mcp)
 - Thanks to miliastra-2d-lua-skill for indexing interface images and sounds. [miliastra-2d-lua-skill](https://github.com/HarukaTea/miliastra-2d-lua-skill)
 
 **File formats and generation**
 
-- Thanks to UGC-File-Generate-Utils for sharing tools that generate GIA and GIL files from code. [UGC-File-Generate-Utils](https://github.com/luern0313/UGC-File-Generate-Utils)
 - Thanks to miliastra-crazyworld-3d-modeling for its whitebox modeling method, design guides and measured sizes, and for publishing notes on whitebox element GIA fields. [miliastra-crazyworld-3d-modeling](https://github.com/FurinaWai77/miliastra-crazyworld-3d-modeling)
+- Thanks to UGC-File-Generate-Utils for sharing tools that generate GIA and GIL files from code. [UGC-File-Generate-Utils](https://github.com/luern0313/UGC-File-Generate-Utils)
 
 <details>
 <summary>Past references & inspiration</summary>
 
-**Platform material and assets**
+**Node graphs and simulation**
+
+- Thanks to Ayaya_Miliastra_Editor for laying the groundwork for the node graph toolchain; Graph Code follows its way of writing graphs. [Ayaya_Miliastra_Editor](https://github.com/AyayaXiaowang/Ayaya_Miliastra_Editor)
+- Thanks to miliastra-beyond-simulator for once providing offline simulation and interface preview; today's interface runtime follows its approach and its records of in-game behaviour. [miliastra-beyond-simulator](https://github.com/1475505/miliastra-beyond-simulator)
+
+**Assets and samples**
 
 - Thanks to 没空放肆 for sharing GEIMG primitive material and pseudo-L2D examples; the plugin imports primitives exported from GEIMG directly. [GEIMG Wiki](https://docs.lumkfs.cn/GEIMG-WIKI/)
 

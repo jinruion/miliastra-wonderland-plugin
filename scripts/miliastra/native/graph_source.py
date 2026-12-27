@@ -6,7 +6,7 @@ import io
 import re
 import tokenize
 
-from graph_language import assembly, fill_ins, former_ports, identifier, spellings
+from graph_language import assembly, fill_ins, identifier
 from miliastra.native.graph_frame import ENTRY, EXIT, INPUTS, OUTPUT, frame_row, role
 from miliastra.native.graph_ir import CLASSES, Constant, Link, Node, base
 from miliastra.native.graph_sugar import LOOKUPS, plain_calls
@@ -35,6 +35,7 @@ SKIPPED = {'__init__', 'register_handlers'}
 KEEP, READ = '设置局部变量', '获取局部变量'
 # Steps that change the list they are given, so the list needs a place of its own to live in.
 CHANGE_LIST = {'对列表设置值', '对列表移除值', '对列表插入值', '清除列表', '拼接列表', '列表排序'}
+CHANGE_DICT = {'对字典设置或新增键值对', '以键对字典移除键值对', '清空字典'}
 BY_CONTAINER = {'取值': ('获取列表对应值', '以键查询字典值'), '改值': ('对列表设置值', '对字典设置或新增键值对'),
                 '删值': ('对列表移除值', '以键对字典移除键值对'), '包含': ('列表是否包含该值', '查询字典是否包含特定键'),
                 '清空': ('清除列表', '清空字典'), 'len': ('获取列表长度', '查询字典长度')}
@@ -57,7 +58,6 @@ STORES = {'获取自定义变量': '自定义变量', '设置自定义变量': '
 CHANCE = {'获取随机整数', '获取随机浮点数', '获取随机数', '权重随机'}
 # Reading and writing a variable of the graph: which pin carries its value.
 GRAPH_VARIABLES = {337: ('out', 0), 323: ('in', 1)}
-OLD_STRUCT_PORTS = {'结构体实例'}
 
 
 class Unusable(Exception):
@@ -130,7 +130,6 @@ class Reader:
                 raise SourceError(exc.msg, line=exc.lineno) from exc
         self.remarks = remarks(code)
         self.calls, self.symbols = words.vocabulary(kind)[0], {}
-        self.former = spellings('server' if kind == 'server' else 'client')
         for name, ident in self.calls.items():
             row = nodes().get(ident)
             if row and row['zh'] in OPERATORS:
@@ -236,7 +235,6 @@ class Reader:
             names = {name: index for index, name in self.words.ports(row['id'])['out'].items()}
             for position, parameter in enumerate(parameters):
                 output = names.get(parameter.arg)
-                output = names.get(self.former_port(row, parameter.arg)) if output is None else output
                 if output is None and position < len(names) and re.sub(r'_\d+$', '', parameter.arg) in names:
                     output = names[re.sub(r'_\d+$', '', parameter.arg)]
                 if output is None:
@@ -248,6 +246,9 @@ class Reader:
             for parameter in parameters:
                 if (item.name, parameter.arg) in self.kept:
                     self.keep(parameter.arg, self.env[parameter.arg], parameter)
+            for decorator in item.decorator_list:
+                if isinstance(decorator, ast.Call) and getattr(decorator.func, 'id', '') == INPUTS:
+                    self.event_inputs(node, decorator)
         elif self.composite is not None and item.name.startswith(ENTRY + '_'):
             node = self.edge_node(ENTRY, 'flow_in', item.name.removeprefix(ENTRY + '_'), item)
             if node.id == method.event or node.flows:
@@ -259,6 +260,16 @@ class Reader:
                 raise SourceError('只有事件方法能带参数，其他方法请直接用 self.名字 取值。', item)
             self.pending = [('entry', item.name)]
         self.block(item.body)
+
+    def event_inputs(self, node, item):
+        """@输入(端口=值, …) above a composite that opens a chain gives its inputs."""
+        ports = {name: index for index, name in self.words.ports(node.row['id'])['in'].items()}
+        if item.args:
+            raise SourceError('@输入 里每个输入都写成 端口=值。', item)
+        for keyword in item.keywords:
+            if keyword.arg not in ports:
+                raise SourceError(f"「{node.row['zh']}」没有输入「{keyword.arg}」，可用：{'、'.join(ports) or '没有输入'}。", keyword)
+            self.give(node, ports[keyword.arg], self.expression(keyword.value))
 
     def edge_node(self, part, side=None, name=None, item=None):
         """A pin of the composite this graph is the inside of."""
@@ -285,7 +296,7 @@ class Reader:
         if name.startswith('信号_'):
             return self.declaration(LISTEN, name.removeprefix('信号_'), item)
         for spelling in dict.fromkeys((self.events.get(item.name, name), name, re.sub(r'_\d+$', '', name))):
-            ident = self.calls.get(identifier(spelling)) or self.former.get(spelling, {}).get('id')
+            ident = self.calls.get(identifier(spelling))
             row = self.row(ident) if ident else None
             if row and row.get('flow_out') and not row.get('flow_in'):
                 return row
@@ -349,6 +360,12 @@ class Reader:
         if node.row['zh'] in STORES and 'definition' not in node.row:
             self.clock += 1
             self.writes[self.store_key(node)] = self.clock
+        if node.row['zh'] in CHANGE_LIST | CHANGE_DICT and 'definition' not in node.row:
+            # Aliases may refer to the same list through different local or custom
+            # variable nodes. Invalidate derived values, never the reference itself.
+            self.clock += 1
+            kind = 'L<' if node.row['zh'] in CHANGE_LIST else 'D<'
+            self.writes[kind, None] = self.clock
 
     # ---- values that change while the graph runs ----
 
@@ -374,6 +391,11 @@ class Reader:
                 found.add('chance')
             elif node.row['zh'] in STORES:
                 found.add(self.store_key(node))
+            # A pure query (length, item, membership, etc.) is evaluated on demand.
+            # Record it before stopping at a local place or a shared reference.
+            for index, pin in enumerate(node.row.get('in', ())):
+                if index in node.inputs and pin[1].startswith(('L<', 'D<')):
+                    found.add((pin[1][:2], None))
             waiting += node.inputs.values()
         return found
 
@@ -581,7 +603,7 @@ class Reader:
             node = self.new(switch, item)
             self.give(node, 0, value)
         self.connect(node.id)
-        values, after = [], []
+        values, after, matched = [], [], []
         for case in item.cases:
             outputs = []
             for pattern in case.pattern.patterns if isinstance(case.pattern, ast.MatchOr) else [case.pattern]:
@@ -595,6 +617,9 @@ class Reader:
                 else:
                     raise SourceError('case 后面写一个整数或字符串，默认分支写 case _。', pattern)
             after += self.inside(case.body, [(node.id, output) for output in outputs])
+            matched += outputs
+        if 0 not in matched:       # no case _: what matches nothing goes on after the match, as in Python
+            after.append((node.id, 0))
         if values:
             node.inputs[1] = Literal(values)
         self.pending = after
@@ -637,6 +662,18 @@ class Reader:
         if item.value is None:
             return
         value = self.expression(item.value, hint)
+        # A literal plugged into two different ports would be assembled twice. Give
+        # aliases one common container before either name is used to mutate it.
+        shared_literal = self.fresh and (isinstance(value, Literal) and isinstance(value.value, list)
+                                         or isinstance(value, Whole) and assembly(self.graph[value.node].row))
+        if shared_literal and isinstance(item.value, ast.Name):
+            self.need_place(item.value.id, item)
+        if shared_literal and len(targets) > 1 and isinstance(targets[0], ast.Name):
+            first, *targets = targets
+            if (self.method.name, first.id) not in self.kept:
+                self.need_place(first.id, item)
+            self.store(first, value, hint)
+            value = self.env[first.id]
         for target in targets:
             if isinstance(target, (ast.Tuple, ast.List)):
                 for index, part in enumerate(target.elts):
@@ -813,7 +850,7 @@ class Reader:
 
     def changes_list(self, row, item, value):
         """Whether a step changes a list that would be put together anew each time it is read."""
-        if row['zh'] not in CHANGE_LIST or 'definition' in row or not isinstance(item, ast.Name) or (self.method.name, item.id) in self.kept:
+        if row['zh'] not in CHANGE_LIST | CHANGE_DICT or 'definition' in row or not isinstance(item, ast.Name) or (self.method.name, item.id) in self.kept:
             return False
         return isinstance(value, Literal) or self.fresh and isinstance(value, Whole) and assembly(self.graph[value.node].row)
 
@@ -867,7 +904,7 @@ class Reader:
         """Why a name cannot be called here: a node of other graphs, or a slip of the pen."""
         here, places = GRAPH_NAMES[self.kind], []
         for kind in GRAPH_NAMES:
-            if name in self.words.vocabulary(kind)[0] or name in spellings('server' if kind == 'server' else 'client'):
+            if name in self.words.vocabulary(kind)[0]:
                 places.append(GRAPH_NAMES[kind])
         if places and here not in places:
             return f"「{name}」不能用在{here}里，它是{'、'.join(places)}的节点。"
@@ -888,9 +925,6 @@ class Reader:
         name = item.func.id
         if (name == 'len' or name in LOOKUPS) and name not in self.calls:
             return self.by_container(name, item.args, item, hint)
-        if name not in self.calls and name in self.former and name not in DECLARED_CALLS:
-            row = self.row(self.former[name]['id'])
-            return self.hinted(self.call_node(item, row), hint)
         if name in DECLARED_CALLS and (name not in self.calls or any(
                 keyword.arg in ('信号名', '结构体名') for keyword in item.keywords)):
             return Whole(self.call_node(item, self.declared_row(name, item), hint).id)
@@ -925,9 +959,6 @@ class Reader:
         call = ast.copy_location(ast.Call(func=ast.Name(id=name), args=item.args, keywords=item.keywords), item)
         return self.hinted(self.call_node(call, self.row(ident), into=entry), hint)
 
-    def former_port(self, row, name):
-        return former_ports(row).get(name, name) if 'definition' not in row or name in OLD_STRUCT_PORTS else name
-
     def call_node(self, item, row, hint=None, into=0):
         ports = {name: index for index, name in self.words.ports(row['id'])['in'].items()}
         values, kind, written = {}, None, {}
@@ -938,8 +969,6 @@ class Reader:
         for index, argument in zip(order, positional):
             values[index], written[index] = self.expression(argument), argument
         for keyword in item.keywords:
-            if keyword.arg not in ports and keyword.arg:
-                keyword = ast.copy_location(ast.keyword(arg=self.former_port(row, keyword.arg), value=keyword.value), keyword)
             if keyword.arg == '类型' and generic_names(row) and 'definition' not in row:
                 kind = keyword.value
             elif keyword.arg == '流程入':

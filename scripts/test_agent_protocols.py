@@ -24,7 +24,7 @@ PLUGIN_SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json'
 WINDOWS_TOOLS = (sys.platform == 'win32' and shutil.which('node') and shutil.which('powershell.exe'))
 
 
-def isolated_windows_path(path, root):
+def isolated_path(path, root):
     env = {key: value for key, value in os.environ.items()
            if not key.upper().startswith(('MILIASTRA_WONDERLAND_', 'UGC_', 'PYLAUNCHER_'))
            and key.upper() not in ('PATH', 'VIRTUAL_ENV', 'PYTHONHOME', 'PYTHONPATH')}
@@ -106,7 +106,7 @@ class Probe {
             highest = PYTHON_MAX[1] - 1
             highest_key = f'MILIASTRA_TEST_PY_{highest}'
             ready_key = f'MILIASTRA_TEST_PY_{highest - 1}'
-            env = {**isolated_windows_path(binaries, root / 'installed'),
+            env = {**isolated_path(binaries, root / 'installed'),
                    'MILIASTRA_TEST_PY_LOG': str(log), highest_key: 'invalid probe response',
                    ready_key: json.dumps(sys.executable),
                    'PYLAUNCHER_ALLOW_INSTALL': '1', 'PYLAUNCHER_ALWAYS_INSTALL': '1',
@@ -201,7 +201,7 @@ class Probe {
             project.mkdir()
             outputs.mkdir()
             node = shutil.which('node')
-            env = {**isolated_windows_path(Path(node).parent, root), 'MILIASTRA_TEST_NODE': node}
+            env = {**isolated_path(Path(node).parent, root), 'MILIASTRA_TEST_NODE': node}
             old, current = '1.0.0', '1.1.0'
             records = {}
             for version in (old, current):
@@ -307,16 +307,11 @@ runpy.run_path({str(ROOT / 'scripts/install_smoke.py')!r}, run_name='__main__')
 
 
 class ProtocolTests(unittest.TestCase):
-    def test_locked_targets_are_separate_from_interpreter_dependency_checks(self):
+    def test_runtime_probe_checks_dependencies_regardless_of_platform(self):
         import runtime_policy
 
-        with patch.object(runtime_policy.sys, 'platform', 'linux'), \
-                patch.object(runtime_policy.platform, 'machine', return_value='x86_64'), \
-                patch.object(runtime_policy.platform, 'libc_ver', return_value=('glibc', '2.39')) as libc:
-            self.assertTrue(runtime_policy.supported_platform())
-            libc.return_value = ('musl', '1.2')
-            self.assertFalse(runtime_policy.supported_platform())
-        with patch.object(runtime_policy, 'version', return_value='0'):
+        with patch.object(runtime_policy.sys, 'platform', 'darwin'), \
+                patch.object(runtime_policy, 'version', return_value='0'):
             with self.assertRaisesRegex(ValueError, 'mcp=='):
                 runtime_policy.probe()
 
@@ -327,7 +322,7 @@ class ProtocolTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(prefix='miliastra 启动 ') as temporary:
             home = Path(temporary)
-            env = isolated_windows_path(home, home / 'explicit')
+            env = isolated_path(home, home / 'explicit')
             env.pop('MILIASTRA_WONDERLAND_INSTALL_ROOT')
             env.update(LOCALAPPDATA=temporary, HOME=temporary, XDG_DATA_HOME=str(home / 'xdg'))
             windows = os.name == 'nt'
@@ -339,10 +334,14 @@ class ProtocolTests(unittest.TestCase):
                     self.assertEqual(data_directory(), home / '.local/share/miliastra-wonderland')
 
             digest = hashlib.sha256((ROOT / 'uv.lock').read_text('utf-8').encode()).hexdigest()[:16]
-            managed = root / ('env' if windows else 'env/linux-x64') / digest
+            node = shutil.which('node')
+            target = '' if windows else subprocess.check_output(
+                [node, '-p', 'process.platform + "-" + process.arch'], text=True,
+            ).strip()
+            managed = root / 'env' / target / digest
             venv.EnvBuilder(with_pip=False).create(managed)
             exe = managed / ('Scripts/python.exe' if windows else 'bin/python')
-            command = [shutil.which('node'), str(ROOT / 'scripts/mcp_launcher.cjs'), '--check']
+            command = [node, str(ROOT / 'scripts/mcp_launcher.cjs'), '--check']
 
             def check(**variables):
                 return subprocess.run(command, env={**env, **variables}, capture_output=True,
@@ -439,7 +438,7 @@ child.spawnSync = (file, args, options) => {
             binding = root / 'runtime.json'
             installer.save(binding, {'schema': 1, 'python': sys.executable})
             command = [shutil.which('node'), str(ROOT / 'scripts/mcp_launcher.cjs'), '--check']
-            env = isolated_windows_path(root, install)
+            env = isolated_path(root, install)
             env['MILIASTRA_WONDERLAND_RUNTIME_CONFIG'] = str(binding)
             result = subprocess.run(command, env=env, capture_output=True, encoding='utf-8', timeout=30)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -520,7 +519,7 @@ child.spawnSync = (file, args, options) => {
                 encoding='ascii',
             )
             powershell = shutil.which('powershell.exe')
-            env = isolated_windows_path(binaries, root / 'install')
+            env = isolated_path(binaries, root / 'install')
             env.update(
                 PSMODULEPATH=os.pathsep.join((str(module.parent), str(Path(powershell).parent / 'Modules'))),
                 PSMODULEANALYSISCACHEPATH=str(root / 'module-cache'),
@@ -621,6 +620,19 @@ child.spawnSync = (file, args, options) => {
             self.assertIn('读档重置', rules, identity)
         self.assertTrue((ROOT / 'scripts/mcp_launcher.cjs').is_file())
         self.assertTrue((ROOT / 'references/README.md').is_file())
+
+    def test_default_requests_describe_games_and_feedback(self):
+        manifest = installer.read_json(ROOT / 'plugin.json')
+        prompts = manifest['extensions']['com.openai']['interface']['defaultPrompt']
+        self.assertTrue(prompts)
+        for prompt in prompts:
+            self.assertNotRegex(prompt, r'端口|节点|变量名|模板编号|Lua|SHA-256')
+        rules = (ROOT / 'skills/miliastra-editor/SKILL.md').read_text(encoding='utf-8')
+        self.assertIn('file_tools', rules)
+        self.assertIn('只问可行性', rules)
+        self.assertIn('最终成品', rules)
+        self.assertNotIn('请创作者补选', rules)
+        self.assertNotIn('作为知识库使用', (ROOT / 'README.md').read_text(encoding='utf-8'))
 
     def test_generated_configs_preserve_native_contracts(self):
         home = Path.cwd() / 'prepared with spaces 托管'
@@ -833,7 +845,7 @@ child.spawnSync = (file, args, options) => {
         archive = root / 'bundle.zip'
         requirements = ['plugin.json', '.claude-plugin/plugin.json',
                         'mcp.json', '.mcp.json', 'LICENSE', 'scripts/runtime-requirements.lock',
-                        'scripts/mcp_launcher.cjs', 'vendor/beyond/bundle.json', *extras]
+                        'scripts/mcp_launcher.cjs', 'scripts/miliastra/client/runtime/lua/lua.wasm', *extras]
         with zipfile.ZipFile(archive, 'w') as output:
             for relative in requirements:
                 output.write(ROOT / relative, 'miliastra-wonderland/' + relative)

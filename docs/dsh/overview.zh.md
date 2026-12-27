@@ -1,15 +1,13 @@
-在 DeepSeek Harness 里用中文开发原神「千星奇域」关卡：查规则和节点端口，排查 Lua 报错，编译节点图，审阅并另存关卡，按控件预算制作界面素材。
+在 DeepSeek Harness 里描述你想做的千星奇域玩法。让 AI 制作、检查，再根据试玩反馈修改，保留原版。
 
-## 三种用法
+## 从一句话开始
 
-- **当知识库问。** 直接问节点、Lua API 或平台规则，不用准备工程文件。
-- **从一句话做原型。** 选一个空文件夹作为工程，说清玩法和操作，做出能试玩的第一版，之后接着改。
-- **检查和修改已有关卡。** 选择放着关卡文件的工程目录，说清想弄明白什么、打算改什么。AI 先给出修改计划，你同意后另存副本，原文件不动。
+选择并授权一个空文件夹或已有作品。试着说「做个花园邮局，看图案投信，送错不扣分」。接着说「第三封送完就可以再来一局」。
 
-写节点图、修 Lua 报错、做界面素材也一样：说出想要的效果或贴出报错，AI 检查后交给你能导入编辑器的文件。需要读写文件时，在会话里选择并授权工程目录。
+也可以直接描述已有作品的问题，例如「我踩到踏板，朋友也加分了，帮我修好」。AI 会先检查当前会话能否制作和自测。能否开窗试玩取决于本次工具和授权，官方环境的运行情况另行核对。
 
 ## 装好了却用不了
 
 在支持斜杠命令的 DSH 对话框输入 `/miliastra-check`，查看插件自检结果。不用发起模型对话，MCP 启动失败时也能用。
 
-支持 Windows x64 和 Linux x86_64（glibc），第一次准备依赖时要联网。 [新手网站](https://savormundane.github.io/miliastra-wonderland-plugin/) · [教程](https://savormundane.github.io/miliastra-wonderland-plugin/tutorials/) · [运行要求](https://github.com/savormundane/miliastra-wonderland-plugin/blob/main/docs/installation.md#运行要求) · [常见报错](https://github.com/savormundane/miliastra-wonderland-plugin/blob/main/docs/troubleshooting.md)
+Windows x64 体验最完整。云端 Linux 等环境也可用于开发。首次准备依赖可能需要联网。 [新手网站](https://savormundane.github.io/miliastra-wonderland-plugin/) · [教程](https://savormundane.github.io/miliastra-wonderland-plugin/tutorials/) · [运行要求](https://github.com/savormundane/miliastra-wonderland-plugin/blob/main/docs/installation.md#运行要求) · [常见报错](https://github.com/savormundane/miliastra-wonderland-plugin/blob/main/docs/troubleshooting.md)

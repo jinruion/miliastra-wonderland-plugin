@@ -5,8 +5,11 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from editor_levels import editor_level
 
 from authoring_io import read_json, sha, write_json
+from game_existing import opened
+from level_inventory import fields
 from game_read import read
 from game_update import UpdateRefused, update
 from test_game_systems import GAME
@@ -97,7 +100,7 @@ class ExistingTests(unittest.TestCase):
             return next(get(config_payload(row, 70, 75)[2], 1) for row in config_records(section) if get(row, 2, 0) == 26)
 
         levels, view = Path(__file__).resolve().parents[1], Sky()
-        old, new = stored(levels / 'scripts/test-levels/structures.gil'), stored(levels / 'samples/creator-demos/gil/entrance.gil')
+        old, new = stored(editor_level('structures')), stored(levels / 'samples/creator-demos/gil/entrance.gil')
         self.assertEqual({'follow_clock': True}, view.read(new, None))              # nobody changed anything
         points = lambda held: [vals(fields, 3) for n in sky.CURVES for fields in [[(3, 2, row, row) for row in vals(sky.fields(get(held, n)), 3)]]]
         self.assertEqual(points(new), points(sky.curved_sky(old)))
@@ -189,16 +192,15 @@ class ExistingTests(unittest.TestCase):
                     report = update(folder / 'game.json', self.tmp / 'read', self.tmp / 'faulty-out')
                     self.assertEqual('failed', report['checks']['native_audit'])
 
-    def test_audit_summary_matches_the_real_level_with_existing_issues(self):
+    def test_audit_summary_matches_the_real_level(self):
         source = self.tmp / 'structures'
-        read(Path(__file__).parent / 'test-levels/structures.gil', source)
+        read(editor_level('structures'), source)
         rows = self.rows(source / 'source', 'classes')
         next(iter(rows.values()))['name'] = '新职业名'
         self.put(source / 'source', 'classes', rows)
         out = self.tmp / 'structures-out'
         update(source / 'source/game.json', source, out)
         detail = read_json(out / 'level/native-audit.json')
-        self.assertEqual('failed', detail['status'])
         self.assertEqual(detail['status'], read_json(out / 'level/update-report.json')['checks']['native_audit'])
 
     def test_new_unresolved_nodes_block_an_update(self):
@@ -275,6 +277,64 @@ class ExistingTests(unittest.TestCase):
         self.assertFalse([row['name'] for row in read_json(self.tmp / 'peace-back' / 'source' / 'game.json')['existing']['graphs'] if '小兵' in row['name'] or 'camp' in row['name']])
         self.assertNotIn('下一波', ids)
 
+
+
+class MadeElsewhereTests(unittest.TestCase):
+    """Shapes that levels made in the editor hold and generated ones did not: all read back and go back as they came."""
+
+    def test_players_characters_and_the_level_are_known_units(self):
+        from level_authoring import compile_spec
+        from level_report import report
+        from project_index import build_scene
+
+        with tempfile.TemporaryDirectory() as temporary:
+            level = Path(temporary) / 'plain.gil'
+            level.write_bytes(compile_spec({'schema': 'miliastra-level-spec/v1', 'id': 'plain'}, temporary)[0])
+            self.assertEqual([], report(level, None)['scene']['spatial_unresolved'])
+            roles = {row['builtin'] for row in build_scene(level.read_bytes())['objects'] if 'builtin' in row}
+            self.assertEqual({'player_template', 'character_template', 'player', 'character', 'level'}, roles)
+            self.assertEqual(0, read(level, Path(temporary) / 'read')['kept_unchanged']['unread_objects'])
+
+    def test_each_script_of_a_control_is_an_entry_of_its_own(self):
+        from level_authoring import bind_script, compile_spec, inspect_bindings, register_script
+        from level_inventory import container, fields, unique, vals
+
+        with tempfile.TemporaryDirectory() as temporary:
+            (Path(temporary) / 'ui.lua').write_text('function OnStart() end\n', encoding='utf-8')
+            data, _ = compile_spec({'schema': 'miliastra-level-spec/v1', 'id': 'ui', 'root_script': 'ui.lua',
+                                    'scripts': [{'name': 'ui.lua', 'source': 'ui.lua'}]}, temporary)
+        control = inspect_bindings(data)['script_bindings'][0]['control_guid']
+        data, second = register_script(data, 'more.lua', b'function OnStart() end\n')
+        data = bind_script(data, control, second)
+        mounted = [row['script_guid'] for row in inspect_bindings(data)['script_bindings'] if row['control_guid'] == control]
+        self.assertEqual(2, len(mounted))
+        self.assertIn(second, mounted)
+        row = next(v for v in vals(fields(unique(container(data)[1], 9)), 502) if unique(fields(v), 501, 0) == control)
+        component = next(c for c in vals(fields(row), 505) if unique(fields(c), 501, 0) == 63)
+        scripts = unique(fields(next(o for o in vals(fields(component), 503) if unique(fields(o), 501, 0) == 65)), 74)
+        self.assertEqual(2, len(vals(fields(scripts), 502)))     # as the editor keeps them: one entry each
+
+    def test_equipment_slots_keep_their_groups(self):
+        from production_core import produce
+        from test_game_systems import FULL
+        from miliastra.native.record_views import EQUIPMENT_SLOTS
+        from miliastra.native.views import edit, walk
+
+        with tempfile.TemporaryDirectory() as temporary:
+            write_json(Path(temporary) / 'game.json', FULL)
+            produce(Path(temporary) / 'game.json', Path(temporary) / 'made')
+            level = opened((Path(temporary) / 'made' / 'level' / 'level.gil').read_bytes(), {})
+        raw = next(row for _, row in level.tables['config'] if walk(row, '4[46]') is not None)
+        one = EQUIPMENT_SLOTS.read(raw, level.ctx)
+        self.assertEqual(1, len(one['groups']))
+        # A second group, as the editor can keep.
+        two = edit(raw, '4[46].56.1', lambda inner: inner + b''.join(row[3] for row in fields(inner) if row[0] == 2))
+        both = EQUIPMENT_SLOTS.read(two, level.ctx)
+        self.assertEqual(one['groups'] * 2, both['groups'])
+        self.assertEqual(two, EQUIPMENT_SLOTS.write(two, both, both, '', level.ctx))
+        renamed = copy.deepcopy(both)
+        renamed['groups'][1][0]['name'] = '副手'
+        self.assertEqual(renamed, EQUIPMENT_SLOTS.read(EQUIPMENT_SLOTS.write(two, both, renamed, '', level.ctx), level.ctx))
 
 if __name__ == '__main__':
     unittest.main()

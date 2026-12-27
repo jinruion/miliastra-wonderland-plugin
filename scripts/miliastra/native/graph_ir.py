@@ -192,6 +192,8 @@ def declared_type(port, names):
         pair = get(descriptor, 105, default=b'') or get(descriptor, 103, default=b'')
         both = [names.get(get(get(pair, side, default=b''), 3, 0) or get(pair, side, 0)) for side in (1, 2)] \
             if pair else [None, None]
+        if pair and not any(both):      # the composite form: key and value type numbers in fields 3 and 4
+            both = [names.get(get(pair, side, 0)) for side in (3, 4)]
         return f'D<{both[0]},{with_struct(both[1], get(pair, 5, 0))}>' if all(both) else 'D'
     if name in ('Struct', 'L<Struct>'):
         from miliastra.native.core import descriptor_structure_id

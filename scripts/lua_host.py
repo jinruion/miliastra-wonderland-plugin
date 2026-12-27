@@ -1,4 +1,5 @@
-"""Run one client Lua script in the bundled Lua 5.3.6 runtime through Node, step by step."""
+"""Run client Lua of a level in the plugin's own runtime (official Lua 5.3.6 in WebAssembly) through Node, step by step."""
+import base64
 import functools
 import json
 import re
@@ -125,7 +126,7 @@ def watch(host, process):
 
 class LuaHost:
     def __init__(self, source, *, mapping='main.lua', canvas=(1600, 900), templates=None, params=None,
-                 variables=None, timeout=10):
+                 variables=None, timeout=10, pointer=None):
         self.timeout = timeout
         self.serial, self.until = 0, None
         self.process = subprocess.Popen([node_command(), str(HOST)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -134,7 +135,8 @@ class LuaHost:
         if source is None:
             return
         try:
-            self.request('setup', width=canvas[0], height=canvas[1], mapping=mapping, source=source,
+            screen = {'project': pointer['project'], 'root_guid': pointer['root_guid']} if pointer else {}
+            self.request('setup', width=canvas[0], height=canvas[1], mapping=mapping, source=source, **screen,
                          templates={str(k): v for k, v in (templates or {}).items()}, params=params or {},
                          variables=variables or {})
         except BaseException:
@@ -172,6 +174,32 @@ class LuaHost:
     def invoke(self, name, args=()):
         return self.request('invoke', name=name, args=list(args)).get('value')
 
+    def screen(self, capture=False):
+        """The words on the screen and, with capture, its picture as base64 PNG."""
+        view = self.request('screen')
+        image = None
+        if capture:
+            from miliastra.client.draw import render
+            image = base64.b64encode(render(view['paint'], view['width'], view['height'])[0]).decode('ascii')
+        return {'text': view['text'], 'image': image, 'width': view['width'], 'height': view['height']}
+
+    def inspect_text(self, name, expected, *, capture=False):
+        """Whether the screen shows every line of a text; the picture with capture."""
+        from miliastra.client.draw import check_drawing, render
+        view = self.request('screen')
+        snap = {'paint': view['paint'], 'canvasWidth': view['width'], 'canvasHeight': view['height']}
+        key = json.dumps(view['paint'], sort_keys=True)
+        if getattr(self, '_drawn', (None,))[0] != key:
+            self._drawn = (key, *render(view['paint'], view['width'], view['height']))
+        _, png, layouts = self._drawn
+        if issue := check_drawing(snap, [{'name': name, 'visible_text': expected}], png, layouts):
+            return {'issue': issue}
+        return {'width': view['width'], 'height': view['height'], 'image': base64.b64encode(png).decode('ascii') if capture else None}
+
+    def tap(self, x, y):
+        """Dispatch through the runtime's layout and pointer hit test."""
+        return self.request('tap', x=x, y=y)['target']
+
     def fire(self, path, family, event, data=None):
         self.request('fire', path=path, family=family, event=event, data=data or {})
 
@@ -190,6 +218,10 @@ class LuaHost:
 
     def packets(self):
         return self.request('packets')['packets']
+
+    def labels(self):
+        """Text of active visible controls. A semantic check, not a pixel or occlusion test."""
+        return self.request('labels')['labels']
 
     def state(self):
         return self.request('state')

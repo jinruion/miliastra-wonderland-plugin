@@ -19,7 +19,7 @@ SHARDS = ("host", "game", "core")
 def shard(module):
     if module in {"test_mcp_native_workflow", "test_agent_protocols", "test_native_entity_transform"}:
         return "host"
-    if module in {"test_game_existing", "test_game_systems", "test_play"}:
+    if module in {"test_game_existing", "test_game_systems", "test_play", "test_game_versions", "test_creator_journeys"}:
         return "game"
     return "core"
 
@@ -60,7 +60,7 @@ STATIC = ("site/*", "docs/*", ".github/*", "public-files.txt", "scripts/README.m
 # npm can include root README files even when package.json does not list them.
 NPM_INPUTS = (
     "package.json", "plugin.json", "cordis.patch.yml", "public-files.txt", "distribution.json",
-    "PUBLIC_SOURCES.json", "LICENSE", "THIRD_PARTY_NOTICES.md", "VISION.md", "vendor/beyond/native-canvas.json",
+    "PUBLIC_SOURCES.json", "LICENSE", "THIRD_PARTY_NOTICES.md", "VISION.md",
     ".gitignore", ".npmignore", "*/.npmignore", "scripts/*_release.py", "scripts/check_public_scope.py",
 )
 
@@ -70,6 +70,9 @@ MCP_CAPABILITIES = "test_mcp_native_workflow.NativeWorkflowTests.test_tool_metad
 SUITES = {
     f"{COMPONENT_TESTS} {MCP_CAPABILITIES}": ("miliastra/client/components.py", "miliastra/client/interfaces.py"),
     COMPONENT_TESTS: ("production_core.py", "miliastra/production/*", "game_*"),
+    "test_creator_journeys test_game_versions": ("game_*", "production_core.py", "miliastra/production/*", "miliastra/client/final.py",
+                              "authoring_io.py", "portable_*", "delivery_verify.py", "miliastra/native/*",
+                              "joint_simulator.py", "lua_host.*", "miliastra/play/*"),
     "test_game_existing": ("game_existing.py", "game_read.py", "game_update.py", "game_build.py", "miliastra/native/*"),
     "test_game_systems": ("game_systems.py", "game_rules.py", "game_build.py", "game_changes.py", "game_update.py"),
     "test_playtest test_interfaces": ("playtest*", "preview_player*", "qianxing_playtest.py", "miliastra/client/observations.py"),
@@ -77,7 +80,7 @@ SUITES = {
     "test_playtest test_game_build test_interfaces": ("miliastra/client/regressions.py",),
     "test_client_types test_chinese_lookup": ("miliastra/client/luals.py", "miliastra/client/check.py"),
     "test_chinese_lookup": ("knowledge*", "platform-sources.json", "capabilit*"),
-    "test_beyond_native test_playtest": ("beyond*",),
+    "test_playtest test_release_behaviors test_client_types": ("client_preview.py", "client_worker.mjs", "miliastra/client/runtime/*", "miliastra/client/draw.py", "miliastra/client/ui_tree.py"),
     "test_log_diagnostics": ("log_diagnostics.py",),
     "test_ui_gia test_upstream_tools": ("miliastra/native/ui_gia.py",),
     "test_upstream_tools test_native_entity_transform test_native_lint": ("scene_pixel_art.py",),

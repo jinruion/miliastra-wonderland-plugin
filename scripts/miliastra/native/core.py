@@ -26,6 +26,9 @@ from authoring_io import sha, read_json, schema, resolve, write_json
 from node_table import SIDES, catalogue as node_catalog, fill, nodes, specialisations, type_number
 
 
+STRUCTURE_RESOURCES = (29, 37)
+
+
 def get(b, n, w=2, default=None):
     return unique(fields(b), n, w, default)
 
@@ -167,7 +170,8 @@ def model_from_container(header, root) -> dict[str, Any]:
                 }
             )
             structure_wrapper = get(unit, 22)
-            if structure_wrapper is not None or get(unit, 5, 0) == 29:
+            # 29 is a structure, 37 a structure kept in a save (its body says 2=2 and each member 4=4).
+            if structure_wrapper is not None or get(unit, 5, 0) in STRUCTURE_RESOURCES:
                 structure = get(structure_wrapper or b'', 1)
                 if structure is None:
                     raise ValueError('Unsupported GIA structure wrapper')
@@ -177,7 +181,7 @@ def model_from_container(header, root) -> dict[str, Any]:
                     get(locator, 3, 0),
                     get(locator, 4, 0),
                     get(unit, 5, 0),
-                ) != (1, 15, sid, 29) or sid is None:
+                )[:3] != (1, 15, sid) or get(unit, 5, 0) not in STRUCTURE_RESOURCES or sid is None:
                     raise ValueError('GIA structure resource identity mismatch')
                 structs.append(structure)
             wrapper = get(unit, 14)
@@ -974,7 +978,8 @@ def apply(data, spec, base, *, bindings=None):
     from miliastra.native.cameras import CAMERA_EDITS
     from miliastra.native.components import COMPONENT_EDITS
     from miliastra.native.creatures import CREATURE_EDITS
-    from miliastra.native.instances import follow_templates
+    from miliastra.native.instances import follow_templates, variable_effects
+    from miliastra.native.changes import protected_bytes
     from miliastra.native.level_rules import LEVEL_EDITS
     from miliastra.native.scanning import SCAN_EDITS
     from miliastra.native.skills import SKILL_EDITS
@@ -1001,6 +1006,7 @@ def apply(data, spec, base, *, bindings=None):
         'add_scene_points',
         'add_point_light',
         'add_native_movers',
+        'retime_path_mover',
         'set_native_preset_state',
         'append_client_ui',
         'bind_client_lua',
@@ -1377,19 +1383,18 @@ def apply(data, spec, base, *, bindings=None):
         logs.append({'op': kind, **detail})
     data = follow_templates(reached, data)
     checked = container(data)[1]
-    if 5 not in allowed and unique(before, 4, default=b'') != unique(checked, 4, default=b''):
-        # A template edit reaches the units already placed, and nothing else may change them.
-        original = set_section(data, 5, unique(before, 5, default=b''))
-        if follow_templates(input_data, original) == data:
-            checked = container(original)[1]
-    if [r for n, w, v, r in before if n not in allowed] != [
-        r for n, w, v, r in checked if n not in allowed
-    ]:
+    effects = variable_effects(before, checked, logs)
+    if not protected_bytes(input_data, data, allowed)['unchanged']:
+        fields_changed = sorted(n for n in {row[0] for row in before + checked} if n not in allowed
+                                and [r[3] for r in before if r[0] == n] != [r[3] for r in checked if r[0] == n])
         raise DiagnosticError(
             'native.protected_bytes_changed',
-            'Protected bytes changed',
+            'Protected bytes changed. 修改会影响未授权的已摆放对象，请核对联动范围。'
+            if 5 in fields_changed else 'Protected bytes changed',
             phase='result',
             allowed_top_level_fields=allowed,
+            unexpected_top_level_fields=fields_changed,
+            instance_changes=effects,
         )
     report = audit(data, spec.get('strict_audit', True))
     if report['status'] != 'passed':
@@ -1422,6 +1427,8 @@ def apply(data, spec, base, *, bindings=None):
         'protected_fields_unchanged': True,
         'sha256': sha(data),
     }
+    if effects:
+        result['instance_changes'] = effects
     if bindings.ids:
         result['bindings'] = bindings.payload()
     if layout_bindings.ids:

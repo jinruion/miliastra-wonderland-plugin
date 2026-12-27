@@ -1,7 +1,6 @@
 """Actual execution prerequisites and source-bound capability evidence."""
 
 import importlib.util, importlib.metadata, json, os, shutil, sys, subprocess
-from beyond_native import native_canvas_supported
 from pathlib import Path
 from authoring_io import PLUGIN, canonical, inventory, read_json, sha, sha_file
 from miliastra.mcp.bridge import BUILTIN_OPERATIONS, OPERATIONS, project_context
@@ -201,6 +200,7 @@ SUPPORT = {
             'set_decoration',
             'append_decorations',
             'add_box_trigger',
+            'set_box_trigger',
             'set_linear_motion',
             'place_static_scene',
             'duplicate_entities',
@@ -222,6 +222,9 @@ SUPPORT = {
             'set_level_settings',
             'set_native_teams',
             'native_unit_status',
+            'native_picture',
+            'retime_path_mover',
+            'add_native_movers',
             'native_camera',
             'native_leaderboard',
             'native_achievement',
@@ -237,6 +240,7 @@ SUPPORT = {
             'native_economy_binding',
             'create_native_drop',
             'add_native_global_timer',
+            'set_player_countdown',
             'native_hud',
             'set_native_hud_control',
             'append_client_ui',
@@ -379,8 +383,7 @@ SUPPORT = {
         },
         'studio': {
             'entry': 'simulate preview / play / review',
-            'commit': '2f88c2a5872d46fda3a48b924a037601d9fc2d7b',
-            'dependency': 'pinned Canvas for Windows x64 or Linux x86_64 (glibc); Node 22+',
+            'dependency': 'Node 22+ and Pillow. Interactive play also needs Tcl/Tk and a graphical desktop.',
             'gil_controls': ['container', 'text', 'area', 'button'],
             'rendering': 'software PNG',
             'production_binding': '@level final GIL and SHA256',
@@ -537,6 +540,9 @@ CAPABILITY_GROUPS = {
         'scripts/miliastra/mcp/bridge.py',
         'scripts/miliastra/mcp/workspace.py',
         'scripts/mcp_worker.py',
+        'scripts/game_draft.py',
+        'samples/creator-demos/moon/game.json',
+        'samples/creator-demos/moon/moon.lua',
         'scripts/capability_index.py',
         'scripts/capability-layers.json',
         'scripts/capabilities.py',
@@ -617,18 +623,25 @@ CAPABILITY_GROUPS = {
         'scripts/lua_host.py',
         'scripts/lua_host.mjs',
         'scripts/joint_simulator.py',
-        'scripts/beyond_backend.py',
         'scripts/log_diagnostics.py',
         'scripts/runtime_rectangle_mount.lua',
-        'scripts/beyond-revision.json',
-        'scripts/beyond_gil.py',
-        'scripts/beyond_worker.mjs',
+        'scripts/client_preview.py',
+        'scripts/client_worker.mjs',
+        'scripts/miliastra/client/ui_tree.py',
+        'scripts/miliastra/client/draw.py',
+        'scripts/miliastra/client/runtime/vm.mjs',
+        'scripts/miliastra/client/runtime/runtime.mjs',
+        'scripts/miliastra/client/runtime/tween.mjs',
+        'scripts/miliastra/client/runtime/layout.mjs',
+        'scripts/miliastra/client/runtime/paint.mjs',
+        'scripts/miliastra/client/runtime/session.mjs',
+        'scripts/miliastra/client/runtime/api.json',
+        'scripts/miliastra/client/runtime/lua/lua.wasm',
         'scripts/preview_player.py',
         'scripts/preview_player.mjs',
         'scripts/playtest_session.py',
         'scripts/playtest_session.mjs',
         'scripts/playtest_review.html',
-        'vendor/beyond/bundle.json',
     ),
     'gil': (
         'scripts/level_inventory.py',
@@ -774,6 +787,7 @@ def capability_snapshot(legacy_files, compare):
 
 
 def doctor(compare=None):
+    from miliastra.mcp.workspace import creation_route
     node = shutil.which('node')
     node_version = None
     if node:
@@ -876,9 +890,18 @@ def doctor(compare=None):
         'scripts/miliastra/play/timers.py',
         'scripts/miliastra/play/values.py',
         'scripts/miliastra/play/world.py',
-        'scripts/beyond_gil.py',
-        'scripts/beyond_backend.py',
-        'scripts/beyond_worker.mjs',
+        'scripts/client_preview.py',
+        'scripts/client_worker.mjs',
+        'scripts/miliastra/client/ui_tree.py',
+        'scripts/miliastra/client/draw.py',
+        'scripts/miliastra/client/runtime/vm.mjs',
+        'scripts/miliastra/client/runtime/runtime.mjs',
+        'scripts/miliastra/client/runtime/tween.mjs',
+        'scripts/miliastra/client/runtime/layout.mjs',
+        'scripts/miliastra/client/runtime/paint.mjs',
+        'scripts/miliastra/client/runtime/session.mjs',
+        'scripts/miliastra/client/runtime/api.json',
+        'scripts/miliastra/client/runtime/lua/lua.wasm',
         'scripts/preview_player.py',
         'scripts/preview_player.mjs',
         'scripts/playtest_session.py',
@@ -900,9 +923,8 @@ def doctor(compare=None):
         'scripts/miliastra/production/logic.py',
         'scripts/miliastra/production/checks.py',
         'scripts/miliastra/production/deliver.py',
-        'vendor/beyond/bundle.json',
     )
-    return {
+    report = {
         'schema': 2,
         'status': status,
         'project_context': project_context(
@@ -922,18 +944,12 @@ def doctor(compare=None):
             'error': imports.stderr[-1500:] if imports.returncode else None,
         },
         'pillow': importlib.util.find_spec('PIL') is not None,
-        'lua_runtime': node_supported and (PLUGIN / 'vendor/beyond/client/lua-runtime/wasm/lua53.wasm').is_file(),
-        'beyond': {
-            'bundled': (PLUGIN / 'vendor/beyond/bundle.json').is_file(),
-            'platform': '客户端 Lua 可独立运行。Beyond 画布支持 Windows x64 和 Linux x86_64（glibc）。',
-            'studio': native_canvas_supported() and node_supported,
-            'requires': 'Node 22+',
-            'integrity': 'checked_on_run',
-            'runtime': 'not_checked',
-        },
+        'lua_runtime': node_supported and (PLUGIN / 'scripts/miliastra/client/runtime/lua/lua.wasm').is_file(),
         'mcp_host_loading': 'not_checked',
         'global_configuration_changed': False,
     }
+    report['creation'] = creation_route(report, report['project_context'])
+    return report
 
 
 def capabilities_summary():
@@ -948,6 +964,8 @@ def capabilities_summary():
         'version': read_json(PLUGIN / 'plugin.json')['version'],
         'platform_versions': list(read_json(CATALOGUE)['profiles']),
         'component_library': library_summary(),
+        'start': 'doctor',
+        'scope': '插件提供的操作目录。实际可用范围取决于本次工程授权和自测。',
         'tasks': tasks,
         'task_labels': {name: task['label'] for name, task in TASK_ENTRYPOINTS.items()},
         'other_tools': [tool for tool in OPERATIONS if tool not in routed],

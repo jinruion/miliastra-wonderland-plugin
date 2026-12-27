@@ -1,5 +1,4 @@
-"""Show a local Lua/Canvas session and relay desktop pointer events to it."""
-import base64
+"""Show a local screen session and relay desktop pointer events to it."""
 import io
 import json
 import queue
@@ -24,11 +23,11 @@ def play_window(command, env, *, record=None):
         from tkinter import filedialog, ttk
         from PIL import Image, ImageTk
     except ImportError as exc:
-        raise ValueError('鼠标试玩需要带 Tcl/Tk 的 Python 和图形桌面。无桌面时可用 simulate preview 回放。') from exc
+        raise ValueError('鼠标试玩需要带 Tcl/Tk 的 Python 和图形桌面。无桌面时可用 simulate preview 生成预览。') from exc
     try:
         window = tk.Tk()
     except tk.TclError as exc:
-        raise ValueError(f'无法打开本地试玩窗口。无桌面时可用 simulate preview 回放。{exc}') from exc
+        raise ValueError(f'无法打开本地试玩窗口。无桌面时可用 simulate preview 生成预览。{exc}') from exc
     window.title('千星奇域 · 软件试玩')
     window.resizable(False, False)
     canvas = tk.Canvas(window, width=480, height=270, background='#20242b', highlightthickness=0)
@@ -173,7 +172,9 @@ def play_window(command, env, *, record=None):
                         return
                     if frame:
                         size = (frame['width'], frame['height'])
-                        with Image.open(io.BytesIO(base64.b64decode(frame['png']))) as raster:
+                        from miliastra.client.draw import render
+                        png, _ = render(frame['paint'], *size, background=(24, 26, 31, 255))
+                        with Image.open(io.BytesIO(png)) as raster:
                             raster.thumbnail(limit, Image.Resampling.LANCZOS)
                             image = ImageTk.PhotoImage(raster, master=window)
                         canvas.configure(width=image.width(), height=image.height())

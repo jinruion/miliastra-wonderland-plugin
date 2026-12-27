@@ -363,6 +363,9 @@ class Report:
         if deaf:
             names = '」「'.join(sorted(deaf)[:6])
             self.add('error', 'no_pointer', f'脚本等着点击「{names}」，但是外层容器一直没有打开 showCursor，点不到')
+        unfit = set().union(*(screen.unfit for screen in screens))
+        if unfit:
+            self.add('warning', 'text_overflow', f"界面上「{'」「'.join(sorted(unfit)[:6])}」的文字在框里没排下，玩家看到的会被截断")
 
     def _failing(self):
         rows, reading = {}, self.reading
@@ -474,6 +477,9 @@ def told(report):
     for row in report['problems']:
         if row['level'] != 'note' and row['kind'] != 'unreached_ending' and not row.get('before'):
             lines.append(f"{'错误' if row['level'] == 'error' else '注意'}：" + (f"{row['where']}，" if row.get('where') else '') + row['text'])
+    passed = [row['name'] for row in report.get('routes', ()) if row['status'] == 'passed']
+    if passed:
+        lines.append(f"路线：{'、'.join(f'「{name}」' for name in passed[:6])}{f' 等 {len(passed)} 条' if len(passed) > 6 else ''}走通了")
     old = sum(row['level'] != 'note' and bool(row.get('before')) and row['kind'] != 'unreached_ending' for row in report['problems'])
     small = sum(row['level'] == 'note' and not row.get('before') for row in report['problems'])
     if old:

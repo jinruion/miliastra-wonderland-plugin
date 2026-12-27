@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from authoring_io import read_json, resolve
-from game_rules import (COUNTDOWN, CREATED, ENTER, HIT, KIND, LEAVE, MINE, OPTION, SEQUENCE, TEAM, Book, World, vector)
+from game_history import BASELINE, validate_intent
+from game_rules import (COUNTDOWN, CREATED, ENTER, HIT, KIND, LEAVE, MINE, MOTION_STOP, OPTION, SEQUENCE, TEAM, Book, World, vector)
 
 
 def schema(value: Any, allowed: tuple, required: tuple = (), label: str = '游戏描述') -> None:
@@ -77,18 +78,23 @@ def _key(value: Any, label: str) -> str:
     return value
 
 
-def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None) -> dict[str, Any]:
+def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None, *,
+           candidate: dict[str, Any] | None = None) -> dict[str, Any]:
     """Write the staged configs for a game description into source_dir and return the job. `earlier` is what the previous build was made from."""
     path = Path(path).resolve()
     base = path.parent
-    game = read_json(path)
+    game = read_json(path) if candidate is None else candidate
     original = json.loads(json.dumps(game))
     from game_play import checked_goals
+    from miliastra.play.routes import checked
     from game_systems import BEHAVIOUR_PARTS, SECTIONS, Systems, look_up, music_seconds
 
-    schema(game, ('schema', 'name', 'scene', 'existing', 'spawn', 'players', 'behaviors', 'rules', 'logic', 'signals', 'ui', 'goals', *SECTIONS), ('schema', 'name'))
+    validate_intent(game.get('intent', {}))
+    schema(game, ('schema', 'name', 'intent', 'routes', 'scene', 'existing', 'spawn', 'players', 'behaviors', 'rules', 'logic', 'signals', 'ui', 'goals', *SECTIONS), ('schema', 'name'))
     if 'goals' in game:
         checked_goals(game['goals'])
+    if 'routes' in game:
+        checked(game['routes'])
     if not isinstance(game['name'], str) or not game['name'].strip():
         raise ValueError('游戏描述需要 name')
     out = Path(source_dir)
@@ -121,6 +127,8 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
         scene_base = base
     if not isinstance(scene, dict) or not isinstance(scene.get('objects', []), list):
         raise ValueError('scene 须是布局对象或布局文件路径')
+    if scene.get('version', VERSION) != VERSION or scene.get('mode', MODE) != MODE:
+        raise ValueError(f'场景仅支持 {VERSION} {MODE}，无法保留指定的场景版本或模式')
     scene = {k: v for k, v in scene.items() if k not in ('schema', 'version', 'mode', 'name')}
     # The ground belongs to the scene; the sky and the lights are records of the level.
     around = scene.get('environment', {})
@@ -159,8 +167,12 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
     for row in existing.get('graphs', []):
         schema(row, ('name', 'source', 'composite'), ('name',), 'existing.graphs')
         # A description kept away from its files leaves the graphs as they were.
-        if 'source' in row and resolve(base, row['source']).is_file():
-            _copy(resolve(base, row['source']), out / 'graphs' / Path(row['source']).name)
+        if 'source' in row:
+            src = resolve(base, row['source'])
+            if not src.is_file() and earlier:
+                src = earlier / 'graphs' / src.name
+            if src.is_file():
+                _copy(src, out / 'graphs' / src.name)
     taken_graphs = {row['name'] for row in existing.get('graphs', []) if not row.get('composite')}  # new logic avoids these names
 
     def fresh(name: str) -> str:
@@ -193,7 +205,9 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
     # Static scenery cannot carry triggers or logic in the editor. An object that has a behaviour
     # becomes its own one-part element, placed where it stood, so it can.
     acting = {b.get('object') for b in game.get('behaviors', []) if isinstance(b, dict)} - {None}
+    acting.update(o['key'] for o in scene.get('objects', []) if isinstance(o, dict) and 'motion' in o and 'key' in o)
     converted = []
+    dimensions = None
     for obj in scene.get('objects', []):
         if not isinstance(obj, dict) or obj.get('key') not in acting or 'model' in obj:
             continue
@@ -204,6 +218,16 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
             raise ValueError(f'元件名 {element} 已被占用')
         part = {k: obj[k] for k in ('shape', 'template_id', 'scale', 'color', 'opacity', 'blend', 'solid', 'rotation_deg')
                 if k in obj}
+        if 'size_m' in obj:
+            from miliastra.native.model_gia import model_id
+            from resource_catalogue import catalogue
+            from scene_authoring import object_scale
+
+            if dimensions is None:
+                resources = catalogue(VERSION, [resolve(scene_base, p) for p in scene.get('catalogues', [])],
+                                      include_model_candidates=True)
+                dimensions = {row['id']: row for row in resources['resources'] if row['type'] == 'model'}
+            part['scale'] = object_scale(obj, dimensions.get(model_id(obj, obj['key']), {}))
         model_spec['elements'].append({'key': element, 'name': obj.get('name', obj['key']), 'parts': [part]})
         element_keys.add(element)
         placed = {k: obj[k] for k in ('key', 'name', 'position_m', 'motion') if k in obj}
@@ -296,7 +320,7 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
 
     # Behaviours: what one element (every placement of it) or one placed object does.
     rules: list[tuple[str, int, str, dict[str, Any], str, bool]] = []
-    HEARD = ('on_enter', 'on_leave', 'options', 'on_hit', 'on_defeated')
+    HEARD = ('on_enter', 'on_leave', 'options', 'on_hit', 'on_defeated', 'on_motion_stop')
     for i, item in enumerate(game.get('behaviors', []), 1):
         label = f'behaviors[{i}]'
         schema(item, ('element', 'object', 'trigger', 'logic', *HEARD, *BEHAVIOUR_PARTS), (), label)
@@ -369,6 +393,20 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
                          'element': creature_keys | {key for key, _, _, heard, _, _ in rules if 'on_defeated' in heard}})
     world.music_seconds, world.riding = music_seconds, systems.riding
     world.pictures = {op['key'] for op in systems.after if op['op'] == 'native_picture'}
+    # A single component is shared by every placement of the same element.
+    # Resolve its name the same way as the native scene writer.
+    moving = {}
+    for obj in scene.get('objects', []):
+        if 'motion' in obj:
+            from miliastra.native.motion import mover
+            if not all(obj.get(k) for k in ('key', 'model', 'name')):
+                raise ValueError('运动物件需要 key、name 和可用的模型')
+            mover(obj['motion'], obj['name'], obj['key'] + '.motion')
+            moving[obj['model']] = obj
+    for obj in scene.get('objects', []):
+        motion = moving.get(obj.get('model'))
+        if motion and motion['motion'].get('active', True) is False:
+            world.motions[obj['key']] = motion['name']
     listed_rules = game.get('rules', [])
     if not isinstance(listed_rules, list):
         raise ValueError('rules 须是列表，每项写 when 和 do')
@@ -383,7 +421,7 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
     for key, section, ref, heard, label, by_player in rules:
         ident = re.sub(r'[^0-9A-Za-z_]', '_', key)
 
-        def answer(event: tuple, part: str, title: str, actions: Any, visitor: str, *, test: str | None = None, player: bool = True) -> None:
+        def answer(event: tuple, part: str, title: str, actions: Any, visitor: str | None, *, test: str | None = None, player: bool = True) -> None:
             sheet = book.sheet(f'{key}/{part}', f'{key}{title}', key)
             mounted[f'{key}/{part}'] = (f'logic/rules/{ident}-{digest(key)}-{part}.py', f'game_rule_{section}_{ident}', section, ref)
             opening = None if player else []
@@ -393,6 +431,13 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
             answer(ENTER, 'enter', '进入规则', heard['on_enter'], '进入者实体', player=by_player)
         if 'on_leave' in heard:
             answer(LEAVE, 'leave', '离开规则', heard['on_leave'], '离开者实体', player=by_player)
+        if 'on_motion_stop' in heard:
+            element = ref.removeprefix('template:')
+            if element not in moving:
+                raise ValueError(f'{label}.on_motion_stop 需要给元件设置 motion')
+            name = json.dumps(moving[element]['name'], ensure_ascii=False)
+            answer(MOTION_STOP, 'motion_stop', '运动结束规则', heard['on_motion_stop'], None,
+                   player=False, test=f'运动器名称 == {name}')
         for n, option in enumerate(heard.get('options', []), 1):
             answer(OPTION, 'option', '选项规则', option['do'], '选择者实体', test=f'选项卡序号 == {n}')
         if 'on_hit' in heard:
@@ -411,7 +456,7 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
                 places += [f'if 序号 == {slot}:', f'    设置自定义变量(self.game, 目标实体=玩家, 变量名="{TEAM}", 变量值={number}, 是否触发事件=False)']
         for slots, position, rotation in systems.starts:
             for slot in slots:
-                places += [f'if 序号 == {slot}:', f'    传送玩家(self.game, 玩家实体=玩家, 目标位置={vector(position)}, 目标旋转={vector(rotation)})']
+                places += [f'if 序号 == {slot}:', f'    传送玩家_超限(self.game, 玩家实体=玩家, 目标位置={vector(position)}, 目标旋转={vector(rotation)})']
         book.player().on(*CREATED, MINE, None, places)
     for skill, slot in systems.slots:
         book.character().on(*CREATED, ['玩家 = 获取角色归属的玩家实体(self.game, self.owner_entity)'], None, [
@@ -441,9 +486,10 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
         graph_names[relative] = _graph_name(out / relative)
         graphs.append({'source': relative, 'scope': 'server'})
         mounts.append({'graph_name': graph_names[relative], 'section': section, 'entity_id': {'ref': ref}})
-    if world.uses_sequence and SEQUENCE not in declared:
-        extra = {'name': SEQUENCE, 'type': 'integer', 'default': 0}
-        row = next((op for op in operations if op['op'] == 'add_native_variables' and 'template_id' in op), None)
+    for sequence in sorted(world.sequences - set(declared)):
+        extra = {'name': sequence, 'type': 'integer', 'default': 0}
+        row = next((op for op in operations if op['op'] == 'add_native_variables'
+                    and op.get('template_id') == {'ref': 'template:player'}), None)
         if row is None:
             operations.insert(0, {'op': 'add_native_variables', 'template_id': {'ref': 'template:player'},
                                   'variables': [extra]})
@@ -497,8 +543,6 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
             _write(out / 'play-regressions.json', ui['regressions'])
         if 'render_checks' in ui:
             _write(out / 'play-render-checks.json', ui['render_checks'])
-        if 'regressions' in ui and 'components' not in ui:
-            raise ValueError('ui.regressions 按组件实例核对，需要 ui.components')
         if ('script' in ui) == ('labels' in ui):
             raise ValueError('ui 写 labels（随信号更新的文字），或写 script（自己的 Lua 界面），二选一')
         if ('components' in ui or 'wiring' in ui) and 'script' not in ui:
@@ -509,7 +553,9 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
             if 'templates' in ui or 'templates_as' in ui:
                 raise ValueError('ui.labels 自动生成控件模板，不需要 templates')
             signal_rows = {row['name']: row for row in game.get('signals', []) if isinstance(row, dict)}
-            code, made = screen_script(ui['labels'], signal_rows, {v['name']: v.get('default', 0) for v in variables})
+            # A shared counter can be visible before the first server message.
+            initial = {v['name']: v.get('default', 0) for v in [*variables, *level_variables]}
+            code, made = screen_script(ui['labels'], signal_rows, initial)
             (out / 'ui').mkdir(parents=True, exist_ok=True)
             (out / 'ui' / 'screen.lua').write_text(code, encoding='utf-8')
             ui = {'script': None, 'templates': made, 'templates_as': 'SCREEN'}
@@ -550,9 +596,9 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
     if (out / 'play-case.json').is_file():
         # The playtest case and regression cases run on the finished level, every build.
         _write(out / 'play.json', play_spec(out, '@level', '@level'))
-        job['beyond'] = {'spec': 'play.json'}
+        job['screen'] = {'spec': 'play.json'}
         if (out / 'ui' / 'component-map.json').is_file():
-            job['beyond']['component_map'] = 'ui/component-map.json'
+            job['screen']['component_map'] = 'ui/component-map.json'
     if scene.get('objects') or scene.get('builder') or scene.get('environment'):
         job['scene'] = {'spec': 'scene.json'}
     if operations:
@@ -600,38 +646,33 @@ def _normalized(game: dict[str, Any], base: Path, scene_base: Path, copied: dict
         game['logic'] = logic(game['logic'])
     if isinstance(game.get('ui'), dict) and 'script' in game['ui']:
         game['ui']['script'] = local(game['ui']['script'], base)
+    for item in game.get('ui', {}).get('hud', []):
+        if 'picture' in item:
+            item['picture'] = local(item['picture'], base)
     return game
 
 
 def build(path: str | Path, out: str | Path, *, evidence: dict[str, Any] | None = None) -> dict[str, Any]:
     """Expand a game description into OUT/source and produce the level into OUT/level."""
+    from authoring_io import output_directory
+    from game_delivery import seal
     from game_play import trial
     from miliastra.production import produce
 
-    out = Path(out).resolve()
-    if out.exists():
-        raise ValueError('输出目录已存在，请指定新目录：' + str(out))
     if read_json(Path(path)).get('existing'):
         raise ValueError('这份描述来自读回的关卡（含 existing），请用 game update 把改动写回那个关卡')
-    source = out / 'source'
-    try:
+    with output_directory(out) as stage:
+        source = stage / 'source'
         expand(path, source)
-        report = produce(source / 'job.json', out / 'level', evidence)
-    except BaseException:
-        # Nothing half-made stays behind, so the same folder can be used again once the mistake is fixed.
-        import shutil
-        shutil.rmtree(out, ignore_errors=True)
-        raise
-    keep_baseline(source, out / 'level')
-    report['game'] = {'schema': SCHEMA, 'description': str(Path(path).resolve()), 'source': 'source',
-                      'level': 'level/level.gil', 'preview': 'level/scene/preview.html'}
-    if write_play(source, out / 'level'):
-        report['game']['play'] = 'level/play.json'
-    report['trial'] = trial(out / 'level' / 'level.gil', read_json(source / 'game.json').get('goals'))
-    return report
-
-
-BASELINE = 'built-source.zip'
+        report = produce(source / 'job.json', stage / 'level', evidence)
+        keep_baseline(source, stage / 'level')
+        report['game'] = {'schema': SCHEMA, 'description': 'source/game.json', 'source': 'source',
+                          'level': 'level/level.gil', 'preview': 'level/scene/preview.html'}
+        if write_play(source, stage / 'level'):
+            report['game']['play'] = 'level/play.json'
+        game = read_json(source / 'game.json')
+        report['trial'] = trial(stage / 'level' / 'level.gil', game.get('goals'), game.get('routes'))
+        return seal(stage, report)
 
 
 def _existing_records(files: Any, base: Path, out: Path, earlier: Path | None) -> dict[str, set[str]]:
@@ -688,8 +729,7 @@ def play_spec(source: Path, gil: str, digest: str) -> dict[str, Any]:
     case = read_json(source / 'play-case.json') if (source / 'play-case.json').is_file() else {
         'format': 'qxqy-autotest', 'version': 1, 'name': '开局', 'events': [], 'asserts': []}
     play = {'schema': 2,
-            'gil': {'source': gil, 'sha256': digest, 'root_guid': root, 'canvas': 'pc-16-9',
-                    'template_names': [t['name'] for t in spec.get('templates', [])]},
+            'gil': {'source': gil, 'sha256': digest, 'root_guid': root, 'canvas': 'pc-16-9'},
             'scripts': [{'source': gil, 'sha256': digest, 'mapping': mapping, 'control_guid': root,
                          'path': Path(mapping).stem}],
             'case': case}

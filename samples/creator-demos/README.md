@@ -2,7 +2,9 @@
 
 跟着下面的例子，用中文和 AI 对话完成千星奇域的常见制作任务。每个例子都给了可以直接发送的请求和应该看到的结果。
 
-开始前先[安装插件](../../docs/installation.md)。只查节点不需要准备文件；做关卡或素材时，把样例文件复制到已授权的工程目录，并准备一个单独的输出目录。 [工程绑定](../../docs/runtime-environment.md#连接-mcp-或切换工程)
+先[安装插件](../../docs/installation.md)，打开一个空文件夹或你想改的作品。把需求告诉 AI，让它在新副本里完成制作和检查。想了解本地目录权限时可看[工程绑定](../../docs/runtime-environment.md#连接-mcp-或切换工程)。
+
+## 更多例子
 
 | 想做什么 | 准备什么 | 能看到什么 |
 | --- | --- | --- |
@@ -17,5 +19,5 @@
 
 | 样例 | 用途 |
 | --- | --- |
-| [按钮点击预览](../beyond-button/README.md) | 不开编辑器，离线模拟点击一个按钮，查看预览画面和 Lua 日志。 |
+| [按钮点击预览](../screen-button/README.md) | 不开编辑器，离线模拟点击一个按钮，查看预览画面和 Lua 日志。 |
 | [信号协议输入](../../references/workflows/protocol-v2.md) | 把[有序命令](../protocol/ordered.json)或[状态快照](../protocol/snapshot.json)当作制作配置的输入。 |

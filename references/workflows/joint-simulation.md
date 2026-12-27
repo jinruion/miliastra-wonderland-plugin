@@ -24,6 +24,40 @@ python scripts/qianxing.py simulate run SCENE.json --timeout 30 --out NEW_REPORT
 }
 ```
 
+## 先看看玩家的画面
+
+AI 可以在指定时刻加入 `{"op":"screen","client":1}`。MCP `simulate` 返回最近两张观察图，一次最多取十二张。让 AI 从看得到的图案选择点位，再加 `tap` 和 `expect` 分别检查实际命中和文字绘制。只观察没有断言时保留未验收状态。画面列表中的文字可能被遮挡，不单独作为可见性证明。
+
+## 从最终关卡点到保存结果
+
+需要判断「我退出再回来还能接上吗」时，先把界面、生成的存档图和检查场景放入同一次制作。下面是灯塔值班的片段。完整的两人故障实验见[灯塔回归](../../scripts/test_creator_journeys.py)。
+
+```json
+{
+  "schema": 2,
+  "clients": [{"id":1,"source":"@level","mapping":"watch.lua"}],
+  "server": {"source":"@level"},
+  "steps": [
+    {"op":"tick","dt":0.03},
+    {"op":"expect","client":1,"path":"text","control":"记录","equals":"值班 0 次"},
+    {"op":"tap","client":1,"x":930,"y":450,"hit":"值班"},
+    {"op":"tick","dt":0.03},
+    {"op":"expect","client":1,"path":"text","control":"记录","equals":"值班 1 次"},
+    {"op":"settle"},
+    {"op":"reenter"},
+    {"op":"restart_client","client":1},
+    {"op":"tick","dt":0.03},
+    {"op":"expect","client":1,"path":"text","control":"记录","equals":"值班 1 次"}
+  ]
+}
+```
+
+- `tap` 从画布左下角按坐标点击，`hit` 可要求命中特定的动态控件。支持 1600×900 和 1280×720。它通过最终 GIL 的默认布局、动态模板、挂载脚本及随包 Studio 的点击检测运行。多脚本或多个生效界面无法唯一定位时拒绝推断。需要画布依赖，首次可能下载。带服务端的画面和逻辑必须来自同一关卡。
+- `expect` 在当前步骤检查可见文字或实体状态。带 `tap` 时，非空普通文本还检查行布局，并逐行去掉文字比较绘制结果。这能发现整行遮挡、透明和溢出。局部遮挡、手机上的可读性、系统界面与引擎行为仍需另验。单独调用 `cursor` 或 `invoke` 不证明实际点击可达。
+- `restart_client` 销毁该客户端的 Lua 实例，用同一份源码、模板和当前选定变量重新启动。先让在途消息送达或明确丢弃。`settle` 结束这一场并留下每名玩家的数据，`reenter` 从现在起开新的一场，玩家带着留下的数据进来，只在模型里操作。需要检查双方隔离时，给第二名玩家也加入操作和结果。模拟首次丢包时可指定 `target`，否则每个来源、目标及消息名组合各自计次。
+- 只从本次成品读取、实际按坐标操作且通过画面检查时，`produce` 还会保存 `replay.html`。这是合成场景的关键画面回放。只包含画面、检查到的文字和定位信息，不含脚本或工作区路径。达到 80 幕或图像预算时会提示后续省略。反馈在页面内临时保留，按复制按钮才写入剪贴板。界面绘制出的内容会进入回放，测试数据应使用虚构值。
+- 对话交付时给出 `continuation.replay.path`「看操作回放」。AI 收到意见后按版本标记匹配关卡摘要，在 `simulation.json` 的 `keyframes` 按幕次定位 `step` 和玩家，改副本后重跑同一场景及保留项。
+
 ## 客户端和关卡
 
 `clients` 的每一项写 `id` 和 `source`，`source` 是 Lua 文件或 GIL。GIL 里有几个脚本时用 `mapping` 选，另可写 `canvas`、`params`。第几项就是第几个玩家，也可以用 `player` 指定。每个客户端有自己的 Lua 5.3.6 运行时，需要 Node 22。
