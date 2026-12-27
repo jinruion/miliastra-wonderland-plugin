@@ -1,13 +1,13 @@
 # 工作原理
 
-插件由 4 个 Skill、一个本地 stdio MCP 服务和同源的 CLI 组成。AI 理解委托、决定玩法并编写实现。插件负责读取实际关卡、编译、保护原件、执行操作和核对成品。支持的作品可以在本机先玩一局，直接把感受告诉 AI。这一页也是贡献者了解代码分工的起点。
+插件由一个 Skill、一个本地 stdio MCP 服务和同源的 CLI 组成。AI 理解委托、决定玩法并编写实现。插件负责读取实际关卡、编译、保护原件、执行操作和核对成品。支持的作品可以在本机先玩一局，直接把感受告诉 AI。这一页也是贡献者了解代码分工的起点。
 
 [返回首页](../README.md) · [文档目录](README.md) · [本地 MCP 服务](mcp.md) · [源码索引](../scripts/README.md)
 
 ```mermaid
 flowchart LR
   U["中文需求"] --> C["AI 客户端<br>ChatGPT/Codex · Claude · DSH"]
-  C -- 读取 --> S["4 个 Skill<br>平台规则与流程"]
+  C -- 读取 --> S["Skill<br>平台规则与流程"]
   C -- stdio MCP --> M["本地工具<br>查询 · 编译 · 审阅 · 预览"]
   M --> O["新版本<br>原件与草稿保留"]
   O --> P["本机试玩或回放"]
@@ -17,7 +17,7 @@ flowchart LR
 
 ## 一套实现，两个入口
 
-MCP 工具（[`scripts/miliastra/mcp`](../scripts/miliastra/mcp)）和 CLI（[`scripts/qianxing.py`](../scripts/qianxing.py)）调用同一套领域代码，参数校验和结果结构一致。任务路由由 MCP `capabilities` 和 `qianxing.py plan --kind TASK` 共用，四个 Skill 的发现信息也由同一份[任务索引](../scripts/capability_index.py)生成，改任务归属只需改这一处。
+MCP 工具（[`scripts/miliastra/mcp`](../scripts/miliastra/mcp)）和 CLI（[`scripts/qianxing.py`](../scripts/qianxing.py)）调用同一套领域代码，参数校验和结果结构一致。任务路由由 MCP `capabilities` 和 `qianxing.py plan --kind TASK` 共用同一份[任务索引](../scripts/capability_index.py)，改任务归属只需改这一处。
 
 ## 设计边界
 

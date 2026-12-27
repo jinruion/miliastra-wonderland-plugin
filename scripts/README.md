@@ -18,7 +18,7 @@ python scripts/qianxing.py mcp schema native_plan
 | [`qianxing.py`](qianxing.py) | 统一 CLI：任务路由、节点查询、输入清点和图编译。`mcp serve` 和 `mcp call` 也从这里进入。 |
 | [`mcp_launcher.cjs`](mcp_launcher.cjs) | 客户端用 Node 启动 MCP，选 Python、用 uv 准备锁定环境，提供 `--check`、`--setup` 和 `--play`（打开作品的试玩页）。 |
 | [`miliastra/mcp/`](miliastra/mcp) | MCP 服务、工具分发和工程与输出目录的绑定。[`mcp_worker.py`](mcp_worker.py) 在隔离进程里执行固定操作，stdout 不作 MCP 传输。 |
-| [`capability_index.py`](capability_index.py) | 任务归属，以及 CLI、MCP 入口和四个 Skill 发现信息的唯一来源。 |
+| [`capability_index.py`](capability_index.py) | 任务归属，以及 CLI、MCP 入口的唯一来源。 |
 | [`capabilities.py`](capabilities.py) | `capabilities` 工具背后的执行前提和能力证据。 |
 
 ## 领域实现

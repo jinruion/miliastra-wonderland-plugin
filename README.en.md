@@ -31,12 +31,14 @@ After a first try, just say what to change. Each change is saved as a separate c
 
 ## What it can do
 
-| Skill | Tasks |
+| What you want | What the plugin does |
 | --- | --- |
-| [Miliastra Editor](skills/miliastra-editor/SKILL.md) | Look up platform rules, the client Lua API, and model, template, sound and effect resources; locate objects in a project; turn one sentence into a playable prototype; write and check UI Lua and try it in the browser; build static scenery. |
-| [Miliastra Graph Code](skills/miliastra-graph-code/SKILL.md) | Look up node signatures, ports and events; write and check server and client node graphs and composite nodes, and compile them to GIA; mount them into an existing level when needed. |
-| [Miliastra GIL](skills/miliastra-gil/SKILL.md) | Inspect objects, variables and references in GIL levels and GIA resources; audit types, references and editor limits; compare two versions; wire node graphs, scripts and UI into an existing level, then review the edit plan, save a separate copy and verify it. |
-| [Miliastra Assets](skills/miliastra-assets/SKILL.md) | Turn PNG or GEIMG layers into UI icons and layered pseudo-L2D animations; compare quality and control count within a control budget; preview the result and generate mountable Lua. |
+| [Make a level from scratch](references/workflows/game.md) | Describe the game in a sentence, get a GIL you can import into the editor, and try it in the browser first. |
+| [Change an existing level](references/workflows/game.md#改已有关卡) | Reads your GIL, changes only what you ask for, and saves a separate copy. |
+| [3D models and scenes](references/editor/native-scene.md) | Build mechs and buildings from whitebox shapes, rebuild OBJ and GLB models as elements, lay terrain and dress scenes. |
+| [Images and UI](references/assets/image-to-primitives.md) | Turn PNGs into UI icons and layered animations, and write UI Lua. |
+| [Node graphs](references/graph-code/node-graph-workflow.md) | Write, check and compile node graphs, and mount them into a level. |
+| [Look things up and fix errors](references/README.md) | Look up platform rules, nodes and the Lua API, and trace errors from logs. |
 
 [From the kingfisher image to a wing-edge animation](samples/creator-demos/png/README.md#翠鸟胸针) · [Build a mech from whitebox shapes](samples/creator-demos/mech/README.md) · [Review a GIL and save a copy](samples/creator-demos/gil/README.md#审阅并另存) · [Fix Lua errors](samples/creator-demos/lua/README.md)
 
@@ -56,7 +58,7 @@ The plugin supports three protocols: **Agent Plugins, Claude and DSH**. [Protoco
 
 Windows x64 offers the full experience. You can also develop on other platforms, including Linux in the cloud. [Requirements](docs/installation.md#运行要求) · [Installation check](docs/installation.md#安装自检)
 
-**Current version `1.8.1`**. [Release and downloads](https://github.com/savormundane/miliastra-wonderland-plugin/releases/tag/v1.8.1) · [Changelog](CHANGELOG.md)
+**Current version `1.8.2`**. [Release and downloads](https://github.com/savormundane/miliastra-wonderland-plugin/releases/tag/v1.8.2) · [Changelog](CHANGELOG.md)
 
 ## Contributing
 

@@ -51,7 +51,7 @@ python scripts/qianxing.py verify OUTPUT
   "kind": "fix",
   "goal": "修复当前奇域重开后的输入状态",
   "requirements": [{"id": "R1", "acceptance": "重开后的首个输入能执行"}],
-  "steps": [{"id": "S1", "phase": "inspect", "owner": "miliastra-editor", "requires": [], "requirements": ["R1"], "status": "pending"}]
+  "steps": [{"id": "S1", "phase": "inspect", "owner": "editor", "requires": [], "requirements": ["R1"], "status": "pending"}]
 }
 ```
 
