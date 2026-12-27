@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "miliastra-wonderland",
   "displayName": "千星奇域开发插件",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "告诉 AI 你想做的千星奇域玩法。先试一版，再说哪里想改。已有作品也能接着做，原版保留。",
   "author": "Miliastra Wonderland contributors",
   "icon": "assets/icon.png",

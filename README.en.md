@@ -51,7 +51,7 @@ The plugin supports three protocols: **Agent Plugins, Claude and DSH**. [Protoco
 
 Windows x64 offers the full experience. You can also develop on other platforms, including Linux in the cloud. [Requirements](docs/installation.md#运行要求) · [Installation check](docs/installation.md#安装自检)
 
-**Current version `1.8.0`**. [Release and downloads](https://github.com/savormundane/miliastra-wonderland-plugin/releases/tag/v1.8.0) · [Changelog](CHANGELOG.md)
+**Current version `1.8.1`**. [Release and downloads](https://github.com/savormundane/miliastra-wonderland-plugin/releases/tag/v1.8.1) · [Changelog](CHANGELOG.md)
 
 ## Quick start
 
