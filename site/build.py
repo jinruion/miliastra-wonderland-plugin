@@ -709,7 +709,7 @@ body = f'''<p class="lead">如果你用的是 DeepSeek Harness（DSH），按包
 <p>在 DSH 的对话框里输入 <code>/miliastra-check</code>，会显示插件的自检结果，哪里出了问题一看就知道。提示「插件与当前版本不兼容」的话，先在插件详情里看装的是哪个版本：1.4.4 及更早的版本没法在 DSH 0.3 上用，更新到最新版即可。 <a href="{BLOB}docs/troubleshooting.md">常见报错</a></p>
 '''
 dsh_faqs = [
- ('dsh-版本', '千星奇域插件支持哪些 DSH 版本？', '插件可安装在 DSH 0.2.2-rc.5 到 0.3.x 上。使用 DSH 0.3 时，插件需为 1.4.5 或更高版本。每次正式发布前，我们只在 npm 标记为 latest 的 DSH 版本上安装并测试插件。旧版 DSH 运行正常时可以继续用，但我们不再逐个验收。遇到兼容问题时，请先升级 DSH。'),
+ ('dsh-版本', '千星奇域插件支持哪些 DSH 版本？', '插件可安装在 DSH 0.2.2-rc.5 及之后的版本上，不设上限。使用 DSH 0.3 时，插件需为 1.4.5 或更高版本。每次正式发布前，我们在 npm 标记为 latest 的 DSH 版本上安装并测试插件，也会试装标记为 next 的新版。旧版 DSH 运行正常时可以继续用，但我们不再逐个验收。遇到兼容问题时，请先升级插件。'),
  ('dsh-包名', 'DSH 千星奇域插件的包名是什么？', 'dsh-miliastra-wonderland。在 DeepSeek Harness 里按这个名字安装就行，不用填 GitHub 地址。'),
  ('dsh-更新', '在 DSH 里怎么更新千星奇域插件？', '打开插件详情，检查并安装新版本。以前用 GitHub 地址装的，先卸载旧的，再按包名重新安装并启用。'),
  ('dsh-区别', '不同客户端可以做的事一样吗？', '看本次会话能否访问文件、调用本机工具和打开交互窗口。DSH 中可以用 /miliastra-check 检查启动环境。'),
@@ -1107,7 +1107,7 @@ body = f'''<p class="lead">If you use DeepSeek Harness (DSH), you can install th
 <p>Type <code>/miliastra-check</code> in the DSH input box to see the plugin's self-check and spot the problem. If it says the plugin is incompatible with the current version, check which version is installed in the plugin details: 1.4.4 and earlier can't run on DSH 0.3; update to the latest version. <a href="{BLOB}docs/troubleshooting.md">Common errors</a> (in Chinese)</p>
 '''
 dsh_faqs_en = [
- ('dsh-versions', 'Which DSH versions does the plugin support?', 'You can install the plugin on DSH 0.2.2-rc.5 through 0.3.x. DSH 0.3 requires plugin version 1.4.5 or later. Before each release, we install and test the plugin only on the DSH version tagged latest on npm. Older DSH versions may still work, but we no longer test them individually. If you run into compatibility issues, update DSH first.'),
+ ('dsh-versions', 'Which DSH versions does the plugin support?', 'You can install the plugin on DSH 0.2.2-rc.5 and later, with no upper limit. DSH 0.3 requires plugin version 1.4.5 or later. Before each release, we install and test the plugin on the DSH version tagged latest on npm, and also try the one tagged next. Older DSH versions may still work, but we no longer test them individually. If you run into compatibility issues, update the plugin first.'),
  ('dsh-package', "What is the plugin's DSH package name?", "dsh-miliastra-wonderland. Install it by this name in DeepSeek Harness; there's no need to enter the GitHub URL."),
  ('dsh-update', 'How do I update the plugin in DSH?', 'Open the plugin details and check for and install the new version. If you installed from the GitHub URL before, uninstall the old one first, then reinstall by package name and enable it.'),
  ('dsh-difference', 'Do all clients offer the same experience?', 'File access, local tools and the ability to launch a playable window can vary by session. In DSH, /miliastra-check tests the launcher.'),

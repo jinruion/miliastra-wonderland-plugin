@@ -252,7 +252,7 @@ def catalogue(version, extensions=(), *, include_model_candidates=False):
         raw = MODEL_CANDIDATES.read_bytes()
         inputs[str(MODEL_CANDIDATES)] = sha(raw)
         existing = {row['id'] for row in rows if row['type'] == 'model' and row['id'] is not None}
-        for model in json.loads(raw):
+        for model in json.loads(raw)['models']:
             if model.get('id') not in existing:
                 rows.append({
                     **model, 'type': 'model', 'id': model.get('id'), 'mode': None,

@@ -77,7 +77,7 @@ python -B '.\scripts\export_gia.py' `
   --allow-unverified-appearance --no-overwrite --json
 ```
 
-Run the command from the skill root with the actual file paths. It reads back the object fields, IDs, and parent-child links locally and writes to the new output path only after validation passes. `--no-overwrite` prevents overwriting an existing file. The [legacy export script](%E7%A6%BB%E7%BA%BF%E5%AF%BC%E5%87%BA.py) performs the same checks and refuses to overwrite by default. If you already have an edited `.request`, replace `--blend` with `--request 'path\edited.request'` and omit the Blender arguments.
+Run the command from the skill root with the actual file paths. It reads back the object fields, IDs, and parent-child links locally and writes to the new output path only after validation passes. `--no-overwrite` prevents overwriting an existing file. The [legacy export script](offline_export.py) performs the same checks and refuses to overwrite by default. If you already have an edited `.request`, replace `--blend` with `--request 'path\edited.request'` and omit the Blender arguments.
 
 Before reading a `.blend`, [resolve the Blender executable](../../references/getting-started.md#resolve-the-blender-executable). The reader checks native object IDs, saved in-game names, parent-child links, and local transforms. It stops on unsynchronized additions, removals, transform edits, or untracked geometry. Use `--ignore-object 'ObjectName'` to exclude reference-only objects. The result lists the excluded names. Vertex edits to display meshes and renames in Blender's Outliner affect only that `.blend`. Export still uses the native prefabs and saved in-game names.
 
@@ -113,7 +113,7 @@ python -B '.\scripts\offline_gia\grouped_export.py' --request 'path\scene.reques
 
 Omit the final three arguments for inputs without an environment. This encoder currently supports only empty-model hosts with up to 999 directly attached decorations each. It rejects standalone lights, terrain, and hidden entities. It preserves the color, material, collision, visibility, parent-child, and transform fields it handles. Full parity with Yuanxing for unknown fields and node behavior remains unverified.
 
-You can also generate the small bundled test scene without opening Blender or supplying an existing GIA. First copy the [sample scene request](%E7%A4%BA%E4%BE%8B%E5%9C%BA%E6%99%AF.request) to `work/demo.request` under the skill root.
+You can also generate the small bundled test scene without opening Blender or supplying an existing GIA. First copy the [sample scene request](example-scene.request) to `work/demo.request` under the skill root.
 
 ```powershell
 python -B '.\scripts\offline_gia\grouped_export.py' --request 'work\demo.request' --out 'path\blocks.gia'

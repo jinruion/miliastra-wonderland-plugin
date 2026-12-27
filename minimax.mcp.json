@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "mcpServers": {
+    "miliastra-wonderland": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "scripts/mcp_launcher.cjs"
+      ],
+      "description": "千星奇域关卡的制作、检查和试玩工具",
+      "timeout": 930000
+    }
+  }
+}

@@ -1,5 +1,5 @@
-"""Upstream tools bundled unchanged: GIL script export and graph layout, the 2D image
-and sound index, and picture-to-block scenes."""
+"""Upstream tools bundled unchanged, apart from recorded edits: GIL script export and graph
+layout, the 2D image and sound index, and picture-to-block scenes."""
 import hashlib
 import json
 import math
@@ -34,6 +34,8 @@ class VendoredFilesTests(unittest.TestCase):
             for name, record in source['files'].items():
                 data = (root / name).read_bytes()
                 self.assertEqual(hashlib.sha256(data).hexdigest(), record['sha256'], name)
+                if 'changed' in record:
+                    continue
                 blob = hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest()
                 self.assertEqual(blob, record['git_blob_sha1'], name)
 
