@@ -150,8 +150,14 @@ def compose(outer, inner):
 def triangles(parts, sizes=None):
     """parts: dicts with template_id, position_m, rotation_deg, scale and an optional colour record."""
     out = []
+    meshes = MESHES
+    # Thousands of fitted spheres can otherwise expand to millions of
+    # triangles in both previews. Only coarsen the display meshes.
+    if (isinstance(parts, (list, tuple))
+            and sum(len(MESHES.get(p['template_id'], ())) for p in parts) > 240000):
+        meshes = {**MESHES, 10009002: _sphere(4, 6), 10009008: _prism(8), 10009009: _prism(8, 0)}
     for part in parts:
-        mesh = MESHES.get(part['template_id'])
+        mesh = meshes.get(part['template_id'])
         unit = (1.0, 1.0, 1.0)
         pieces = None
         if mesh is None:
