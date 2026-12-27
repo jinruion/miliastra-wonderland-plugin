@@ -31,7 +31,7 @@ SEMVER = r"\d+\.\d+\.\d+"
 REPO = "savormundane/miliastra-wonderland-plugin"
 SOURCE_ARCHIVE = f"https://github.com/{REPO}/archive/refs/heads/main.zip"
 INSTALL_TAG = rf"https://raw\.githubusercontent\.com/{REPO}/v({SEMVER})/install\.ps1\b"
-ZIP_VERSION = rf"\bMiliastra-Wonderland-({SEMVER})-(?:agent-plugins-)?windows-x64\.zip\b"
+ZIP_VERSION = rf"\bMiliastra-Wonderland-({SEMVER})\.zip\b"
 INSTALLER_VERSION = r"\[string\]\$Version\s*=\s*'([^']+)'"
 CHANGELOG_VERSION = rf"^##[ \t]+v?({SEMVER})(?=\s|$)"
 DOC_VERSIONS = {

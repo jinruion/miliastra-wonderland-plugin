@@ -10,7 +10,7 @@ import zipfile
 
 
 def agent_plugins_zip_name(version):
-    return f'Miliastra-Wonderland-{version}-agent-plugins-windows-x64.zip'
+    return f'Miliastra-Wonderland-{version}.zip'
 
 
 def sha256_file(path):

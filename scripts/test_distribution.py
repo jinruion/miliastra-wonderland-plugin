@@ -196,7 +196,7 @@ class ReleaseTests(unittest.TestCase):
                 )
             github = f'https://github.com/{REPO}/releases'
             install = f'https://raw.githubusercontent.com/{REPO}/v1.2.3/install.ps1'
-            zip_name = 'Miliastra-Wonderland-1.2.3-windows-x64.zip'
+            zip_name = 'Miliastra-Wonderland-1.2.3.zip'
             (root / 'README.md').write_text(
                 f'**当前版本 `1.2.3`**\n{github}/download/v1.2.3/{zip_name}\n',
                 encoding='utf-8',
