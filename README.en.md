@@ -25,9 +25,7 @@ Miliastra Wonderland is an unofficial, open-source and free AI development plugi
 
 | Tell the AI | What it takes care of |
 | --- | --- |
-| Make a garden post office. Give children another try for a wrong delivery. | Build the interface and check wrong deliveries, double taps and restarts. |
-| Light a lantern to lower the bridge. Win by crossing the river. | Build a ferry landing with its scenery and rules in one level. |
-| Paint just the pad by the start gold. | Locate the pad by its position and effects, compare versions and keep the original. |
+| Make a three-minute capture the flag for two. Grab the other flag and run it home to score. | Set up the rules, the field and both flags, then check steals, scoring and the time limit. |
 
 | 2D: an image becomes a UI icon | 3D: whitebox shapes become a mech |
 | --- | --- |
