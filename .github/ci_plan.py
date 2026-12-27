@@ -14,6 +14,10 @@ ROOT = Path(__file__).resolve().parents[1]
 # Keep module and class fixtures together. Unclassified and newly discovered tests
 # run in core, including unittest's synthetic import-error tests.
 SHARDS = ("host", "game", "core")
+HUB_MODULES = {
+    "test_creator_journeys", "test_game_existing", "test_game_versions", "test_graph_edit",
+    "test_native_lint", "test_release_behaviors", "test_upstream_tools",
+}
 
 
 def shard(module):
@@ -22,6 +26,20 @@ def shard(module):
     if module in {"test_game_existing", "test_game_systems", "test_play", "test_game_versions", "test_creator_journeys"}:
         return "game"
     return "core"
+
+
+def matrix(tests):
+    """Only start runners that have work. Keep full discovery for release and weekly runs."""
+    if tests == "all":
+        return [{"group": group, "tests": "all", "hub": True} for group in SHARDS]
+    groups = {group: [] for group in SHARDS}
+    for selector in tests.split():
+        groups[shard(selector.partition(".")[0])].append(selector)
+    return [
+        {"group": group, "tests": " ".join(selectors),
+         "hub": any(name.partition(".")[0] in HUB_MODULES for name in selectors)}
+        for group, selectors in groups.items() if selectors
+    ]
 
 
 def cases(suite):
@@ -56,7 +74,8 @@ ADAPTERS = (
     "scripts/miliastra/mcp/*", "scripts/marketplace_release.py", "distribution.json",
 )
 LOCKS = ("pyproject.toml", "uv.lock", "scripts/runtime-requirements.lock", ".github/sync_runtime.py")
-STATIC = ("site/*", "docs/*", ".github/*", "public-files.txt", "scripts/README.md", "scripts/test_gil.mjs")
+GIL = ("scripts/gil-toolkit.mjs", "scripts/test_gil.mjs")
+STATIC = ("site/*", "docs/*", ".github/*", "samples/*.md", "public-files.txt", "scripts/README.md", *GIL)
 # npm can include root README files even when package.json does not list them.
 NPM_INPUTS = (
     "package.json", "plugin.json", "cordis.patch.yml", "public-files.txt", "distribution.json",
@@ -67,6 +86,31 @@ NPM_INPUTS = (
 # These consumers compile component definitions.
 COMPONENT_TESTS = "test_components test_compositions test_game_build test_interfaces"
 MCP_CAPABILITIES = "test_mcp_native_workflow.NativeWorkflowTests.test_tool_metadata_and_compact_capabilities"
+NPM_PREVIEW = "test_release.ReleaseTests.test_npm_preview_uses_only_committed_files_and_discards_output"
+SAMPLES = {
+    "samples/screen-button/*": "test_playtest",
+    "samples/creator-demos/moon/*": (
+        "test_mcp_native_workflow.NativeWorkflowTests.test_moon_chess_live_pointer_uses_the_delivered_lua_and_keeps_idle_frame "
+        "test_release_behaviors.ReleaseBehaviorTests.test_moon_chess_preview_resolves_templates_from_the_selected_level"
+    ),
+    "samples/creator-demos/mech/mech.py": "test_art_capabilities.MechSampleTests.test_mech_sample_fits_one_element_and_reads_back",
+    "samples/creator-demos/png/kingfisher*": (
+        "test_mcp_native_workflow.NativeWorkflowTests.test_kingfisher_motion_shares_static_text_and_counts_the_moving_group"
+    ),
+    "samples/creator-demos/png/beacon-motion/*": (
+        "test_release_behaviors.ReleaseBehaviorTests.test_geimg_motion_uses_existing_controls_and_source_coordinates"
+    ),
+    "samples/creator-demos/png/checkpoint-marker.png": "test_mcp_native_workflow.NativeWorkflowTests.test_fit_mount_previews_the_same_lua",
+    "samples/creator-demos/png/fit.json": "test_mcp_native_workflow.NativeWorkflowTests.test_fit_mount_previews_the_same_lua",
+    "samples/creator-demos/gil/*": (
+        "test_mcp_native_workflow.NativeWorkflowTests.test_trace_preview_write_and_verify "
+        "test_native_entity_transform.EntityTransformTests.test_reviewed_copy_reads_disk_and_preserves_existing_files"
+    ),
+    "samples/creator-demos/gil/entrance.gil": (
+        "test_native_lint test_graph_edit test_node_table test_play test_upstream_tools "
+        "test_game_existing.ExistingTests.test_a_sky_is_read_and_changed_setting_by_setting"
+    ),
+}
 SUITES = {
     f"{COMPONENT_TESTS} {MCP_CAPABILITIES}": ("miliastra/client/components.py", "miliastra/client/interfaces.py"),
     COMPONENT_TESTS: ("production_core.py", "miliastra/production/*", "game_*"),
@@ -80,14 +124,31 @@ SUITES = {
     "test_playtest test_game_build test_interfaces": ("miliastra/client/regressions.py",),
     "test_client_types test_chinese_lookup": ("miliastra/client/luals.py", "miliastra/client/check.py"),
     "test_chinese_lookup": ("knowledge*", "platform-sources.json", "capabilit*"),
-    "test_playtest test_release_behaviors test_client_types": ("client_preview.py", "client_worker.mjs", "miliastra/client/runtime/*", "miliastra/client/draw.py", "miliastra/client/ui_tree.py"),
+    "test_playtest test_release_behaviors test_client_types": (
+        "client_preview.py", "client_worker.mjs", "miliastra/client/runtime/*", "miliastra/client/draw.py",
+        "miliastra/client/ui_tree.py", "client_simulator.*", "lua_host.*", "joint_simulator.py",
+    ),
+    "test_creator_journeys.CreatorJourneys.test_offline_game_and_marker_cannot_switch_version_or_supply_code": (
+        "miliastra/client/browser*", "miliastra/client/offline_loader.mjs", "miliastra/client/feedback.py",
+        "miliastra/client/replay.html",
+    ),
     "test_log_diagnostics": ("log_diagnostics.py",),
     "test_ui_gia test_upstream_tools": ("miliastra/native/ui_gia.py",),
     "test_upstream_tools test_native_entity_transform test_native_lint": ("scene_pixel_art.py",),
     "test_native_entity_transform test_native_lint": ("miliastra/native/*", "scene_*"),
     "test_release_behaviors test_ui_gia": ("asset*", "miliastra/assets/*", "pixel_to_lua.py"),
     "test_mcp_native_workflow": ("miliastra/mcp/*", "mcp_worker.py", "project_index.py", "portable_delivery.py"),
-    "test_playtest test_release_behaviors test_client_types": ("client_simulator.*", "lua_host.*", "joint_simulator.py"),
+    "test_mcp_native_workflow.NativeWorkflowTests.test_portable_production_and_rebuild_over_stdio "
+    "test_release_behaviors.ReleaseBehaviorTests.test_capabilities_checks_evidence_against_the_requested_test_directory": (
+        "validation_evidence.py",
+    ),
+    "test_game_existing test_release_behaviors.ReleaseBehaviorTests.test_client_ui_levels_match_editor_saves_in_version_and_root_registry": (
+        "level_authoring.py",
+    ),
+    "test_storage_history": ("miliastra/storage*.py", "runtime_storage*.lua"),
+    "test_graph_edit test_node_table": ("graph_*.py", "node_*.py", "native-nodes.json", "prepare_node_table.py",
+                                       "miliastra/native/graph_*.py", "node-contracts.json"),
+    "test_game_build.EntryTests.test_every_command_sits_in_one_group_of_the_overview": ("qianxing.py",),
     "test_play": ("miliastra/play/*", "game_play.py", "lua_host.*", "joint_simulator.py"),
     "test_release": ("validation-contract.json",),
     "test_distribution test_release": ("*_release.py", "check_repository.py"),
@@ -114,9 +175,14 @@ def plan(event, paths=(), *, draft=False, version_changed=False):
         return "", False
 
     tests = set()
+    unmatched = []
     for path in paths:
-        if path in (".github/ci_plan.py", ".github/workflows/ci.yml", ".github/dsh_acceptance.py"):
-            tests.add("all")
+        if path in (".github/ci_plan.py", ".github/workflows/ci.yml"):
+            # Exercise the host and core jobs in addition to the offline pipeline tests.
+            tests.update((MCP_CAPABILITIES, NPM_PREVIEW))
+            continue
+        if path == ".github/dsh_acceptance.py":
+            tests.add("test_agent_protocols")
             continue
         adapter = matches(path, ADAPTERS)
         if not adapter and (matches(path, STATIC) or ("/" not in path and path.endswith(".md"))):
@@ -127,19 +193,34 @@ def plan(event, paths=(), *, draft=False, version_changed=False):
         if path.startswith(("references/", "skills/")):
             tests.add("test_chinese_lookup")
             continue
-        name = path.removeprefix("scripts/")
-        if path.startswith("scripts/") and re.fullmatch(r"test_\w+\.py", name) and not adapter:
-            tests.add(name[:-3] if (Path(__file__).resolve().parents[1] / path).is_file() else "all")
-            continue
-        groups = [group for group, patterns in SUITES.items() if path.startswith("scripts/") and matches(name, patterns)]
+        if path.startswith("samples/"):
+            groups = [group for pattern, group in SAMPLES.items() if fnmatchcase(path, pattern)]
+        else:
+            name = path.removeprefix("scripts/")
+            if path.startswith("scripts/") and re.fullmatch(r"test_\w+\.py", name) and not adapter:
+                if (ROOT / path).is_file():
+                    tests.add(name[:-3])
+                else:
+                    unmatched.append(path)
+                continue
+            groups = [group for group, patterns in SUITES.items() if path.startswith("scripts/") and matches(name, patterns)]
         for group in groups:
             tests.update(group.split())
         if not groups:
-            # Shared production code and unclassified changes retain the full Python suite.
-            tests.add("test_agent_protocols" if adapter else "all")
+            if adapter:
+                tests.add("test_agent_protocols")
+            else:
+                unmatched.append(path)
+    if unmatched:
+        tests.add(MCP_CAPABILITIES)
+        # Git paths can contain line breaks and workflow command escapes.
+        names = json.dumps(unmatched[:10]).replace("%", "%25")
+        if len(unmatched) > 10:
+            names += f" and {len(unmatched) - 10} more paths"
+        print(f"::warning::No test mapping for {names}. Running MCP smoke test. Add coverage in .github/ci_plan.py.")
     # A mixed PR can select both a single MCP test and its entire module.
     selected = sorted(t for t in tests if "." not in t or t.partition(".")[0] not in tests)
-    return ("all" if "all" in tests else " ".join(selected)), False
+    return " ".join(selected), False
 
 
 def for_revision(event, base, head="HEAD", *, draft=False):
@@ -167,12 +248,14 @@ def main():
     # Only ready PRs have paths. Candidate builds already verify their own TGZ.
     npm_check = needs_npm_check(paths)
     locks = tests == "all" or any(p in LOCKS for p in paths)
-    gil = tests == "all" or any(p.endswith((".js", ".mjs", ".cjs")) for p in paths)
+    gil = tests == "all" or any(p in GIL for p in paths)
     lint = tests == "all" or any(p.startswith(".github/workflows/") for p in paths)
-    print(f"Python: {tests or 'repository only'}, npm check: {npm_check}, release candidate: {packages}")
+    groups = matrix(tests)
+    print(f"Windows groups: {len(groups)}, npm check: {npm_check}, release candidate: {packages}")
+    for job in groups:
+        print(f"{job['group']}: {job['tests']}")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         print(f"tests={tests}", file=output)
-        groups = SHARDS if tests == "all" else ("selected",)
         print(f"groups={json.dumps(groups)}", file=output)
         for key, enabled in (("packages", packages), ("npm_check", npm_check),
                              ("locks", locks), ("gil", gil), ("lint", lint)):

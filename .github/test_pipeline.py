@@ -1,5 +1,6 @@
 """Offline CI and release checks. Tests never run npm, create tags or upload packages."""
 
+import ast
 import hashlib
 import json
 import re
@@ -82,6 +83,40 @@ class CiPlan(unittest.TestCase):
         self.assertEqual(ci_plan.plan("pull_request", ["install.ps1"], draft=True), fast)
         self.assertEqual(ci_plan.plan("pull_request", ["docs/a.md", "site/build.py", "README.en.md"]), fast)
         self.assertEqual(ci_plan.plan("push", ["plugin.json", "scripts/mcp_worker.py"]), fast)
+        self.assertEqual(ci_plan.plan("pull_request", ["samples/creator-demos/moon/README.md"]), fast)
+        self.assertEqual(ci_plan.matrix(""), [])
+
+    def test_unmatched_changes_warn_once_and_keep_matched_tests(self):
+        paths = ["scripts/new_shared.py", "scripts/test_removed.py", "samples/odd\n%0A.json"]
+        with patch("builtins.print") as log:
+            self.assertEqual(ci_plan.plan("pull_request", paths), (ci_plan.MCP_CAPABILITIES, False))
+            log.assert_called_once()
+            message = log.call_args.args[0]
+            self.assertIn("::warning::", message)
+            self.assertIn("new_shared.py", message)
+            self.assertNotIn("\n", message)
+            self.assertNotIn("%0A", message)
+            selected, _ = ci_plan.plan("pull_request", paths + ["scripts/test_components.py"])
+            self.assertEqual(selected.split(), ["test_components", ci_plan.MCP_CAPABILITIES])
+            self.assertEqual(ci_plan.plan("pull_request", paths + ["scripts/mcp_worker.py"]),
+                             ("test_mcp_native_workflow", False))
+
+    def test_pr_matrix_runs_each_selector_in_one_nonempty_group(self):
+        tests, packages = ci_plan.plan("pull_request", [
+            ".github/workflows/ci.yml", ".github/ci_plan.py", "scripts/test_graph_edit.py",
+        ])
+        self.assertFalse(packages)
+        self.assertEqual(ci_plan.matrix(tests), [
+            {"group": "host", "tests": ci_plan.MCP_CAPABILITIES, "hub": False},
+            {"group": "core", "tests": "test_graph_edit " + ci_plan.NPM_PREVIEW, "hub": True},
+        ])
+        tests, _ = ci_plan.plan("pull_request", ["scripts/test_game_versions.py"])
+        self.assertEqual(ci_plan.matrix(tests), [{"group": "game", "tests": "test_game_versions", "hub": True}])
+
+    def test_hub_mapping_covers_editor_fixtures(self):
+        for source in (ci_plan.ROOT / "scripts").glob("test_*.py"):
+            if "editor_levels" in source.read_text(encoding="utf-8"):
+                self.assertIn(source.stem, ci_plan.HUB_MODULES)
 
     def test_npm_preview_stays_in_the_repository_job(self):
         for path in ("README.md", "README.en.md", "README.fr.md", "package.json", "plugin.json",
@@ -111,12 +146,35 @@ class CiPlan(unittest.TestCase):
     def test_targeted_suites_and_shared_code(self):
         paths = ["scripts/miliastra/client/regressions.py", "scripts/test_components.py", "README.md"]
         self.assertEqual(ci_plan.plan("pull_request", paths), ("test_components test_game_build test_interfaces test_playtest", False))
-        for path in ("scripts/new_shared.py", "scripts/test_removed.py"):
-            self.assertEqual(ci_plan.plan("pull_request", [path]), ("all", False))
-        for group in ci_plan.SUITES:
-            for selector in group.split():
-                module = selector.partition(".")[0]
-                self.assertTrue((Path(__file__).resolve().parents[1] / "scripts" / f"{module}.py").is_file(), selector)
+        cases = {
+            "scripts/validation_evidence.py": {"test_mcp_native_workflow", "test_release_behaviors"},
+            "scripts/level_authoring.py": {"test_game_existing", "test_release_behaviors"},
+            "scripts/miliastra/storage.py": {"test_storage_history"},
+            "scripts/miliastra/client/draw.py": {"test_playtest", "test_release_behaviors", "test_client_types"},
+            "scripts/miliastra/client/runtime/layout.mjs": {"test_playtest", "test_release_behaviors", "test_client_types"},
+            "samples/creator-demos/moon/moon.lua": {"test_mcp_native_workflow", "test_release_behaviors"},
+            "samples/screen-button/main.lua": {"test_playtest"},
+            ".github/dsh_acceptance.py": {"test_agent_protocols"},
+        }
+        for path, modules in cases.items():
+            with self.subTest(path=path):
+                tests, _ = ci_plan.plan("pull_request", [path])
+                self.assertEqual({name.partition(".")[0] for name in tests.split()}, modules)
+
+    def test_selectors_reference_existing_tests_without_importing_windows_dependencies(self):
+        groups = [*ci_plan.SUITES, *ci_plan.SAMPLES.values(), ci_plan.MCP_CAPABILITIES, ci_plan.NPM_PREVIEW]
+        for selector in {name for group in groups for name in group.split()}:
+            with self.subTest(selector=selector):
+                module, *parts = selector.split(".")
+                source = ci_plan.ROOT / "scripts" / f"{module}.py"
+                self.assertTrue(source.is_file())
+                if parts:
+                    node = ast.parse(source.read_bytes())
+                    for part in parts:
+                        names = {child.name: child for child in node.body
+                                 if isinstance(child, (ast.ClassDef, ast.FunctionDef))}
+                        self.assertIn(part, names)
+                        node = names[part]
 
     def test_prs_use_offline_contracts_even_for_installer_and_host_changes(self):
         packaging = ["scripts/prepare_release.py", "scripts/check_repository.py"]
@@ -147,6 +205,34 @@ class CiPlan(unittest.TestCase):
         self.assertEqual(ci_plan.plan("push", version_changed=True), ("all", True))
         self.assertEqual(ci_plan.plan("workflow_dispatch"), ("all", True))
         self.assertEqual(ci_plan.plan("schedule"), ("all", False))
+        self.assertEqual(ci_plan.matrix("all"), [
+            {"group": name, "tests": "all", "hub": True} for name in ("host", "game", "core")
+        ])
+
+    def test_workflow_outputs_separate_pr_selection_and_release(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / "outputs"
+
+            def outputs(event, paths=()):
+                out.write_text("", encoding="utf-8")
+                with patch.dict(ci_plan.os.environ, GITHUB_EVENT_NAME=event, BASE="a" * 40, DRAFT="false",
+                                GITHUB_OUTPUT=str(out)), patch.object(ci_plan.subprocess, "check_output",
+                                return_value=b"".join(path.encode() + b"\0" for path in paths)):
+                    ci_plan.main()
+                return dict(row.split("=", 1) for row in out.read_text(encoding="utf-8").splitlines())
+
+            pr = outputs("pull_request", [".github/workflows/ci.yml", "scripts/mcp_launcher.cjs", "uv.lock"])
+            self.assertEqual((pr["lint"], pr["locks"], pr["gil"], pr["packages"]), ("true", "true", "false", "false"))
+            jobs = json.loads(pr["groups"])
+            self.assertEqual([row["group"] for row in jobs], ["host", "core"])
+            self.assertCountEqual([test for row in jobs for test in row["tests"].split()], pr["tests"].split())
+            gil = outputs("pull_request", ["scripts/gil-toolkit.mjs"])
+            self.assertEqual((gil["gil"], gil["tests"]), ("true", ""))
+            for event in ("schedule", "workflow_dispatch"):
+                full = outputs(event)
+                self.assertEqual(full["tests"], "all")
+                self.assertEqual(json.loads(full["groups"]), ci_plan.matrix("all"))
+                self.assertEqual(full["packages"], "true" if event == "workflow_dispatch" else "false")
 
     def test_version_is_compared_only_after_merge(self):
         with patch.object(ci_plan.subprocess, "check_output", side_effect=[
