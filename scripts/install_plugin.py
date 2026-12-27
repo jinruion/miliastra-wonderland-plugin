@@ -104,9 +104,8 @@ def extract(archive, expected, destination, version):
         meta = read_json(bundle / name)
         if meta['name'] != 'miliastra-wonderland' or meta['version'] != version:
             raise ValueError('ZIP 中的插件标识或版本与安装参数不符。')
-    required_skills = {'miliastra-editor', 'miliastra-graph-code', 'miliastra-gil', 'miliastra-assets'}
-    skills = {path.parent.name for path in (bundle / 'skills').glob('*/SKILL.md')}
-    if skills != required_skills:
+    skills = [path.parent.name for path in (bundle / 'skills').glob('*/SKILL.md')]
+    if skills != ['miliastra-wonderland']:
         raise ValueError('ZIP 中的 Skill 不符合完整安装包清单。')
     for p in ('LICENSE', 'scripts/runtime-requirements.lock', 'scripts/mcp_launcher.cjs', 'scripts/miliastra/client/runtime/lua/lua.wasm'):
         if not (bundle / p).is_file():

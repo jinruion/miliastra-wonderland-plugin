@@ -65,7 +65,7 @@ async function check(ctx) {
 
   const skills = (await ctx.skills.list()).map(({name}) => name)
     .filter(name => name.startsWith('miliastra-')).sort();
-  assert.deepEqual(skills, ['miliastra-assets', 'miliastra-editor', 'miliastra-gil', 'miliastra-graph-code']);
+  assert.deepEqual(skills, ['miliastra-wonderland']);
 
   const nodeLookup = toolPrefix + 'nodes_lookup';
   while (!ctx.tools.get(nodeLookup) && !signal.aborted) await setTimeout(100, undefined, {signal});

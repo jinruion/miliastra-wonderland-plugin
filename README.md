@@ -31,12 +31,14 @@ Miliastra Wonderland 是面向原神「千星奇域」创作者的非官方 AI �
 
 ## 可以做什么
 
-| Skill | 适用任务 |
+| 想做的事 | 插件能做到 |
 | --- | --- |
-| [Miliastra Editor](skills/miliastra-editor/SKILL.md) | 查平台规则、客户端 Lua API，以及模型、模板、音效和特效资源；定位工程里的对象；从一句话做出可试玩的原型；编写和检查界面 Lua，在浏览器里试玩；搭建静态布景。 |
-| [Miliastra Graph Code](skills/miliastra-graph-code/SKILL.md) | 查节点签名、端口和事件；编写和检查服务端、客户端节点图及复合节点，编译成 GIA；需要时挂进已有关卡。 |
-| [Miliastra GIL](skills/miliastra-gil/SKILL.md) | 查看关卡 GIL 和资源 GIA 里的对象、变量和引用；审计类型、引用和编辑器上限；比较两个版本的差异；把节点图、脚本和界面接进已有关卡，审阅修改计划后另存副本并核对。 |
-| [Miliastra Assets](skills/miliastra-assets/SKILL.md) | 把 PNG 或 GEIMG 图层做成界面图标和拟 L2D 分层动画；按控件预算比较画质和控件数；预览效果，生成可挂载的 Lua。 |
+| [从头做一关](references/workflows/game.md) | 说一句玩法，做出能导入编辑器的 GIL，先在浏览器里试玩。 |
+| [改已有的关卡](references/workflows/game.md#改已有关卡) | 读懂现成的 GIL，只改你说的地方，另存一份。 |
+| [3D 模型和场景](references/editor/native-scene.md) | 用白盒拼机甲、建筑，把 OBJ、GLB 模型拼成元件，铺地形、搭布景。 |
+| [图片和界面](references/assets/image-to-primitives.md) | 把 PNG 做成界面图标和分层动画，写界面 Lua。 |
+| [节点图](references/graph-code/node-graph-workflow.md) | 编写、检查和编译节点图，挂进关卡。 |
+| [查资料和排错](references/README.md) | 查平台规则、节点和 Lua API，从日志里找报错原因。 |
 
 [从翠鸟原图做到翼缘动画](samples/creator-demos/png/README.md#翠鸟胸针) · [用白盒拼一台机甲](samples/creator-demos/mech/README.md) · [审阅并另存 GIL](samples/creator-demos/gil/README.md#审阅并另存) · [排查 Lua 报错](samples/creator-demos/lua/README.md)
 
@@ -54,7 +56,7 @@ Miliastra Wonderland 是面向原神「千星奇域」创作者的非官方 AI �
 
 Windows x64 提供最完整的体验。云端 Linux 等环境也可用于开发。 [运行要求](docs/installation.md#运行要求) · [安装自检](docs/installation.md#安装自检)
 
-**当前版本 `1.8.1`**。 [发行与下载](https://github.com/savormundane/miliastra-wonderland-plugin/releases/tag/v1.8.1) · [版本记录](CHANGELOG.md)
+**当前版本 `1.8.2`**。 [发行与下载](https://github.com/savormundane/miliastra-wonderland-plugin/releases/tag/v1.8.2) · [版本记录](CHANGELOG.md)
 
 ## 参与项目
 

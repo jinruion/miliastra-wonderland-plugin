@@ -27,7 +27,7 @@
 许可待核时，CI 仍在 Windows 运行器内构建候选并检查 ZIP。公开工件上传、依赖该工件的 DSH 验收，以及正式发布暂停。已移出新版的原文记录在 `excluded_unverified_files`，公开树和归档核对路径及校验值。
 
 - **可移植 Windows ZIP 和 Cordis 包**。共有排除规则来自 [distribution.json](../../distribution.json)。规则变化后运行 `python -B scripts/marketplace_release.py` 同步生成的文件。Cordis 打包会把实际文件清单和字节与预期源文件逐项核对，漏收文件即报错。 [npm 收录规则](https://docs.npmjs.com/files/package.json/#files)
-- **Windows ZIP**。从候选产出，核对完整性、根目录清单、四个 Skill 和许可证。在空目录解包，用成品做启动自检、MCP 节点查询和界面软件预览。用户的安装入口见安装指南。 [本地安装](../installation.md#本地安装)
+- **Windows ZIP**。从候选产出，核对完整性、根目录清单、Skill 和许可证。在空目录解包，用成品做启动自检、MCP 节点查询和界面软件预览。用户的安装入口见安装指南。 [本地安装](../installation.md#本地安装)
 - **Git 市场与 Cordis**。在构建候选时用 `@deepseek-ai/dsh@latest` 安装 TGZ，检查 MCP 调用和 Python 故障提示。CI 把宿主版本和候选摘要写入 `dsh-acceptance.json`。正式验收通过后，CI 上传候选包。 [运行环境](../runtime-environment.md)
 - **MiniMax Code**。插件市场直接取仓库根目录，读 [`.minimax-plugin/plugin.json`](../../.minimax-plugin/plugin.json) 和 [`minimax.mcp.json`](../../minimax.mcp.json)，两者由 `marketplace_release.py` 生成。公开文件名只用英文字母、数字和 `._-`，文本使用无 BOM 的 UTF-8，JSON 必须是对象。检查还会拒绝原生二进制及数量或体积超限的包。两个 PowerShell 脚本按 UTF-8 读取文件内的中文提示，以兼容 Windows PowerShell 5.1。 [MiniMax 提交规则](https://agent.minimax.io/docs/code/agents/plugin-submission.md)
 - **来源记录**。被移出的上游文件、保留的依赖及许可证以机器清单为准。发行材料核对实际分发内容。 [来源清单](../../PUBLIC_SOURCES.json) · [第三方声明](../../THIRD_PARTY_NOTICES.md)

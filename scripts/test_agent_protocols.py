@@ -625,17 +625,14 @@ child.spawnSync = (file, args, options) => {
                     'env': {'MILIASTRA_WONDERLAND_PLUGIN_DATA': data},
                 }
                 self.assertEqual(descriptor['mcpServers'], {installer.MCP_NAME: expected})
-        names = {'miliastra-editor': 'Miliastra Editor', 'miliastra-graph-code': 'Miliastra Graph Code',
-                 'miliastra-gil': 'Miliastra GIL', 'miliastra-assets': 'Miliastra Assets'}
-        self.assertEqual({path.parent.name for path in (ROOT / 'skills').glob('*/SKILL.md')}, names.keys())
-        for identity, title in names.items():
-            skill = ROOT / 'skills' / identity
-            self.assertIn(f'name: {identity}\n', (skill / 'SKILL.md').read_text(encoding='utf-8'))
-            self.assertIn(f'display_name: "{title}"', (skill / 'agents/openai.yaml').read_text(encoding='utf-8'))
-        for identity in ('miliastra-editor', 'miliastra-graph-code', 'miliastra-gil'):
-            rules = (ROOT / 'skills' / identity / 'SKILL.md').read_text(encoding='utf-8')
-            self.assertIn('「局内存档」', rules, identity)
-            self.assertIn('读档重置', rules, identity)
+        skill = ROOT / 'skills/miliastra-wonderland'
+        self.assertEqual([path.parent for path in (ROOT / 'skills').glob('*/SKILL.md')], [skill])
+        text = (skill / 'SKILL.md').read_text(encoding='utf-8')
+        self.assertTrue(text.startswith('---\nname: miliastra-wonderland\ndescription: '))
+        self.assertLess(len(text.split('---')[1]), 200)
+        for rule in ('「局内存档」', '读档重置', 'native_plan', '未查到规则依据', 'scene fit'):
+            self.assertIn(rule, text)
+        self.assertIn('display_name: "Miliastra Wonderland"', (skill / 'agents/openai.yaml').read_text(encoding='utf-8'))
         self.assertTrue((ROOT / 'scripts/mcp_launcher.cjs').is_file())
         self.assertTrue((ROOT / 'references/README.md').is_file())
 
@@ -645,7 +642,7 @@ child.spawnSync = (file, args, options) => {
         self.assertTrue(prompts)
         for prompt in prompts:
             self.assertNotRegex(prompt, r'端口|节点|变量名|模板编号|Lua|SHA-256')
-        rules = (ROOT / 'skills/miliastra-editor/SKILL.md').read_text(encoding='utf-8')
+        rules = (ROOT / 'skills/miliastra-wonderland/SKILL.md').read_text(encoding='utf-8')
         self.assertIn('file_tools', rules)
         self.assertIn('只问可行性', rules)
         self.assertIn('最终成品', rules)

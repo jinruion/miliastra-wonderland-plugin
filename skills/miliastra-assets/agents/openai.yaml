@@ -1,4 +1,0 @@
-interface:
-  display_name: "Miliastra Assets"
-  short_description: "把图片做成清晰可辨的界面图标或分层动画"
-  default_prompt: "用 $miliastra-assets 把这张图做成游戏里的恢复按钮，让小屏幕上也看得清。"

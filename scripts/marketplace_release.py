@@ -1,4 +1,4 @@
-"""Generate marketplace entries, the DeepSeek Harness Bundle, and Skill discovery files."""
+"""Generate marketplace entries, the DeepSeek Harness Bundle and MiniMax files."""
 
 import argparse
 import json
@@ -80,28 +80,10 @@ def marketplace_files(root):
         'plugins': [{'name': identity, 'source': './', 'description': description,
                      'category': 'productivity', 'tags': claude.get('keywords', [])}],
     }
-    skill_files = {}
     minimax_files = {}
-    if (root / 'scripts/capability_index.py').is_file():
-        from capability_index import DOMAINS, SKILL_DESCRIPTIONS, SKILL_RULES
-
-        if set(DOMAINS.values()) != SKILL_DESCRIPTIONS.keys():
-            raise ValueError('Skill discovery metadata must cover exactly the registered domains')
-        if not SKILL_RULES.keys() <= SKILL_DESCRIPTIONS.keys():
-            raise ValueError('Skill rules must belong to a registered Skill')
-
-        def skill_text(name, summary):
-            text = f'---\nname: {name}\ndescription: {json.dumps(summary, ensure_ascii=False)}\n---\n'
-            rules = SKILL_RULES.get(name, ())
-            if rules:
-                text += '\n' + ''.join(f'- {rule}\n' for rule in rules)
-            return text
-
-        skill_files = {
-            f'skills/{name}/SKILL.md': skill_text(name, summary)
-            for name, summary in SKILL_DESCRIPTIONS.items()
-        }
-        minimax_files = minimax_plugin(root, core, ZH_TITLE, sorted(skill_files))
+    if (root / 'mcp.json').is_file():
+        skills = sorted(path.relative_to(root).as_posix() for path in root.glob('skills/*/SKILL.md'))
+        minimax_files = minimax_plugin(root, core, ZH_TITLE, skills)
     return {MARKETPLACE: json_text(catalog), 'package.json': json_text(bundle),
             'locale/en.json': json_text({'meta': {
                 'title': display_name, 'description': english_description, 'detail': DSH_DETAILS['en'],
@@ -110,7 +92,7 @@ def marketplace_files(root):
                 'title': ZH_TITLE,
                 'description': description,
                 'detail': DSH_DETAILS['zh'],
-            }}), **skill_files, **minimax_files}
+            }}), **minimax_files}
 
 
 def minimax_plugin(root, core, title, skills):

@@ -1538,7 +1538,7 @@ class StaticDefinitionGraph:
                 'goal': 'Deliver a Lua script',
                 'requirements': [{'id': 'lua', 'acceptance': 'Lua delivered'}],
                 'steps': [{
-                    'id': 'prepare', 'phase': 'inspect', 'owner': 'miliastra-editor',
+                    'id': 'prepare', 'phase': 'inspect', 'owner': 'editor',
                     'requirements': ['lua'],
                 }],
             })

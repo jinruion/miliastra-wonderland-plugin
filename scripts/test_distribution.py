@@ -139,7 +139,9 @@ class ReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             package = Path(tmp)
             files = {name: text for name, text in marketplace_files(root).items()
-                     if name in (MINIMAX, MINIMAX_MCP) or name.startswith('skills/')}
+                     if name in (MINIMAX, MINIMAX_MCP)}
+            for name in json.loads(files[MINIMAX])['skills']:
+                files[name] = (root / name).read_text(encoding='utf-8')
             for name, text in files.items():
                 (package / name).parent.mkdir(parents=True, exist_ok=True)
                 (package / name).write_text(text, encoding='utf-8')

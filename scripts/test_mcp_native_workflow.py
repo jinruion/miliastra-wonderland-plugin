@@ -285,17 +285,17 @@ class NativeWorkflowTests(unittest.TestCase):
                 routed = {tool for group in result["tasks"].values() for tool in group}
                 self.assertEqual(set(result["other_tools"]), {"doctor", "capabilities"})
                 self.assertEqual(routed, set(tools) - set(result["other_tools"]))
-                from capability_index import route
+                from capability_index import DOMAINS, route
                 self.assertEqual(result["task_labels"].keys(), result["tasks"].keys())
                 for kind, names in result["tasks"].items():
                     plan = route(kind)
                     self.assertTrue(result["task_labels"][kind])
                     self.assertEqual(plan["entrypoints"]["mcp"], names)
                     self.assertTrue(plan["steps"])
-                    self.assertTrue((PLUGIN / "skills" / plan["primary"] / "SKILL.md").is_file())
+                    self.assertIn(plan["primary"], DOMAINS)
                     if kind != "game":
                         self.assertEqual(plan["workflow"]["kind"], "direct")
-                self.assertNotIn("miliastra-gil", route("nodes", output="gia")["support"])
+                self.assertNotIn("gil", route("nodes", output="gia")["support"])
                 self.assertEqual(route("lua", task_mode="fix")["workflow"]["kind"], "fix")
                 self.assertEqual(result["validation"]["editor"], "not_checked")
                 self.assertEqual(result["validation"]["host"], "not_checked")
@@ -322,7 +322,7 @@ class NativeWorkflowTests(unittest.TestCase):
             "goal": "Deliver a portable level",
             "requirements": [{"id": "level", "acceptance": "Level delivered"}],
             "steps": [{
-                "id": "prepare", "phase": "inspect", "owner": "miliastra-gil",
+                "id": "prepare", "phase": "inspect", "owner": "gil",
                 "requirements": ["level"],
             }],
         })
