@@ -28,8 +28,8 @@
 
 - **可移植 Windows ZIP 和 Cordis 包**。共有排除规则来自 [distribution.json](../../distribution.json)。规则变化后运行 `python -B scripts/marketplace_release.py` 同步生成的文件。Cordis 打包会把实际文件清单和字节与预期源文件逐项核对，漏收文件即报错。 [npm 收录规则](https://docs.npmjs.com/files/package.json/#files)
 - **Windows ZIP**。从候选产出，核对完整性、根目录清单、四个 Skill 和许可证。在空目录解包，用成品做启动自检、MCP 节点查询和界面软件预览。用户的安装入口见安装指南。 [本地安装](../installation.md#本地安装)
-- **Git 市场与 Cordis**。在构建候选时用 `@deepseek-ai/dsh@latest` 安装 TGZ，检查 MCP 调用和 Python 故障提示。CI 把宿主版本和候选摘要写入 `dsh-acceptance.json`。`next` 领先 `latest` 时再用它试装一次，结果只写进运行摘要。 [运行环境](../runtime-environment.md)
-- **MiniMax Code**。插件市场直接取仓库根目录，读 [`.minimax-plugin/plugin.json`](../../.minimax-plugin/plugin.json) 和 [`minimax.mcp.json`](../../minimax.mcp.json)，两者由 `marketplace_release.py` 生成。仓库检查按 MiniMax 的提交规则核对全部公开文件：文件名只用英文字母、数字和 `._-`，JSON 必须是对象，不含原生二进制，数量和体积在上限内。 [MiniMax 提交规则](https://agent.minimax.io/docs/code/agents/plugin-submission.md)
+- **Git 市场与 Cordis**。在构建候选时用 `@deepseek-ai/dsh@latest` 安装 TGZ，检查 MCP 调用和 Python 故障提示。CI 把宿主版本和候选摘要写入 `dsh-acceptance.json`。正式验收通过后，CI 上传候选包。 [运行环境](../runtime-environment.md)
+- **MiniMax Code**。插件市场直接取仓库根目录，读 [`.minimax-plugin/plugin.json`](../../.minimax-plugin/plugin.json) 和 [`minimax.mcp.json`](../../minimax.mcp.json)，两者由 `marketplace_release.py` 生成。公开文件名只用英文字母、数字和 `._-`，文本使用无 BOM 的 UTF-8，JSON 必须是对象。检查还会拒绝原生二进制及数量或体积超限的包。两个 PowerShell 脚本按 UTF-8 读取文件内的中文提示，以兼容 Windows PowerShell 5.1。 [MiniMax 提交规则](https://agent.minimax.io/docs/code/agents/plugin-submission.md)
 - **来源记录**。被移出的上游文件、保留的依赖及许可证以机器清单为准。发行材料核对实际分发内容。 [来源清单](../../PUBLIC_SOURCES.json) · [第三方声明](../../THIRD_PARTY_NOTICES.md)
 
 ## 定版与发行
@@ -55,7 +55,9 @@ PR 选测和完整回归共用三组。`host` 检查宿主和 MCP，`game` 检�
 
 如需复现 npm 清单问题，可运行 `python -B scripts/prepare_release.py --check-npm`。它从当前 Git 提交读取输入，忽略工作区中尚未提交的修改。此命令不生成发行 ZIP、不上传工件，也不启动 DSH。
 
-Python 3.11 检查语法和关卡模块导入，Windows 完整回归和发布验收使用 Python 3.12.10。`engines.dsh` 只写能加载插件的最低 DSH 版本，不设上限，因为 DSH 会拒绝范围外的任何版本，上限只会挡住仍然可用的新版。兼容性由实际试装判断：`next` 试装失败不挡合并，但要在它成为 `latest` 前修好。禁止回退到旧宿主完成发布。
+Python 3.11 检查语法和关卡模块导入，Windows 完整回归和发布验收使用 Python 3.12.10。`engines.dsh` 只写能加载插件的最低 DSH 版本。正式验收使用 `latest`，禁止回退到旧宿主完成发布。
+
+[DSH next](../../.github/workflows/dsh-next.yml) 通过 [workflow_run](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run) 独立运行，工作流文件进入默认分支 `main` 后生效。官方仓库的 `dev` 推送或手动 CI 成功后，工作流按运行 ID 查找同一份候选包，核对提交和摘要。仅当 `next` 按 SemVer 领先 `latest` 时才试装。预览版试装超时或失败不影响候选上传和发布，请在它成为 `latest` 前修好兼容问题。
 
 修改导出器或重建逻辑时，可在本地设置 `MILIASTRA_TEST_GRAPH_REBUILD=1` 运行 `test_release_behaviors.py` 中的 `test_portable_graph_reuses_export_time_and_checks_exact_bytes`。
 

@@ -181,7 +181,7 @@ def plan(event, paths=(), *, draft=False, version_changed=False):
             # Exercise the host and core jobs in addition to the offline pipeline tests.
             tests.update((MCP_CAPABILITIES, NPM_PREVIEW))
             continue
-        if path == ".github/dsh_acceptance.py":
+        if path in (".github/dsh_acceptance.py", ".github/workflows/dsh-next.yml"):
             tests.add("test_agent_protocols")
             continue
         adapter = matches(path, ADAPTERS)

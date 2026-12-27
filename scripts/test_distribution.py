@@ -145,12 +145,13 @@ class ReleaseTests(unittest.TestCase):
                 (package / name).write_text(text, encoding='utf-8')
             self.assertEqual(minimax_errors(package, set(files)), [])
             extra = {'使用说明.md': b'# guide\n', 'list.json': b'[]', 'bom.md': b'\xef\xbb\xbfx',
+                     'install.ps1': b'\xef\xbb\xbfparam()\n',
                      'tool.node': b'\0', 'skills/extra/SKILL.md': b'---\nname: extra\n---\n'}
             for name, data in extra.items():
                 (package / name).parent.mkdir(parents=True, exist_ok=True)
                 (package / name).write_bytes(data)
             errors = '\n'.join(minimax_errors(package, set(files) | set(extra)))
-            for name in ('使用说明.md', 'list.json', 'bom.md', 'tool.node', 'skills/extra/SKILL.md'):
+            for name in extra:
                 self.assertIn(name, errors)
 
     def test_windows_archive_names_and_roundtrip(self):

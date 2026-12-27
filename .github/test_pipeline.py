@@ -17,6 +17,22 @@ import sync_runtime
 
 
 class WorkflowPolicy(unittest.TestCase):
+    def test_preview_is_independent_and_uses_the_triggering_run(self):
+        folder = ci_plan.ROOT / ".github/workflows"
+        ci = (folder / "ci.yml").read_text(encoding="utf-8")
+        preview = (folder / "dsh-next.yml").read_text(encoding="utf-8")
+        self.assertNotIn("--tag next", ci)
+        self.assertIn("--record", ci)
+        self.assertIn("workflow_run:", preview)
+        self.assertIn("branches: [dev]", preview)
+        self.assertIn("github.event.workflow_run.head_repository.full_name == github.repository", preview)
+        self.assertIn("github.event.workflow_run.conclusion == 'success'", preview)
+        self.assertIn("ref: ${{ github.event.workflow_run.head_sha }}", preview)
+        self.assertIn("run-id: ${{ github.event.workflow_run.id }}", preview)
+        self.assertIn("if: needs.candidate.outputs.artifact != ''", preview)
+        self.assertIn("artifact-ids: ${{ needs.candidate.outputs.artifact }}", preview)
+        self.assertIn("dsh_acceptance.py candidate --tag next", preview)
+
     def test_actions_are_reviewed_and_pinned(self):
         approved = {
             "actions/checkout", "actions/setup-python", "actions/setup-node",
@@ -155,6 +171,7 @@ class CiPlan(unittest.TestCase):
             "samples/creator-demos/moon/moon.lua": {"test_mcp_native_workflow", "test_release_behaviors"},
             "samples/screen-button/main.lua": {"test_playtest"},
             ".github/dsh_acceptance.py": {"test_agent_protocols"},
+            ".github/workflows/dsh-next.yml": {"test_agent_protocols"},
         }
         for path, modules in cases.items():
             with self.subTest(path=path):
@@ -282,14 +299,25 @@ class HostAcceptance(unittest.TestCase):
                 patch.object(dsh_acceptance.subprocess, "check_output") as query, \
                 patch.object(dsh_acceptance, "exercise") as smoke, patch.object(release, "verify"), \
                 patch.dict(dsh_acceptance.os.environ, {"GITHUB_STEP_SUMMARY": ""}):
-            tags = {"next": '"0.4.0-rc.1"', "latest": '"0.3.0"'}
-            query.side_effect = lambda cmd, **kw: tags[cmd[2].rsplit("@", 1)[1]]
-            dsh_acceptance.preview(Path(tmp), "1.2.3", "revision")
-            self.assertEqual(smoke.call_args.args[2], "0.4.0-rc.1")
-            smoke.reset_mock()
-            tags["next"] = tags["latest"]
-            dsh_acceptance.preview(Path(tmp), "1.2.3", "revision")
-            smoke.assert_not_called()
+            for host, latest, newer in (
+                ("0.4.0-rc.1", "0.3.0", True),
+                ("0.4.0-rc.1", "0.4.0", False),
+                ("0.4.0", "0.4.0", False),
+                ("0.4.0", "0.4.0-rc.2", True),
+                ("0.4.0-rc.2", "0.4.0-rc.10", False),
+                ("0.4.0-beta.2", "0.4.0-beta", True),
+                ("0.4.0-rc.1+foo", "0.4.0-rc.1+bar", False),
+                ("0.9.1", "0.10.0", False),
+            ):
+                with self.subTest(host=host, latest=latest):
+                    smoke.reset_mock()
+                    tags = {"next": host, "latest": latest}
+                    query.side_effect = lambda cmd, **kw: json.dumps(tags[cmd[2].rsplit("@", 1)[1]])
+                    dsh_acceptance.preview(Path(tmp), "1.2.3", "revision")
+                    if newer:
+                        smoke.assert_called_once_with("npm.cmd", Path(tmp) / f"{release.PACKAGE}-1.2.3.tgz", host)
+                    else:
+                        smoke.assert_not_called()
 
 
 class Candidate(unittest.TestCase):

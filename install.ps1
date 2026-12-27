@@ -1,4 +1,4 @@
-﻿param(
+param(
     [ValidateSet('codex', 'claude-code', 'agent-plugins')][string]$Agent = 'codex',
     [ValidateSet('install', 'rollback', 'uninstall')][string]$Action = 'install',
     [string]$Version = '1.7.1',
@@ -7,9 +7,40 @@
     [string]$Root, [string]$Archive, [string]$Sha256
 )
 $ErrorActionPreference = 'Stop'
-if ($Resume -and $Action -ne 'install') { throw '[install.arguments] -Resume 仅用于继续安装。' }
-if ($env:OS -ne 'Windows_NT') { throw '[runtime.platform] 完整安装包需要 Windows x64。' }
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw '[install.arguments] -Version 需使用 x.y.z 格式。' }
+
+# Windows PowerShell 5.1 reads BOM-less scripts using the system code page.
+# Read the localized messages as UTF-8 data so this file also works on its own.
+$messages = @{}
+foreach ($line in [IO.File]::ReadLines($PSCommandPath, [Text.Encoding]::UTF8)) {
+    if ($line -cmatch '^# zh[.]([A-Za-z]+) (.+)$') { $messages[$Matches[1]] = $Matches[2] }
+}
+# zh.resume [install.arguments] -Resume 仅用于继续安装。
+# zh.platform [runtime.platform] 完整安装包需要 Windows x64。
+# zh.version [install.arguments] -Version 需使用 x.y.z 格式。
+# zh.exitCode [install.operation] 安装器执行失败，退出码 {0}。请查看上方错误。
+# zh.missingRange [install.files] 找不到 Python 版本声明 {0}。请核对安装文件是否完整。
+# zh.invalidRange [install.files] 无法识别 {0} 中的 Python 版本范围。
+# zh.outsideRoot [install.state] 安装记录中的路径超出选定的安装根目录。
+# zh.manageInClient [install.arguments] 请在对应客户端中管理插件登记、回退或卸载。已准备的文件保存在本地。
+# zh.readState [install.state] 无法读取安装记录 {0}。请核对原安装使用的 -Root。{1}详细原因 {2}
+# zh.stateVersion [install.state] 无法识别安装记录的版本。
+# zh.pendingRollback [install.state] 请先用当前版本完成尚未结束的 {0} 回退。
+# zh.missingVersion [install.state] 找不到保留的版本 {0}。请核对 -Root 和 -Version。
+# zh.noRecord [install.state] 当前目录没有此安装器登记的安装记录。
+# zh.missingInstaller [install.files] 已保留的安装缺少 scripts/install_plugin.py。请核对安装根目录。
+# zh.recoveryPython [runtime.python] 找不到可启动恢复程序的兼容 Python。请指定可用的 Windows x64 版 CPython 3.{0}–3.{1}。{2}下一步 {3}
+# zh.archiveArgs [install.archive] 请用 -Archive 指定本地打包的 ZIP，并用 -Sha256 提供打包输出的 SHA-256。操作见 docs/installation.md。
+# zh.archiveMissing [install.archive] 找不到安装包 {0}。请核对 -Archive 路径。
+# zh.archiveHash [install.archive] ZIP 的 SHA-256 校验失败。请核对打包输出的摘要和 -Archive 指向的文件。
+# zh.projectPrompt 请输入已有工程目录
+# zh.outputPrompt 请输入工程目录之外的独立输出目录
+# zh.entryMissing [install.files] ZIP 中的安装文件 {0} 缺失或重复。请重新打包。
+# zh.installPython [runtime.python] 请安装 Windows x64 版 CPython 3.{0}–3.{1}，并通过 -Python 指定其可执行文件。
+# zh.tempPath [install.files] 临时路径超出系统临时目录。
+
+if ($Resume -and $Action -ne 'install') { throw $messages.resume }
+if ($env:OS -ne 'Windows_NT') { throw $messages.platform }
+if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw $messages.version }
 if (!$Root) { $Root = Join-Path $env:LOCALAPPDATA 'Miliastra Wonderland' }
 
 function Invoke-MiliastraInstaller([string]$Executable, [string[]]$Arguments) {
@@ -17,7 +48,7 @@ function Invoke-MiliastraInstaller([string]$Executable, [string[]]$Arguments) {
     try {
         [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
         & $Executable @Arguments
-        if ($LASTEXITCODE -ne 0) { throw "[install.operation] 安装器执行失败，退出码 $LASTEXITCODE。请查看上方错误。" }
+        if ($LASTEXITCODE -ne 0) { throw ($messages.exitCode -f $LASTEXITCODE) }
     } finally {
         [Console]::OutputEncoding = $consoleEncoding
     }
@@ -25,12 +56,12 @@ function Invoke-MiliastraInstaller([string]$Executable, [string[]]$Arguments) {
 
 function Get-PythonRange([string]$File) {
     if (!(Test-Path -LiteralPath $File -PathType Leaf)) {
-        throw "[install.files] 找不到 Python 版本声明 $File。请核对安装文件是否完整。"
+        throw ($messages.missingRange -f $File)
     }
     $declaration = Get-Content -Raw -Encoding UTF8 -LiteralPath $File
     if ($declaration -notmatch '(?m)^requires-python[ \t]*=[ \t]*">=3\.(\d+),<3\.(\d+)"[ \t]*\r?$' -or
         [int]$Matches[1] -ge [int]$Matches[2]) {
-        throw "[install.files] 无法识别 $File 中的 Python 版本范围。"
+        throw ($messages.invalidRange -f $File)
     }
     @{ Min = [int]$Matches[1]; Max = [int]$Matches[2] }
 }
@@ -101,7 +132,7 @@ function Get-RetainedHome($Record, [string]$InstallRoot) {
     $directory = [IO.Path]::GetFullPath($Record.home)
     $prefix = $InstallRoot.TrimEnd('\') + '\'
     if (!$directory.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
-        throw '[install.state] 安装记录中的路径超出选定的安装根目录。'
+        throw $messages.outsideRoot
     }
     $directory
 }
@@ -109,7 +140,7 @@ function Get-RetainedHome($Record, [string]$InstallRoot) {
 # Recovery uses the retained installation at the selected root.
 if ($Action -ne 'install') {
     if ($Agent -eq 'agent-plugins') {
-        throw '[install.arguments] 请在对应客户端中管理插件登记、回退或卸载。已准备的文件保存在本地。'
+        throw $messages.manageInClient
     }
     $recordName = $Agent + '.json'
     $recordPath = Join-Path $Root $recordName
@@ -117,13 +148,13 @@ if ($Action -ne 'install') {
         $installRoot = (Get-Item -LiteralPath $recordPath).DirectoryName
         $state = Get-Content -Raw -Encoding UTF8 -LiteralPath $recordPath | ConvertFrom-Json
     } catch {
-        throw "[install.state] 无法读取安装记录 $recordPath。请核对原安装使用的 -Root。`n详细原因 $($_.Exception.Message)"
+        throw ($messages.readState -f $recordPath, "`n", ($_.Exception.Message))
     }
-    if ($state.schema -ne 1) { throw '[install.state] 无法识别安装记录的版本。' }
+    if ($state.schema -ne 1) { throw $messages.stateVersion }
     $clientName = if ($Agent -eq 'codex') { 'Codex' } else { 'Claude Code' }
     if ($state.pending_rollback_retirement -and
         ($Action -ne 'rollback' -or $state.current.version -ne $Version)) {
-        throw "[install.state] 请先用当前版本完成尚未结束的 $clientName 回退。"
+        throw ($messages.pendingRollback -f $clientName)
     }
     $target = $null
     if ($Action -eq 'rollback') {
@@ -132,17 +163,17 @@ if ($Action -ne 'install') {
         } else {
             $target = $state.history | Where-Object { $_.version -eq $Version } | Select-Object -Last 1
         }
-        if (!$target) { throw "[install.state] 找不到保留的版本 $Version。请核对 -Root 和 -Version。" }
+        if (!$target) { throw ($messages.missingVersion -f $Version) }
     }
     $owned = $state.current
     if (!$owned -and $target) { $owned = $target }
     if (!$owned -and $state.history.Count) { $owned = $state.history[-1] }
-    if (!$owned) { throw '[install.state] 当前目录没有此安装器登记的安装记录。' }
+    if (!$owned) { throw $messages.noRecord }
     $ownedHome = Get-RetainedHome $owned $installRoot
     $bundle = Join-Path $ownedHome 'miliastra-wonderland'
     $runner = Join-Path $bundle 'scripts/install_plugin.py'
     if (!(Test-Path -LiteralPath $runner -PathType Leaf)) {
-        throw '[install.files] 已保留的安装缺少 scripts/install_plugin.py。请核对安装根目录。'
+        throw $messages.missingInstaller
     }
     $retained = @(Join-Path $ownedHome 'runtime/Scripts/python.exe')
     if ($target -and $target -ne $owned) {
@@ -154,22 +185,22 @@ if ($Action -ne 'install') {
     if (!$bootstrapPython) {
         $retry = ".\install.ps1 -Agent $Agent -Action $Action -Root '" + $installRoot.Replace("'", "''") + "'"
         if ($Action -eq 'rollback') { $retry += " -Version '$Version'" }
-        $retry += " -Python 'C:\路径\python.exe'"
-        throw "[runtime.python] 找不到可启动恢复程序的兼容 Python。请指定可用的 Windows x64 版 CPython 3.$($range.Min)–3.$($range.Max - 1)。`n下一步 $retry"
+        $retry += " -Python 'C:\Path\python.exe'"
+        throw ($messages.recoveryPython -f ($range.Min), ($range.Max - 1), "`n", $retry)
     }
     Invoke-MiliastraInstaller $bootstrapPython @('-X', 'utf8', '-B', $runner, $Action, '--agent', $Agent, '--root', $installRoot, '--version', $Version)
     return
 }
 
 if (!$Archive -or $Sha256 -notmatch '^[0-9a-fA-F]{64}$') {
-    throw '[install.archive] 请用 -Archive 指定本地打包的 ZIP，并用 -Sha256 提供打包输出的 SHA-256。操作见 docs/installation.md。'
+    throw $messages.archiveArgs
 }
-if (!(Test-Path -LiteralPath $Archive -PathType Leaf)) { throw "[install.archive] 找不到安装包 $Archive。请核对 -Archive 路径。" }
+if (!(Test-Path -LiteralPath $Archive -PathType Leaf)) { throw ($messages.archiveMissing -f $Archive) }
 if ((Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash -ne $Sha256) {
-    throw '[install.archive] ZIP 的 SHA-256 校验失败。请核对打包输出的摘要和 -Archive 指向的文件。'
+    throw $messages.archiveHash
 }
-if (!$Project) { $Project = Read-Host '请输入已有工程目录' }
-if (!$Outputs) { $Outputs = Read-Host '请输入工程目录之外的独立输出目录' }
+if (!$Project) { $Project = Read-Host $messages.projectPrompt }
+if (!$Outputs) { $Outputs = Read-Host $messages.outputPrompt }
 
 $taskTemp = Join-Path ([IO.Path]::GetTempPath()) ('miliastra-wonderland-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $taskTemp | Out-Null
@@ -184,7 +215,7 @@ try {
         New-Item -ItemType Directory -Path (Join-Path $taskTemp 'scripts') | Out-Null
         foreach ($file in $entries) {
             $entry = @($zip.Entries | Where-Object { $_.FullName -ceq ($archivePrefix + $file) })
-            if ($entry.Count -ne 1) { throw "[install.files] ZIP 中的安装文件 $file 缺失或重复。请重新打包。" }
+            if ($entry.Count -ne 1) { throw ($messages.entryMissing -f $file) }
             [IO.Compression.ZipFileExtensions]::ExtractToFile($entry[0], (Join-Path $taskTemp $file))
         }
         $runner = Join-Path $taskTemp $bootstrap
@@ -192,7 +223,7 @@ try {
     $range = Get-PythonRange (Join-Path $taskTemp 'pyproject.toml')
     $bootstrapPython = Find-InstallerPython $range $Python
     if (!$bootstrapPython) {
-        throw "[runtime.python] 请安装 Windows x64 版 CPython 3.$($range.Min)–3.$($range.Max - 1)，并通过 -Python 指定其可执行文件。"
+        throw ($messages.installPython -f ($range.Min), ($range.Max - 1))
     }
     $arguments = @('-X', 'utf8', '-B', $runner, $Action, '--agent', $Agent, '--root', $Root, '--version', $Version,
                    '--archive', $Archive, '--sha256', $Sha256, '--project', $Project, '--outputs', $Outputs)
@@ -201,6 +232,6 @@ try {
 } finally {
     $resolvedTemp = [IO.Path]::GetFullPath($taskTemp)
     $allowedTemp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
-    if (!$resolvedTemp.StartsWith($allowedTemp, [StringComparison]::OrdinalIgnoreCase)) { throw '[install.files] 临时路径超出系统临时目录。' }
+    if (!$resolvedTemp.StartsWith($allowedTemp, [StringComparison]::OrdinalIgnoreCase)) { throw $messages.tempPath }
     Remove-Item -LiteralPath $resolvedTemp -Recurse -Force
 }
