@@ -4,7 +4,7 @@
 
 # Miliastra Wonderland Plugin
 
-**An AI-assisted development plugin for creators of Genshin Impact's Miliastra Wonderland** · [Getting-started site](https://savormundane.github.io/miliastra-wonderland-plugin/en/)
+**An AI-assisted development plugin for creators of Genshin Impact's Miliastra Wonderland** · [Plugin website](https://savormundane.github.io/miliastra-wonderland-plugin/en/)
 
 Language: **English** | [简体中文](README.md)
 
@@ -15,11 +15,11 @@ Language: **English** | [简体中文](README.md)
 Miliastra Wonderland is an unofficial, open-source and free AI development plugin for creators of Genshin Impact's Miliastra Wonderland. It works in ChatGPT/Codex, Claude, DeepSeek Harness (DSH) and other clients that support Agent Plugins. Describe what your players should experience. AI builds and checks a copy in the authorized project and revises it from your feedback.
 
 > [!TIP]
-> **New here?** The [getting-started site](https://savormundane.github.io/miliastra-wonderland-plugin/en/) has step-by-step installation, follow-along tutorials, a [glossary](https://savormundane.github.io/miliastra-wonderland-plugin/en/glossary.html) and a [FAQ](https://savormundane.github.io/miliastra-wonderland-plugin/en/faq.html). No programming background needed.
+> **New here?** The [plugin website](https://savormundane.github.io/miliastra-wonderland-plugin/en/) has step-by-step installation, follow-along tutorials, a [glossary](https://savormundane.github.io/miliastra-wonderland-plugin/en/glossary.html) and a [FAQ](https://savormundane.github.io/miliastra-wonderland-plugin/en/faq.html). No programming background needed.
 >
 > **Made something?** To help improve the plugin and help other creators build, you are welcome to share your levels, assets and node graphs (GIL and GIA files) on the [Asset Hub](https://savormundane.github.io/miliastra-wonderland-hub/en/share.html).
 
-[Install](#install) · [Quick start](#quick-start) · [More documentation](#more-documentation) · [Getting-started site](https://savormundane.github.io/miliastra-wonderland-plugin/en/)
+[Install](#install) · [Quick start](#quick-start) · [More documentation](#more-documentation) · [Plugin website](https://savormundane.github.io/miliastra-wonderland-plugin/en/)
 
 ## What it can do
 
@@ -80,7 +80,7 @@ What the plugin aims to do, and what it doesn't, is described in the [vision](VI
 
 Documentation is in Chinese.
 
-- **Getting started.** Step-by-step installation, follow-along tutorials, a glossary and a FAQ. [Getting-started site](https://savormundane.github.io/miliastra-wonderland-plugin/en/) · [FAQ](https://savormundane.github.io/miliastra-wonderland-plugin/en/faq.html)
+- **Getting started.** Step-by-step installation, follow-along tutorials, a glossary and a FAQ. [Plugin website](https://savormundane.github.io/miliastra-wonderland-plugin/en/) · [FAQ](https://savormundane.github.io/miliastra-wonderland-plugin/en/faq.html)
 - **User documentation.** Installation, troubleshooting, project binding, MCP and terminal tools. [Documentation index](docs/README.md)
 - **How it works.** The plugin's parts, how level edits avoid damaging the original file, how far the tools can verify, and the MCP tool list. [How it works](docs/how-it-works.md)
 - **Tutorials and samples.** Moon Chess, level review, Lua debugging and image-to-primitive conversion. [Tutorial index](samples/creator-demos/README.md)

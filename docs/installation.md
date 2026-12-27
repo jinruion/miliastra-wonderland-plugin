@@ -27,7 +27,7 @@ node scripts/mcp_launcher.cjs --check
 
 客户端可通过 stdio 启动 `node scripts/mcp_launcher.cjs`，也可以直接[用 CLI 开发](runtime-environment.md#只用-cli)。在容器里配置[工程与输出目录](runtime-environment.md#连接-mcp-或切换工程)时，填写容器内可见的绝对路径。
 
-没有图形桌面也能制作关卡、生成界面预览和自动试玩。预览中文时请装好[本机字体](runtime-environment.md#界面预览的字体)。用 `simulate play` 打开鼠标试玩窗口还需要图形桌面和带 Tcl/Tk 的 Python。
+没有图形桌面也能制作关卡、生成界面预览和自动试玩。预览中文时请装好[本机字体](runtime-environment.md#界面预览的字体)。亲手试玩用 `game play 作品目录 --open` 在本机浏览器里打开。
 
 ## 安装协议与客户端
 

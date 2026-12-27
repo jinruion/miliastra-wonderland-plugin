@@ -1,6 +1,6 @@
 name: Pages
 
-# Builds the introduction site from site/build.py and publishes it to GitHub Pages.
+# Builds the plugin website from site/build.py and publishes it to GitHub Pages.
 # Release runs it after moving main, so the site always matches the published version.
 on:
   workflow_dispatch:

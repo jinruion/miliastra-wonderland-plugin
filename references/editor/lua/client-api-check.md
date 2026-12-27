@@ -1,6 +1,6 @@
 # 核对客户端 Lua API 调用
 
-`client-api-check` 使用随包锁定的 luaparse 0.3.1 解析 Lua 5.3，按包内客户端 API 整理稿检查词法作用域、宿主成员、字段权限、枚举、调用方式、参数数量和已明确声明的类型。检查时只解析源码。解析器使用 Node.js，最终语法检查还需 `lupa.lua53`。解析器原文、MIT 许可证及来源摘要保存在 `vendor/luaparse`。 [API 来源及核验范围](../../platform/knowledge-reliability.md)
+`client-api-check` 使用随包锁定的 luaparse 0.3.1 解析 Lua 5.3，按包内客户端 API 整理稿检查词法作用域、宿主成员、字段权限、枚举、调用方式、参数数量和已明确声明的类型。检查时只解析源码。解析器使用 Node.js，最终语法检查用随包的 Lua 5.3.6 运行时。解析器原文、MIT 许可证及来源摘要保存在 `vendor/luaparse`。 [API 来源及核验范围](../../platform/knowledge-reliability.md)
 
 ## 检查脚本与工程约定
 
