@@ -2,6 +2,10 @@
 const LINE = 1.2;
 const TAG = /<(\/?)(color|b|i|size)(?:=([^>]*))?>/gi;
 const FONT = '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif';
+// █ in text-row pictures is drawn by the measures draw.py uses, not the browser's font: advance, left, top, height.
+const BLOCK = { 32: [23, 0, 11, 34], 28: [20, 0, 10, 32] };
+const block = size => BLOCK[size] || BLOCK[32].map(v => v * size / 32);
+const blocks = word => word.length > 0 && [...word].every(c => c === '█');
 
 const rgba = (argb, fallback = [255, 255, 255, 255]) => {
   if (argb == null) return fallback;
@@ -42,7 +46,7 @@ function layout(ctx, item, size) {
     for (const piece of chunk.split(/(\n)/)) {
       if (piece === '\n') { lines.push(line); line = []; used = 0; continue; }
       for (const word of piece.match(/[A-Za-z0-9_.,!?'"%:;-]+\s*|\s+|./gu) || []) {
-        const w = ctx.measureText(word).width;
+        const w = blocks(word) ? block(each)[0] * [...word].length : ctx.measureText(word).width;
         if (used + w > width + .5 && line.length && word.trim()) { lines.push(line); line = []; used = 0; }
         line.push([word, color, each, w]);
         used += w;
@@ -68,6 +72,17 @@ function text(ctx, item) {
     const row = shape.lines[k], w = row.reduce((s, r) => s + r[3], 0);
     let x = item.align === 'Middle' ? (width - w) / 2 : item.align === 'Right' ? width - w : 0;
     for (const [word, color, size, ww] of row) {
+      if (blocks(word)) {
+        ctx.fillStyle = css(color);
+        const [step, left, top, tall] = block(size);
+        let at = x;
+        for (const _ of word) {
+          ctx.fillRect(at + left, y + (shape.heights[k] - size * LINE) / 2 + top, step, tall);
+          at += step;
+        }
+        x += ww;
+        continue;
+      }
       ctx.font = `${size}px ${FONT}`;
       if (item.outline != null) { ctx.lineWidth = 2; ctx.strokeStyle = css(rgba(item.outline)); ctx.strokeText(word, x, y + shape.heights[k] / 2); }
       ctx.fillStyle = css(color);

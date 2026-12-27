@@ -86,7 +86,7 @@ $miliastraPython = Join-Path $miliastraVenv 'Scripts\python.exe'
 
 ## 界面预览的字体
 
-界面预览用本机字体绘制中文：Windows 用微软雅黑或黑体，macOS 用苹方，Linux 用 Noto Sans CJK、文泉驿或 Droid Sans Fallback。Linux 上没有这些字体时，先装 `fonts-noto-cjk`。
+界面预览用本机字体绘制中文：Windows 用微软雅黑或黑体，macOS 用苹方，Linux 用 Noto Sans CJK、文泉驿或 Droid Sans Fallback。Linux 上没有这些字体时，先装 `fonts-noto-cjk`。彩色文本行拼的图片不用本机字体，`█` 按文本行布局用的字宽和高度画出，各系统的预览相同。
 
 ## 只用 CLI
 
