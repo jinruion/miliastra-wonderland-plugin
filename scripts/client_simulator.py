@@ -1,4 +1,4 @@
-"""simulate：客户端 Lua 启动检查、联合场景和重放用随包的 Lua 5.3.6 运行时；画面预览、试玩和复盘用 Studio。"""
+"""simulate：客户端 Lua 启动检查、联合场景、重放、画面预览、试玩和复盘都用插件的界面运行时（随包 Lua 5.3.6）。"""
 from pathlib import Path
 import argparse,hashlib,json,subprocess,sys
 

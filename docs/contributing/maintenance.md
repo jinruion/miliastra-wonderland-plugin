@@ -72,7 +72,7 @@ python -B scripts/prepare_release.py --set-version $version
 
 1. **合入版本变更。** 若最后一个功能 PR 合并前已确定要发布，可把定版文件放进同一个 PR。功能已合入时，单独提交定版差异。版本已经同步的提交可以直接进入下一步。
 2. **核对 dev 的 [CI](https://github.com/savormundane/miliastra-wonderland-plugin/blob/main/.github/workflows/ci.yml)。** 版本变更合入后自动生成发布候选。若定版后又合入修复，在最新的 `dev` 提交上手动运行一次 CI。检查通过后，查看该提交的 `release-candidate` 工件和 `release-review.json`。
-3. **运行 [Release](https://github.com/savormundane/miliastra-wonderland-plugin/blob/main/.github/workflows/release.yml)。** 选择 `dev`，填写清单中的版本。工作流按完整提交号查找同仓库、同版本的成功构建，锁定运行和工件 ID，核对 ZIP、TGZ、发行说明及 SHA-256。未勾选 `publish` 时到此结束。勾选后复核 DSH 验收结果，再发布到 GitHub 和 npm，最后把 `main` 快进到该提交并部署介绍站。单独恢复 npm 时复用原发行结果。
+3. **运行 [Release](https://github.com/savormundane/miliastra-wonderland-plugin/blob/main/.github/workflows/release.yml)。** 选择 `dev`，填写清单中的版本。工作流按完整提交号查找同仓库、同版本的成功构建，锁定运行和工件 ID，核对 ZIP、TGZ、发行说明及 SHA-256。未勾选 `publish` 时到此结束。勾选后复核 DSH 验收结果，再发布到 GitHub 和 npm，最后把 `main` 快进到该提交并部署插件官网。单独恢复 npm 时复用原发行结果。
 4. **核对公开结果。** 检查标签指向、GitHub 下载件、npm 版本与 `latest`。GitHub 先验证草稿附件再公开，npm 使用可信发布。客户端安装、软件预览、编辑器导入和游戏内运行分别记录。
 
 ### 中断与恢复

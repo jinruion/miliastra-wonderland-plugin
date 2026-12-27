@@ -6,7 +6,7 @@ Inputs are read as data:
   --static    genshin-ts resources/client_node_static_metadata.json (order of typed variants, literal-only pins)
   --samples   genshin-ts resources/client_node_metadata.json (what a freshly placed client node stores)
   --guide     a folder with the official node documents as Markdown (what a node does)
-  --levels    levels the editor saved, such as the asset hub's official templates (what Graph Code writes for a port it leaves out)
+  --levels    levels the editor saved, such as the asset library's official templates (what Graph Code writes for a port it leaves out)
 
 With --code-only and --levels, only the Graph Code part of the present table is worked out again.
 """

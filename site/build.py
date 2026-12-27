@@ -226,20 +226,20 @@ JS = r'''
 LANG = 'zh'
 UI = {
  'zh': dict(nav=[('install.html', '安装'), ('tutorials/', '教程'), ('glossary.html', '名词解释'), ('faq.html', '常见问题')],
-            brand='千星奇域开发插件', hub='资产中心', nav_label='主导航', crumbs_label='位置', toc='本页目录',
+            brand='千星奇域开发插件', hub='资产库', nav_label='主导航', crumbs_label='位置', toc='本页目录',
             switch='EN', switch_name='English', switch_lang='en', menu='菜单', hub_url=HUB, html_lang='zh-CN', locale='zh_CN',
             og_alt='千星奇域开发插件：用中文和 AI 一起做原神「千星奇域」关卡',
             footer='千星奇域开发插件（Miliastra Wonderland）是社区维护的开源非官方插件，采用 GPL-3.0 许可，插件本身免费。',
             f_start=('上手', '安装', '教程'), f_help=('帮助', '常见问题', '名词解释'),
-            f_proj=('项目', '资产中心', '分享作品', '下载与版本', '反馈问题'),
+            f_proj=('项目', '资产库', '分享作品', '下载与版本', '反馈问题'),
             f_ai=('给 AI 看', '本页 Markdown 版', 'llms.txt', '站点地图'), md_src='原页面'),
  'en': dict(nav=[('install.html', 'Install'), ('tutorials/', 'Tutorials'), ('glossary.html', 'Glossary'), ('faq.html', 'FAQ')],
-            brand='Miliastra Wonderland<span class="bx"> Plugin</span>', hub='Asset Hub', nav_label='Main', crumbs_label='Breadcrumb', toc='On this page',
+            brand='Miliastra Wonderland<span class="bx"> Plugin</span>', hub='Asset Library', nav_label='Main', crumbs_label='Breadcrumb', toc='On this page',
             switch='中文', switch_name='简体中文', switch_lang='zh-CN', menu='Menu', hub_url=HUB + 'en/', html_lang='en', locale='en_US',
             og_alt='Miliastra Wonderland plugin: build Genshin Impact Miliastra Wonderland levels with AI',
             footer='The Miliastra Wonderland plugin is an unofficial, open-source plugin maintained by the community and licensed under GPL-3.0. The plugin itself is free.',
             f_start=('Get started', 'Install', 'Tutorials'), f_help=('Help', 'FAQ', 'Glossary'),
-            f_proj=('Project', 'Asset Hub', 'Share your work', 'Downloads and releases', 'Report an issue'),
+            f_proj=('Project', 'Asset Library', 'Share your work', 'Downloads and releases', 'Report an issue'),
             f_ai=('For AI agents', 'This page in Markdown', 'llms.txt', 'Sitemap'), md_src='HTML page'),
 }
 # 页面绘制前标记脚本可用，手机菜单按钮据此显示。
@@ -593,7 +593,7 @@ body = f'''<p class="lead">三步：准备好电脑，在你的 AI 客户端里�
 <h2 id="准备">先准备电脑</h2>
 <p>推荐使用 Windows x64。我们在这个平台上完整测试安装、制作和试玩流程。下面的步骤适用于 Windows。</p>
 <p>在云端 Linux 等环境中开发，需要 Node.js 22+（DSH 需 24.9+）、CPython 3.11–3.14 和适用于当前平台的依赖二进制包。可用 uv 自动准备 Python 和依赖。<a href="{BLOB}docs/installation.md#运行要求">详细运行要求</a></p>
-<p>没有图形桌面也能生成预览和回放，运行自动试玩。想用鼠标试玩，需要图形桌面和 Tcl/Tk。</p>
+<p>没有图形桌面也能生成预览和回放，运行自动试玩。亲手试玩在本机浏览器里打开。</p>
 <ol class="steps">
 <li><b>装 Node.js</b>到 <a href="https://nodejs.org/zh-cn/download">Node.js 官网</a>下载 LTS 版安装，要 22 或更新的版本；用 DSH 的话要 24.9 或更新。也可以在 PowerShell 里运行：{cmd('winget install OpenJS.NodeJS.LTS')}</li>
 <li><b>装 uv</b>uv 会自动帮插件准备好 Python，你不用自己装 Python。在 PowerShell 里运行：{cmd('powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"')}<a href="https://docs.astral.sh/uv/getting-started/installation/">uv 安装说明</a></li>
@@ -753,12 +753,12 @@ body = '''<p class="lead">直接告诉 AI 想做什么，或者试过以后哪�
 </div>
 <h2 id="限制">开始前要知道的</h2>
 <ul>
-<li>没有图形桌面也能生成预览和回放，运行自动试玩。用鼠标试玩需要图形桌面和 Tcl/Tk。</li>
+<li>没有图形桌面也能生成预览和回放，运行自动试玩。亲手试玩在本机浏览器里打开。</li>
 <li>这是社区做的开源插件，不是官方的，插件本身免费；AI 客户端按它自己的方式收费。</li>
 <li>插件不会直接改你的原关卡文件，但导入编辑器前，还是建议你自己再看一眼。</li>
 </ul>
 <h2 id="分享">做好了，分享出来</h2>
-<p>希望帮助插件改进和帮助其他创作者开发，欢迎分享你的关卡、资产和节点图（GIL、GIA文件）到<a href="{HUB}">资产中心</a>。 <a href="{HUB}share.html">分享作品</a></p>
+<p>希望帮助插件改进和帮助其他创作者开发，欢迎分享你的关卡、资产和节点图（GIL、GIA文件）到<a href="{HUB}">社区资产库</a>。 <a href="{HUB}share.html">分享作品</a></p>
 <div class="more">其他问题见<a href="../faq.html">常见问题</a>。想看更技术的版本（工具参数、命令行复现），见 GitHub 上的<a href="{BLOB}samples/creator-demos/README.md">创作者教程</a>。</div>'''
 urls.append(page('tutorials/index.html', '千星奇域开发教程：用 AI 制作关卡、写节点图、修 Lua', '用千星奇域插件让 AI 制作和开发原神千星奇域关卡：完整流程、AI 和你各自负责什么，以及从一句话做月亮棋、写节点图、修 Lua 报错、安全地修改关卡、把图片做成界面素材、用白盒拼 3D 模型六篇教程。', body, h1='用 AI 制作千星奇域关卡', crumbs=[('', '首页')]))
 # 旧的「AI 制作」页已并入教程，保留地址跳转，旧链接和锚点不失效。
@@ -796,8 +796,8 @@ tut('moon-chess.html', '从一句话做出千星奇域月亮棋', '用千星奇�
 <p class="lead">月亮棋出自原神伴月纪闻「夜空中的月亮」，是加了一条规则的井字棋：每方最多三轮月亮，放第四轮时，自己最早放的那轮会落下。装好插件后，新建一个空文件夹，在 AI 客户端里打开它，然后用一句话说清玩法。</p>
 <h2>做出来给我玩</h2>
 {q('帮我做一个月亮棋。3×3 的夜空棋盘，我和电脑对手「少女」轮流放月亮，自己的三轮月亮先连成一线获胜。每方最多三轮月亮，放第四轮时自己最早的那轮先落下。30 手没人连线算平局。界面铺满全屏，要有比分和再来一局，我也要能接着改规则。')}
-<p>AI 会先建好棋盘的工程，再生成关卡文件 <code>level.gil</code>。如果你的 AI 客户端能运行命令，还可以让它打开一个试玩窗口：点空格放月亮；下一步就要落下的那轮月亮会变暗，标着「将落」；连成一线的三格会变亮，随后弹出结算卡片写明谁赢了，右边记着比分。点「再来一局」换另一方先手。整个画面都是棋盘和夜空，小地图、摇杆这些系统界面会隐藏。</p>
-<figure class="shot"><img src="../img/moon-chess.png" width="1600" height="900" alt="第 3 局轮到你：棋盘中间那轮金月调暗，写着「将落」，比分 1 : 1。" loading="lazy"><figcaption>第一版的软件回放截图。打开试玩窗口需要图形桌面和 Tcl/Tk。</figcaption></figure>
+<p>AI 会先建好棋盘的工程，再生成关卡文件 <code>level.gil</code>。如果你的 AI 客户端能运行命令，还可以让它在浏览器里打开试玩页：点空格放月亮；下一步就要落下的那轮月亮会变暗，标着「将落」；连成一线的三格会变亮，随后弹出结算卡片写明谁赢了，右边记着比分。点「再来一局」换另一方先手。整个画面都是棋盘和夜空，小地图、摇杆这些系统界面会隐藏。</p>
+<figure class="shot"><img src="../img/moon-chess.png" width="1600" height="900" alt="第 3 局轮到你：棋盘中间那轮金月调暗，写着「将落」，比分 1 : 1。" loading="lazy"><figcaption>第一版的软件回放截图。</figcaption></figure>
 <h2>改一下，其他照旧</h2>
 {q('把平局改成 20 手。棋盘外观、配色、胜负规则、少女和按钮都不变。第一版留着，我想用同样的走法比较。')}
 <p>AI 只改平局的手数，另存成第二版。两版按同样的顺序落子：第一版下到第 30 手才判平局，第二版到第 20 手就判平局。除了规则说明里的手数，两版的棋盘一模一样。</p>
@@ -996,7 +996,7 @@ body = f'''<p class="lead">Three steps: prepare your computer, install the plugi
 <h2 id="prepare">Prepare your computer</h2>
 <p>We recommend Windows x64, where we test the full workflow from installation through level creation and playtesting. The steps below are for Windows.</p>
 <p>To develop on other platforms, including Linux in the cloud, you need Node.js 22+ (24.9+ for DSH), CPython 3.11–3.14 and binary packages for your platform. You can use uv to set up Python and the dependencies. <a href="{BLOB}docs/installation.md#运行要求">Full requirements (in Chinese)</a></p>
-<p>You can generate previews and replays and run automated playtests without a desktop. Playing with a mouse requires a graphical desktop and Tcl/Tk.</p>
+<p>You can generate previews and replays and run automated playtests without a desktop. To play by hand, open the play page in your browser.</p>
 <ol class="steps">
 <li><b>Install Node.js</b>Download the LTS version from the <a href="https://nodejs.org/en/download">Node.js website</a>: version 22 or later, or 24.9 or later for DSH. Or run this in PowerShell:{cmd('winget install OpenJS.NodeJS.LTS')}</li>
 <li><b>Install uv</b>uv prepares Python for the plugin automatically, so you don't need to install Python yourself. Run this in PowerShell:{cmd('powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"')}<a href="https://docs.astral.sh/uv/getting-started/installation/">uv installation guide</a></li>
@@ -1151,12 +1151,12 @@ body = '''<p class="lead">Describe a game or what went wrong while playing. AI p
 </div>
 <h2 id="limits">Before you start</h2>
 <ul>
-<li>You can generate previews and replays and run automated playtests without a desktop. Playing with a mouse requires a graphical desktop and Tcl/Tk.</li>
+<li>You can generate previews and replays and run automated playtests without a desktop. To play by hand, open the play page in your browser.</li>
 <li>This is a community open-source plugin, not an official one, and the plugin itself is free; your AI client charges in its own way.</li>
 <li>The plugin never edits your original level file directly, but it's still worth taking a look yourself before importing into the editor.</li>
 </ul>
 <h2 id="share">Made something? Share it</h2>
-<p>To help improve the plugin and help other creators build, you are welcome to share your levels, assets and node graphs (GIL and GIA files) on the <a href="{HUB}en/">Asset Hub</a>. <a href="{HUB}en/share.html">Share your work</a></p>
+<p>To help improve the plugin and help other creators build, you are welcome to share your levels, assets and node graphs (GIL and GIA files) to the <a href="{HUB}en/">Community Asset Library</a>. <a href="{HUB}en/share.html">Share your work</a></p>
 <div class="more">Other questions? See the <a href="../faq.html">FAQ</a>. For the technical version (tool arguments, command-line reproduction), see the <a href="{BLOB}samples/creator-demos/README.md">creator tutorials</a> on GitHub (in Chinese).</div>'''
 urls.append(page('tutorials/index.html', 'Miliastra Wonderland tutorials: make levels, write node graphs and fix Lua with AI', 'Have AI build Genshin Impact Miliastra Wonderland levels with the plugin: the whole workflow, who does what, and six tutorials: Moon Chess from one sentence, node graphs, Lua errors, safe level edits, UI assets from images and 3D models from whitebox shapes.', body, h1='Build Miliastra Wonderland levels with AI', crumbs=[('', 'Home')]))
 
@@ -1169,8 +1169,8 @@ tut('moon-chess.html', 'Make Moon Chess from one sentence', 'Use the Miliastra W
 <p class="lead">Moon Chess comes from the Genshin Impact quest "The Moon Adorning the Night". It is tic-tac-toe with one extra rule: each side keeps at most three moons, and placing a fourth makes that side's oldest moon set. With the plugin installed, create an empty folder, open it in your AI client, and describe the gameplay in one sentence.</p>
 <h2>Make it and let me play</h2>
 {q("Make me Moon Chess. A 3×3 night-sky board where the computer opponent, the Damselette, and I take turns placing moons, and the first to line up three of their own moons wins. Each side keeps at most three moons; placing a fourth makes that side's oldest moon set first. No line within 30 moves is a draw. Fill the whole screen, and give me a score and a play-again button; I want to keep changing the rules.")}
-<p>The AI first sets up the board's project, then generates the level file <code>level.gil</code>. If your AI client can run commands, you can also have it open a play window: click an empty square to place a moon; the moon that sets next turns dim and is marked; the three squares of a winning line light up, then a result card shows who won, and the score is kept on the right. "Play again" lets the other side move first. The board and night sky fill the whole screen, and system HUD such as the minimap and joystick is hidden.</p>
-<figure class="shot"><img src="../../img/moon-chess.png" width="1600" height="900" alt="Round 3, your turn: the dimmed gold moon in the centre is marked as about to set, and the score is 1 : 1." loading="lazy"><figcaption>The first version, captured from the software replay. Opening the play window requires a graphical desktop and Tcl/Tk.</figcaption></figure>
+<p>The AI first sets up the board's project, then generates the level file <code>level.gil</code>. If your AI client can run commands, you can also have it open a play page in your browser: click an empty square to place a moon; the moon that sets next turns dim and is marked; the three squares of a winning line light up, then a result card shows who won, and the score is kept on the right. "Play again" lets the other side move first. The board and night sky fill the whole screen, and system HUD such as the minimap and joystick is hidden.</p>
+<figure class="shot"><img src="../../img/moon-chess.png" width="1600" height="900" alt="Round 3, your turn: the dimmed gold moon in the centre is marked as about to set, and the score is 1 : 1." loading="lazy"><figcaption>The first version, captured from the software replay.</figcaption></figure>
 <h2>Change one thing, keep the rest</h2>
 {q('Make it a draw after 20 moves instead. Keep the board look, colors, win rules, the Damselette and the buttons. Keep the first version too; I want to compare them with the same moves.')}
 <p>The AI changes only the move limit and saves it as a second version. Played with the same moves, the first version calls a draw at move 30 and the second at move 20. Apart from the move count in the rules text, the boards look identical.</p>
@@ -1286,7 +1286,7 @@ RAW = 'https://raw.githubusercontent.com/savormundane/miliastra-wonderland-plugi
 - 每个页面都有 Markdown 版：把网址末尾的 .html 换成 .md，目录页用 index.md（例如 {BASE}index.md、{BASE}tutorials/index.md）。英文页在 en/ 下。
 - 支持的客户端：主要支持 ChatGPT/Codex、Claude/Claude Code、DeepSeek Harness（DSH），每次发版实测；更多客户端（VS Code/GitHub Copilot、Cursor、Kiro、Google Antigravity、智谱 ZCode 等兼容 Agent Plugins 标准的）也能安装。
 - 开发需要 Node.js 22+（DSH 需 24.9+）、CPython 3.11–3.14 和适用于当前平台的依赖二进制包。可用 uv 自动准备 Python 和依赖。
-- 无桌面环境可生成预览和回放，运行自动试玩。用鼠标试玩需要图形桌面和 Tcl/Tk。
+- 无桌面环境可生成预览和回放，运行自动试玩。亲手试玩在本机浏览器里打开。
 - DSH 安装：在 DeepSeek Harness「插件 → 添加插件」输入 npm 包名 dsh-miliastra-wonderland 并启用；DSH 0.3 需要插件 1.4.5 或更新版本。
 - ChatGPT/Codex、Claude：在「插件 → 添加市场」输入 savormundane/miliastra-wonderland-plugin。其他客户端填 GitHub 地址或导入发行页的 ZIP。
 

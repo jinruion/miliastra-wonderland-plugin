@@ -138,7 +138,7 @@ jobs:
         shell: bash
         run: |
           tag="v$VERSION"
-          zip="Miliastra-Wonderland-$VERSION-agent-plugins-windows-x64.zip"
+          zip="Miliastra-Wonderland-$VERSION.zip"
           sum="$zip.sha256"
           actual=$(sha256sum "$zip" | cut -d ' ' -f 1)
           printf '%s  %s\n' "$actual" "$zip" | cmp - "$sum"
@@ -203,7 +203,7 @@ jobs:
         run: |
           tag="v$VERSION"
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$tag" --jq .sha)" = "$SOURCE_COMMIT"
-          zip="Miliastra-Wonderland-$VERSION-agent-plugins-windows-x64.zip"
+          zip="Miliastra-Wonderland-$VERSION.zip"
           digest=$(sha256sum "candidate/$zip" | cut -d ' ' -f 1)
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" | jq -e --arg zip "$zip" --arg digest "sha256:$digest" \
             '(.draft == false and .prerelease == false) and any(.assets[]; .name == $zip and .state == "uploaded" and .digest == $digest)' >/dev/null

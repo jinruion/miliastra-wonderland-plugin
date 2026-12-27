@@ -42,7 +42,7 @@ class ReleaseTests(unittest.TestCase):
         self.git("config", "user.email", "release@example.invalid")
         for name in REQUIRED_FILES:
             self.write(name, "Fixture\n")
-        asset = f"Miliastra-Wonderland-{version}-windows-x64.zip"
+        asset = f"Miliastra-Wonderland-{version}.zip"
         install = f"https://raw.githubusercontent.com/{REPO}/v{version}/install.ps1"
         releases = f"https://github.com/{REPO}/releases"
         self.write(
@@ -134,7 +134,7 @@ class ReleaseTests(unittest.TestCase):
                 for name, sha in report["assets"].items():
                     self.assertEqual(hashlib.sha256((first / name).read_bytes()).hexdigest(), sha)
                     self.assertEqual((first / name).read_bytes(), (second / name).read_bytes())
-                filename = f"Miliastra-Wonderland-{version}-agent-plugins-windows-x64.zip"
+                filename = f"Miliastra-Wonderland-{version}.zip"
                 self.assertEqual(set(report["assets"]), {filename})
                 self.assertEqual(report["package"]["layout"], "agent-plugins")
                 self.assertEqual(
@@ -276,8 +276,8 @@ class ReleaseTests(unittest.TestCase):
             (
                 "docs/installation.md",
                 install,
-                "Miliastra-Wonderland-1.2.3-",
-                "Miliastra-Wonderland-1.2.2-",
+                "Miliastra-Wonderland-1.2.3.zip",
+                "Miliastra-Wonderland-1.2.2.zip",
                 "ZIP filename",
             ),
         ):
@@ -296,22 +296,17 @@ class ReleaseTests(unittest.TestCase):
                 self.write('README.md', f'**当前版本 `1.0.0`**\n[Source]({source})\n')
                 self.write(
                     'docs/installation.md',
-                    f'[Source]({source})\n`Miliastra-Wonderland-1.0.0-windows-x64.zip`\n',
+                    f'[Source]({source})\n`Miliastra-Wonderland-1.0.0.zip`\n',
                 )
                 self.assertEqual(check(self.root), [])
                 self.write(
                     'docs/installation.md',
-                    f'[Source]({source})\n`miliastra-wonderland-windows-x64.zip`\n',
-                )
-                self.assertEqual(check(self.root), [])
-                self.write(
-                    'docs/installation.md',
-                    f'[Source]({source})\n`Miliastra-Wonderland-1.0.0-agent-plugins-windows-x64.zip`\n',
+                    f'[Source]({source})\n`miliastra-wonderland.zip`\n',
                 )
                 self.assertEqual(check(self.root), [])
         self.write(
             'docs/installation.md',
-            f'[Source]({release})\n`Miliastra-Wonderland-4.1.2-agent-plugins-windows-x64.zip`\n',
+            f'[Source]({release})\n`Miliastra-Wonderland-4.1.2.zip`\n',
         )
         self.assertTrue(any('local ZIP filename' in error for error in check(self.root)))
         for extension in ('zip', 'tar.gz'):
