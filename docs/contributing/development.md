@@ -26,7 +26,7 @@ Linux、macOS 等系统可在 `uv sync --locked --no-build` 后运行 `.venv/bin
 
 ## 按改动选检查
 
-读写节点图、信号和结构体的测试要用编辑器存下的关卡。把[资产中心仓库](https://github.com/savormundane/miliastra-wonderland-hub)克隆到本地，设 `MILIASTRA_HUB` 为它的路径。没设时这些测试跳过。PR 只在选中依赖这些关卡的测试模块时拉取仓库，每周和发版前的完整回归都会拉取。
+读写节点图、信号和结构体的测试要用编辑器存下的关卡。把[资产库仓库](https://github.com/savormundane/miliastra-wonderland-hub)克隆到本地，设 `MILIASTRA_HUB` 为它的路径。没设时这些测试跳过。PR 只在选中依赖这些关卡的测试模块时拉取仓库，每周和发版前的完整回归都会拉取。
 
 新增模块或样例时，在 [CI 选测规则](../../.github/ci_plan.py) 中关联对应的测试模块或具体用例。改动测试文件时，CI 会运行该模块。发现未匹配的路径时，CI 会提示补充规则，并检查 MCP 工具清单和能力查询。
 

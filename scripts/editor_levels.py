@@ -1,6 +1,6 @@
 """Levels the editor saved, for tests that need the editor's own bytes (maintainers and CI only).
 
-They are the asset hub's official templates. Point MILIASTRA_HUB at a checkout of savormundane/miliastra-wonderland-hub;
+They are the asset library's official templates. Point MILIASTRA_HUB at a checkout of savormundane/miliastra-wonderland-hub;
 without it the tests that need them are skipped.
 """
 from pathlib import Path
@@ -27,12 +27,12 @@ def editor_level(kind):
     root = hub()
     path = root / LEVELS[kind] if root else None
     if path is None or not path.is_file():
-        raise unittest.SkipTest('需要 MILIASTRA_HUB 指向资产中心仓库')
+        raise unittest.SkipTest('需要 MILIASTRA_HUB 指向资产库仓库')
     return path
 
 
 def editor_levels():
     root = hub()
     if root is None or not root.is_dir():
-        raise unittest.SkipTest('需要 MILIASTRA_HUB 指向资产中心仓库')
+        raise unittest.SkipTest('需要 MILIASTRA_HUB 指向资产库仓库')
     return sorted(root.glob('official-*/*.gil'))

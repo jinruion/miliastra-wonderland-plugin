@@ -17,7 +17,7 @@ Miliastra Wonderland is an unofficial, open-source and free AI development plugi
 > [!TIP]
 > **New here?** The [plugin website](https://savormundane.github.io/miliastra-wonderland-plugin/en/) has step-by-step installation, follow-along tutorials, a [glossary](https://savormundane.github.io/miliastra-wonderland-plugin/en/glossary.html) and a [FAQ](https://savormundane.github.io/miliastra-wonderland-plugin/en/faq.html). No programming background needed.
 >
-> **Made something?** To help improve the plugin and help other creators build, you are welcome to share your levels, assets and node graphs (GIL and GIA files) on the [Asset Hub](https://savormundane.github.io/miliastra-wonderland-hub/en/share.html).
+> **Made something?** To help improve the plugin and help other creators build, you are welcome to share your levels, assets and node graphs (GIL and GIA files) to the [Community Asset Library](https://savormundane.github.io/miliastra-wonderland-hub/en/share.html).
 
 [Install](#install) · [Quick start](#quick-start) · [More documentation](#more-documentation) · [Plugin website](https://savormundane.github.io/miliastra-wonderland-plugin/en/)
 

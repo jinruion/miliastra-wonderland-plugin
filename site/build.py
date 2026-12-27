@@ -226,20 +226,20 @@ JS = r'''
 LANG = 'zh'
 UI = {
  'zh': dict(nav=[('install.html', '安装'), ('tutorials/', '教程'), ('glossary.html', '名词解释'), ('faq.html', '常见问题')],
-            brand='千星奇域开发插件', hub='资产中心', nav_label='主导航', crumbs_label='位置', toc='本页目录',
+            brand='千星奇域开发插件', hub='资产库', nav_label='主导航', crumbs_label='位置', toc='本页目录',
             switch='EN', switch_name='English', switch_lang='en', menu='菜单', hub_url=HUB, html_lang='zh-CN', locale='zh_CN',
             og_alt='千星奇域开发插件：用中文和 AI 一起做原神「千星奇域」关卡',
             footer='千星奇域开发插件（Miliastra Wonderland）是社区维护的开源非官方插件，采用 GPL-3.0 许可，插件本身免费。',
             f_start=('上手', '安装', '教程'), f_help=('帮助', '常见问题', '名词解释'),
-            f_proj=('项目', '资产中心', '分享作品', '下载与版本', '反馈问题'),
+            f_proj=('项目', '资产库', '分享作品', '下载与版本', '反馈问题'),
             f_ai=('给 AI 看', '本页 Markdown 版', 'llms.txt', '站点地图'), md_src='原页面'),
  'en': dict(nav=[('install.html', 'Install'), ('tutorials/', 'Tutorials'), ('glossary.html', 'Glossary'), ('faq.html', 'FAQ')],
-            brand='Miliastra Wonderland<span class="bx"> Plugin</span>', hub='Asset Hub', nav_label='Main', crumbs_label='Breadcrumb', toc='On this page',
+            brand='Miliastra Wonderland<span class="bx"> Plugin</span>', hub='Asset Library', nav_label='Main', crumbs_label='Breadcrumb', toc='On this page',
             switch='中文', switch_name='简体中文', switch_lang='zh-CN', menu='Menu', hub_url=HUB + 'en/', html_lang='en', locale='en_US',
             og_alt='Miliastra Wonderland plugin: build Genshin Impact Miliastra Wonderland levels with AI',
             footer='The Miliastra Wonderland plugin is an unofficial, open-source plugin maintained by the community and licensed under GPL-3.0. The plugin itself is free.',
             f_start=('Get started', 'Install', 'Tutorials'), f_help=('Help', 'FAQ', 'Glossary'),
-            f_proj=('Project', 'Asset Hub', 'Share your work', 'Downloads and releases', 'Report an issue'),
+            f_proj=('Project', 'Asset Library', 'Share your work', 'Downloads and releases', 'Report an issue'),
             f_ai=('For AI agents', 'This page in Markdown', 'llms.txt', 'Sitemap'), md_src='HTML page'),
 }
 # 页面绘制前标记脚本可用，手机菜单按钮据此显示。
@@ -758,7 +758,7 @@ body = '''<p class="lead">直接告诉 AI 想做什么，或者试过以后哪�
 <li>插件不会直接改你的原关卡文件，但导入编辑器前，还是建议你自己再看一眼。</li>
 </ul>
 <h2 id="分享">做好了，分享出来</h2>
-<p>希望帮助插件改进和帮助其他创作者开发，欢迎分享你的关卡、资产和节点图（GIL、GIA文件）到<a href="{HUB}">资产中心</a>。 <a href="{HUB}share.html">分享作品</a></p>
+<p>希望帮助插件改进和帮助其他创作者开发，欢迎分享你的关卡、资产和节点图（GIL、GIA文件）到<a href="{HUB}">社区资产库</a>。 <a href="{HUB}share.html">分享作品</a></p>
 <div class="more">其他问题见<a href="../faq.html">常见问题</a>。想看更技术的版本（工具参数、命令行复现），见 GitHub 上的<a href="{BLOB}samples/creator-demos/README.md">创作者教程</a>。</div>'''
 urls.append(page('tutorials/index.html', '千星奇域开发教程：用 AI 制作关卡、写节点图、修 Lua', '用千星奇域插件让 AI 制作和开发原神千星奇域关卡：完整流程、AI 和你各自负责什么，以及从一句话做月亮棋、写节点图、修 Lua 报错、安全地修改关卡、把图片做成界面素材、用白盒拼 3D 模型六篇教程。', body, h1='用 AI 制作千星奇域关卡', crumbs=[('', '首页')]))
 # 旧的「AI 制作」页已并入教程，保留地址跳转，旧链接和锚点不失效。
@@ -1156,7 +1156,7 @@ body = '''<p class="lead">Describe a game or what went wrong while playing. AI p
 <li>The plugin never edits your original level file directly, but it's still worth taking a look yourself before importing into the editor.</li>
 </ul>
 <h2 id="share">Made something? Share it</h2>
-<p>To help improve the plugin and help other creators build, you are welcome to share your levels, assets and node graphs (GIL and GIA files) on the <a href="{HUB}en/">Asset Hub</a>. <a href="{HUB}en/share.html">Share your work</a></p>
+<p>To help improve the plugin and help other creators build, you are welcome to share your levels, assets and node graphs (GIL and GIA files) to the <a href="{HUB}en/">Community Asset Library</a>. <a href="{HUB}en/share.html">Share your work</a></p>
 <div class="more">Other questions? See the <a href="../faq.html">FAQ</a>. For the technical version (tool arguments, command-line reproduction), see the <a href="{BLOB}samples/creator-demos/README.md">creator tutorials</a> on GitHub (in Chinese).</div>'''
 urls.append(page('tutorials/index.html', 'Miliastra Wonderland tutorials: make levels, write node graphs and fix Lua with AI', 'Have AI build Genshin Impact Miliastra Wonderland levels with the plugin: the whole workflow, who does what, and six tutorials: Moon Chess from one sentence, node graphs, Lua errors, safe level edits, UI assets from images and 3D models from whitebox shapes.', body, h1='Build Miliastra Wonderland levels with AI', crumbs=[('', 'Home')]))
 
