@@ -100,8 +100,21 @@ def lua_payload(asset):
         for tile in data['tiles']
     ]}
 
-def prepare_source(source, *, target='auto', width=None, height=None, step=1, colors=96, alpha_min=_DEFAULT_ALPHA, max_controls=None, columns=64, max_bytes=4096, cell=16, fit='auto', image_format=None, rectangle_mode='grid', text_mode=None):
+def _grid_step(w, h):
+    step = 1
+    while ((w + step - 1) // step) * ((h + step - 1) // step) > MAX_GRID_PIXELS:
+        step += 1
+    return step
+
+
+def prepare_source(source, *, target='auto', width=None, height=None, step=1, colors=96,
+                   alpha_min=_DEFAULT_ALPHA, max_controls=None, columns=64, max_bytes=4096, cell=16,
+                   fit='auto', image_format=None, rectangle_mode='grid', text_mode=None, detail=None):
     from miliastra.assets.core import open_single_image
+    if detail is not None:
+        if target not in ('auto', 'shapes'):
+            raise ValueError('高精度图元生成需要 target=shapes。')
+        target = 'shapes'
     if target not in ('auto','rectangles','shapes','text'):raise ValueError('Unknown target')
     target='rectangles' if target=='auto' else target
     if alpha_min is _DEFAULT_ALPHA:
@@ -120,9 +133,7 @@ def prepare_source(source, *, target='auto', width=None, height=None, step=1, co
     def grid_size(w,h):
         nonlocal step
         if step is None:
-            step = 1
-            while ((w + step - 1) // step) * ((h + step - 1) // step) > MAX_GRID_PIXELS:
-                step += 1
+            step = _grid_step(w, h)
         size=(width,height) if width is not None else ((w+step-1)//step,(h+step-1)//step)
         if size[0]*size[1]>MAX_GRID_PIXELS:
             raise ValueError(f'Grid {size[0]}x{size[1]} exceeds {MAX_GRID_PIXELS} pixels; increase --step or reduce --width and --height')
@@ -155,7 +166,30 @@ def prepare_source(source, *, target='auto', width=None, height=None, step=1, co
         parameters['rectangle_mode'] = rectangle_mode
     if target == 'shapes':
         parameters = {'max_controls': max_controls}
+        if detail is not None:
+            from miliastra.assets.shapes import validate_detail
+            parameters['detail'] = validate_detail(detail, image.size)
     return image, size, original, raw, target, parameters
+
+
+def _shape_canvas(image, size, detail):
+    """Fit turned shapes in the destination aspect ratio so they only need uniform scaling."""
+    if detail is None or image.width * size[1] == image.height * size[0]:
+        return image, detail
+    from PIL import Image
+    from miliastra.assets.shapes import validate_detail
+
+    detail = validate_detail(detail, image.size)
+    # Keep small displays at a multiple of their final size during the search.
+    side = min(detail['side'], max(image.size))
+    scale = min(math.ceil(side / max(size)), math.isqrt(MAX_GRID_PIXELS // math.prod(size)))
+    canvas = tuple(n * scale for n in size)
+    regions = []
+    for region in detail['regions']:
+        left, top, right, bottom = display_box(region, image.size, canvas)
+        regions.append([left, top, right - left, bottom - top, region[4]])
+    raster = image.convert('RGBa').resize(canvas, Image.Resampling.BICUBIC).convert('RGBA')
+    return raster, {**detail, 'regions': regions}
 
 
 def compile_grid(image, size, target, parameters):
@@ -164,9 +198,10 @@ def compile_grid(image, size, target, parameters):
     if target == 'shapes':
         from miliastra.assets import shapes
         from miliastra.native.ui_preview import render
-        if not image.getchannel('A').getbbox():
+        if not image.getchannel('A').getbbox() or parameters['max_controls'] == 0:
             return Image.new('RGBA', size), {'palette': [], 'shapes': []}, 0
-        found = shapes.fit(image, min(parameters['max_controls'] or TRIAL_CONTROLS, shapes.MOST))
+        image, detail = _shape_canvas(image, size, parameters.get('detail'))
+        found = shapes.fit(image, min(parameters['max_controls'] or TRIAL_CONTROLS, EDITOR_GROUP_CONTROLS), detail=detail)
         data = shapes.pack({'elements': shapes.elements(found, image.size, size), 'size': list(size)})
         return render(shapes.unpack(data, size)), data, len(found)
     if parameters.get('text_mode') == 'rgba-rows-v1':
@@ -202,6 +237,22 @@ def wrong(made, wanted):
     from PIL import ImageChops, ImageStat
     delta = ImageChops.difference(made.convert('RGBa'), wanted.convert('RGBa'))
     return sum(ImageStat.Stat(delta).sum2) / (wanted.width * wanted.height * 4 * 255**2)
+
+
+def display_box(region, source_size, display_size):
+    """Include all display pixels touched by the source rectangle."""
+    x, y, width, height, _ = region
+    w, h = source_size
+    dw, dh = display_size
+    return x * dw // w, y * dh // h, math.ceil((x + width) * dw / w), math.ceil((y + height) * dh / h)
+
+
+def region_errors(picture, source, regions, source_size=None):
+    errors = []
+    for region in regions:
+        box = display_box(region, source_size or source.size, source.size)
+        errors.append(wrong(picture.crop(box), source.crop(box)))
+    return errors
 
 
 def _loses_all_foreground(has_foreground: bool, controls: int) -> bool:
@@ -240,6 +291,8 @@ def generate(source, output, *, from_preview=None, candidate=None, template_inde
         selection={'candidate':candidate,'preview_sha256':hashlib.sha256(report_raw).hexdigest()}
     if source is None:raise ValueError('Provide SOURCE or use a preview report that records its source')
     source=Path(source).resolve()
+    if options.get('detail') is not None:
+        options.setdefault('step', None)
     image, size, original, raw, target, parameters = prepare_source(source, **options)
     display_size = display_dimensions(preview_report.get('display_size', size)) if selection else size
     # Older reviews also store the user limit here. RGBA candidate parameters
@@ -330,7 +383,7 @@ def generate(source, output, *, from_preview=None, candidate=None, template_inde
 
 
 def preview(source, output, *, display=None, min_grid=None, max_error=None, explore=False, exploration_budget=None,
-            control_context=None, **options):
+            control_context=None, detail=None, **options):
     from fractions import Fraction
     from PIL import Image, ImageChops, ImageStat
     from miliastra.assets.core import harden
@@ -344,7 +397,14 @@ def preview(source, output, *, display=None, min_grid=None, max_error=None, expl
     compare_templates = options.get('target') == 'compare'
     if compare_templates:
         options['target'] = 'rectangles'
+    if detail is not None:
+        options.setdefault('step', None)
     image, size, digest, _, target, parameters = prepare_source(source, **options)
+    if detail is not None:
+        from miliastra.assets.shapes import validate_detail
+        if target == 'text':
+            raise ValueError('detail 需要图片图元，和文本模板一起试算请用 target=compare。')
+        detail = validate_detail(detail, image.size)
     if min_grid is None:min_grid=(1,1)
     if not isinstance(min_grid,(list,tuple)) or len(min_grid)!=2:
         raise ValueError('Minimum grid requires width and height')
@@ -371,8 +431,18 @@ def preview(source, output, *, display=None, min_grid=None, max_error=None, expl
     colors = parameters.get('colors', 1)
     # A shared budget needs to know what fewer shapes would look like as well.
     counts = [n for n in ([candidate_budget] if not explore else [candidate_budget // k for k in (1, 2, 4, 8)]) if n]
-    drawn = [(f'shapes-{n}', display_size, n) for n in dict.fromkeys(min(n, EDITOR_GROUP_CONTROLS) for n in counts)]
-    candidates = drawn[:] if target == 'shapes' else [('original',size,colors)]
+    # Keep even full-screen comparisons replayable under the exported grid limit.
+    stride = _grid_step(*display_size)
+    shape_grid = tuple(math.ceil(n / stride) for n in display_size)
+    drawn = [(f'shapes-{n}', shape_grid, n) for n in dict.fromkeys(min(n, EDITOR_GROUP_CONTROLS) for n in counts)]
+    candidates = [('original', size, colors)] if target != 'shapes' else []
+    if detail is not None and drawn:
+        # Always include a pair with the same allowance, even if a grid already fits.
+        for normal in (drawn if exploration_budget is not None else drawn[:1]):
+            n = normal[2]
+            candidates.extend([normal, (f'shapes-detail-{n}', shape_grid, n)])
+    elif target == 'shapes':
+        candidates.extend(drawn or [('shapes-0', shape_grid, 0)])
     alternatives = [('fewer-colors',size,max(1,colors//2))]
     for name,scale in (('grid-75',Fraction(3,4)),('smaller-grid',Fraction(1,2)),
                        ('grid-25',Fraction(1,4)),('grid-12.5',Fraction(1,8)),
@@ -402,14 +472,16 @@ def preview(source, output, *, display=None, min_grid=None, max_error=None, expl
             source_display.convert('RGBA').save(stage/'source.png')
         for name, grid, palette_limit in candidates:
             mode = 'exact-rgba-v1' if name == 'lossless-rgba' else 'shapes' if name.startswith('shapes') else 'grid'
-            if mode == 'shapes' and any(row['parameters']['target'] == 'rectangles' and
+            if mode == 'shapes' and detail is None and any(row['parameters']['target'] == 'rectangles' and
                                         row['controls'] <= candidate_budget and row['error'] == 0 for row in rows):
                 continue
             if name.startswith('rgba-rows'):
                 mode = 'rgba-rows-v1'
-            if (grid, palette_limit, mode) in seen:
+            refined = name.startswith('shapes-detail-')
+            key = (grid, palette_limit, mode, refined)
+            if key in seen:
                 continue
-            seen.add((grid, palette_limit, mode))
+            seen.add(key)
             settings = {**parameters,'target':target,'width':grid[0],'height':grid[1],
                         'step':1,'colors':palette_limit}
             if mode == 'rgba-rows-v1':
@@ -418,6 +490,8 @@ def preview(source, output, *, display=None, min_grid=None, max_error=None, expl
                 del settings['colors']
             elif mode == 'shapes':
                 settings = {'target': 'shapes', 'width': grid[0], 'height': grid[1], 'max_controls': palette_limit}
+                if refined:
+                    settings['detail'] = detail
             elif mode != 'grid':
                 settings['rectangle_mode'] = mode
                 settings['max_controls'] = candidate_budget
@@ -454,12 +528,15 @@ def preview(source, output, *, display=None, min_grid=None, max_error=None, expl
                     and ('width' not in options or size == display_size) and options.get('step') in (None, 1)):
                 if display_pixels <= EXACT_MAX_PIXELS and all(n >= minimum for n, minimum in zip(display_size, min_grid)):
                     candidates.append(('lossless-rgba', display_size, colors))
-                candidates.extend(drawn)
+                if detail is None:
+                    candidates.extend(drawn)
             rows.append({
                 'name':name, 'parameters':settings, 'grid_size':list(grid), 'controls':controls,
                 **({'text_utf8_bytes':sum(len(tile['text'].encode('utf-8')) for tile in data['tiles'])} if settings['target'] == 'text' else {}),
                 'within_budget':within_budget,'within_quality':None if max_error is None else error<=max_error,
                 'error':error,
+                **({'region_errors': region_errors(displayed, source_display, detail['regions'], source_size)}
+                   if detail and detail['regions'] else {}),
                 'alpha':{'changed_pixels':display_pixels-alpha.histogram()[0],
                          'became_visible':gained,'became_transparent':lost},
                 'preview':name+'/preview.png', 'preview_sha256':sha_file(dest/'preview.png'),
@@ -469,6 +546,9 @@ def preview(source, output, *, display=None, min_grid=None, max_error=None, expl
         feasible = [row['name'] for row in rows if row['within_budget'] is True]
         budget_status = 'not_checked' if limit is None else 'passed' if feasible else 'failed'
         diagnostics = []
+        if detail is not None and candidate_budget > EDITOR_GROUP_CONTROLS:
+            diagnostics.append({'code': 'asset_shape_group_limit',
+                                'message': f'图元候选按单组 {EDITOR_GROUP_CONTROLS} 个控件封顶。若要用更多图元，请用 assets fit 生成客户端挂载脚本。'})
         if budget_status=='failed':
             diagnostics.append({'code':'asset_budget_unmet',
                                 'message':'None of the tested settings meets the control budget. Try a different grid, palette, or text chunk size.',
@@ -501,6 +581,7 @@ def preview(source, output, *, display=None, min_grid=None, max_error=None, expl
             'schema':1, 'kind':'asset-preview', 'status':'passed',
             'source':str(source), 'source_sha256':digest, 'source_size':source_size, 'display_size':list(display_size),
             'display_source':'source.png','target':'compare' if compare_templates else target,'has_foreground':has_foreground,
+            **({'detail': detail} if detail is not None else {}),
             **({'by_template':by_template} if compare_templates else {}),
             'preview_kind':('rectangle reconstruction and encoded text reference before font rendering' if compare_templates
                             else 'encoded text reference before font rendering' if target=='text' else 'software reference of the image controls'),
@@ -579,6 +660,8 @@ def main(argv=None):
         for key in ('width','height','step','colors','alpha-min','max-controls','columns','max-bytes','cell'):
             c.add_argument('--'+key,type=int,default=argparse.SUPPRESS)
         c.add_argument('--fit',choices=['auto','fixed'],default=argparse.SUPPRESS)
+        c.add_argument('--detail', type=json.loads, default=argparse.SUPPRESS, metavar='JSON',
+                       help='高精度图元设置，side 为拟合长边，regions 为原图中的 [x,y,宽,高,权重] 列表')
         if name=='preview':
             c.add_argument('--display',nargs=2,type=int,metavar=('WIDTH','HEIGHT'))
             c.add_argument('--screen-used', type=int, default=argparse.SUPPRESS, help='当前单个玩家屏幕已占用的控件数（含挂载容器）')

@@ -146,13 +146,15 @@ def scaled(drawing, size):
     return {'elements': made, 'size': [v * k for v in drawing['size']], **mask}
 
 
-def look(path, size=None, shapes=None):
+def look(path, size=None, shapes=None, *, detail=None):
     """A picture file as a drawing: an image is taken apart into shapes, a drawing is read as it is."""
     import json
     from pathlib import Path
 
     path = Path(path)
     if path.suffix.lower() == '.json':
+        if detail is not None:
+            raise ValueError(f'{path.name} 已经是图形，detail 只用于位图')
         if shapes is not None:
             raise ValueError(f'{path.name} 已经是图形，不用写 shapes（拆成多少个图元）')
         drawing = read(json.loads(path.read_text(encoding='utf-8-sig')))
@@ -167,7 +169,7 @@ def look(path, size=None, shapes=None):
     size = [image.width * k, image.height * k]
     if image.getchannel('A').getbbox() is None:
         raise ValueError(f'{path.name} 是完全透明的图片')
-    return drawn(image, shapes or 120, size)
+    return drawn(image, 120 if shapes is None else shapes, size, detail=detail)
 
 
 # ---- records ----

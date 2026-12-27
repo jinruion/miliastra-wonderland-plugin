@@ -30,12 +30,27 @@ python scripts/qianxing.py assets generate --from-preview NEW_PREVIEW/report.jso
 | --- | --- |
 | `grid-…` | 规则点阵或需要调色板的图标。按不同网格和色数试算，同色连续像素合并为矩形。 |
 | `shapes-N` | 绝大多数图片。用最多 N 个可旋转的矩形、椭圆和三角形拼图，先放大块再补细节，反复调整位置、大小、角度、颜色和透明度。N 是每份预算，最多 1,000。 |
+| `shapes-detail-N` | 大图、细线或有明确视觉重点的图片。传入 `detail` 后，同时试算同预算的常规图元，供对照。 |
 | `lossless-rgba` | 同色面积较大时，原色和透明度可能在预算内完整保留。按显示尺寸计算，目标画布最多 65,536 像素。 |
 | `rgba-rows`、`rgba-rows-1-…` | 一行有多种颜色、图片框难以保住细节时。报告给出文本框数和 UTF-8 字节数；游戏字体影响最终观感。 |
 
 `report.json` 的误差是目标显示尺寸上的归一化预乘 RGBA 均方误差，透明像素的隐藏 RGB 不参与比较。用 `--min-grid 宽 高` 限制最低采样网格，或用 `--max-error 值` 筛选误差。若报告没有满足预算和画质要求的方案，调整显示尺寸、额度或模板类型再试。原图有可见内容而候选已丢失全部前景时，工具会在写入前提示。
 
 已定参数的工程可继续运行 `assets generate SOURCE.png --target shapes --max-controls N`，或 `--target rectangles`、`--target text`。旋转图元的拼图在 Node 里计算，控件越多越久，240 个约二十秒，同一张图每次结果相同。其余转换使用 Python 与 Pillow。多帧图需先拆帧；单帧原图最多 16,777,216 像素，输出网格最多 1,048,576 像素。用 `--width`、`--height` 成对指定网格时，`--step` 保持默认。 [旧式文本数据与 CLI](rich-text-assets.md#已有工程的方块字数据)
+
+## 保留局部细节
+
+例如在一张 600 × 400 的徽章插画里，想保住中心刻纹。给 `asset_preview` 传 `target="shapes"`、`max_controls=360`，再加 `detail={"side":600,"regions":[[250,150,100,100,3]]}`。也可从终端运行：
+
+```text
+python scripts/qianxing.py assets preview badge.png --target shapes --max-controls 360 --detail '{"side":600,"regions":[[250,150,100,100,3]]}' --out REVIEW
+```
+
+- `detail={}` 从粗到细拟合全图，每轮都从原图采样。工作长边 `side` 默认 640，可填 64–1024 的整数，原图较小时保留原尺寸。显示大小另外设置。
+- `regions` 最多 32 项，按原图像素写 `[左, 上, 宽, 高, 权重]`。从左上角的 0 开始，区域须在图内。权重 1–32，重叠处取较大值。提高权重会让拟合更关注该处的误差，可能牺牲其他位置的细节。
+- 先比较两个候选的 `display_preview`，再对照 `error` 与按区域顺序记录的 `region_errors`。推荐顺序考虑整图效果。若局部对玩法更重要，可以在 `asset_generate` 中明确选择保留关键笔画的候选。
+
+单组图元候选最多 1,000 个。要在客户端动态绘制更复杂的插画，使用[分层拟合与挂载](asset-fit.md)，按同屏余量分配预算。
 
 ## 多素材共用控件预算
 

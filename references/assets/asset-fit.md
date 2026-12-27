@@ -15,6 +15,7 @@ python scripts/qianxing.py assets fit layers.json --spec fit.json --preview --ou
 | --- | --- |
 | `max_controls` | 整张素材最多新增多少个控件，默认 120。先扣除同屏已有控件和交互预留。[预算与计数范围](image-to-primitives.md#界面还容得下多少个控件) |
 | `max_total_controls` | 同时填写时，`max_controls` 限制每层，它限制整张素材。 |
+| `detail` | 所有待拟合图片的[工作长边与精修区域](image-to-primitives.md#保留局部细节)。图片层自己的设置会替换整份默认值。 |
 | `mount` | 挂载用的图片模板、容器和显示宽高，见[下文](#生成可挂载的-lua-和软件预览)。 |
 | `motion` | 图层的平移轨道。[写法](animation.md#图层平移关键帧) |
 | `gia`、`gia_mode` | `gia` 为 `true` 时每层另存一份界面素材组 GIA，`gia_mode` 可选 `classic`。 |
@@ -37,7 +38,32 @@ python scripts/qianxing.py assets fit layers.json --spec fit.json --preview --ou
 - **GEIMG 图元**：顶层写 `"format":"geimg-shapes"`、`"format_version":1`、`"space":"source_image_pixels"` 和最多 10,000 项的 `shapes`，可另写与项数一致的 `count`。每项的 `t` 为 `circle`（`x`、`y`、`r`）、`ellipse` 或 `line`（`x`、`y`、`rx`、`ry`、`a`），`rgba` 是四个 0 到 255 的整数，角度 `a` 用弧度。清单里的 `canvas` 写导出时的源图宽高。[分层动画样例](../../samples/creator-demos/png/beacon-motion/layers.json)
 - **彩色文本行**：图片或基础图形加 `"render":"rgba-rows"`，用文本框按行绘制，需要在 `mount.textbox_template_index` 填文本框模板索引。底图按显示尺寸编码，其他图层和轨道仍用原图坐标。`mount.max_bytes` 限制每个文本框的 UTF-8 字节数。字形以挂载截图为准。[翠鸟分层清单](../../samples/creator-demos/png/kingfisher-layers.json)
 
-挂载时各层画布大小相同。图形、文本行和运动容器的控件数先从预算里扣除，余下的由图片图层均分；完全透明的图层不占控件。预算放不下时会说明至少需要多少个。两层以上的叠放效果看顶层 `preview.png`。
+挂载时各层画布大小相同。先从总预算扣除图形、文本行和运动容器，再给每个非空图片层至少一个控件。其余控件按图片层的 `weight` 分配，默认 1，可填正数。达到单层上限后，其他层继续分配。完全透明的图片层不占控件。两层以上的叠放效果看顶层 `preview.png`。
+
+例如让指针在表盘上独立移动，可以给指针和表盘各准备一张透明背景的 512 × 512 图片，清单这样写：
+
+```json
+{"schema":1,"layers":[
+  {"name":"dial","source":"dial.png","weight":3,"detail":{"regions":[[192,16,128,80,3]]}},
+  {"name":"pointer","source":"pointer.png","weight":1,"detail":{}}
+]}
+```
+
+用 `motion.tracks.pointer` 单独配置指针位移。看 `catalog.json` 中每层的 `allocated_controls` 与实际 `controls`，再检查刻度所在区域的 `region_errors`。只有需要拟合的位图层能单独设 `weight` 和 `detail`。
+
+当一个图片层需要超过 1,000 个图元时，填写 `mount` 并关闭 `gia`。在这种客户端挂载方式下，分到超过 1,000 个控件的图片会自动使用高精度拟合。单屏总量仍受 10,000 个控件限制，需事先扣除已有界面与挂载根节点。先用较小预算确认构图，再在目标设备上检查首次加载和动画帧率。
+
+## 用彩色文本行补一小块纹理
+
+如果表盘刻度仍然模糊，在清单里紧跟表盘加一层，引用同一张图。下面这层只用文本框画原图左上角起算的 128 × 80 区域，保留它在表盘上的位置。
+
+```json
+{"name":"ticks","source":"dial.png","render":"rgba-rows","region":[192,16,128,80]}
+```
+
+在 `mount` 另填 `textbox_template_index`。文本框按显示尺寸计数并优先扣除，底图使用剩余预算。单个文本区域最多 65,536 个显示像素，整张文本层画布最多 1,048,576 个像素。区域用 `[左, 上, 宽, 高]`，不填则绘制全图。叠加在已有底图上时，建议选不透明区域，避免半透明颜色重复叠加。底图若有位移，给补绘层配置相同轨道。
+
+比较 `catalog.json` 的文本字节数和控件数。用 `--preview` 看挂载脚本实际绘制的字行边缘，最后在游戏内确认字体、接缝和加载开销。
 
 ## 生成可挂载的 Lua 和软件预览
 

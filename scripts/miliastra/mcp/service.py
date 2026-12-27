@@ -8,7 +8,7 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt
 from authoring_io import DiagnosticError, PLUGIN, read_json
 from miliastra.mcp.bridge import BUILTIN_OPERATIONS
 from runtime_policy import REQUIREMENTS
@@ -29,6 +29,14 @@ TargetVersion = Annotated[str, Field(description='要查阅或面向的千星奇
 TargetMode = Annotated[str, Field(description='目标模式，可用 classic 或 beyond。')]
 OutputDirectory = Annotated[str, Field(description='已授权输出目录下的新目录名或绝对路径。')]
 AssetRender = Annotated[bool, Field(description='运行本次生成的挂载 Lua，把素材实际绘制的画面直接返回对话。')]
+
+
+class ShapeDetail(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    side: Annotated[StrictInt, Field(ge=64, le=1024, description='高精度拟合的工作长边，单位为像素。')] = 640
+    regions: list[Annotated[list[StrictInt | StrictFloat], Field(min_length=5, max_length=5)]] = Field(
+        default_factory=list, max_length=32, description='原图像素坐标 [x, y, 宽, 高, 权重]。前四项为整数，权重为 1–32。')
 
 
 class ControlContext(BaseModel):
@@ -241,7 +249,8 @@ def server(bridge):
         output: OutputDirectory,
         ctx: Context,
         sha256: OptionalInputChecksum = None,
-        target: Annotated[Literal['rectangles', 'text', 'compare'] | None, Field(description='compare 在一份报告中比较图片与文本模板。已有白色图片模板选 rectangles，已有文本框选 text。省略沿用图片模板。')] = None,
+        target: Annotated[Literal['rectangles', 'shapes', 'text', 'compare'] | None, Field(description='compare 比较图片与文本模板。图片模板选 rectangles，只试算旋转图元选 shapes，文本框选 text。省略沿用图片模板。')] = None,
+        detail: Annotated[ShapeDetail | None, Field(description='按同一控件预算比较普通和高精度图元。传 {} 用默认精度，可指定局部精修区域。')] = None,
         max_bytes: Annotated[StrictInt | None, Field(ge=1, description='每个文本框的 UTF-8 字节预算，颜色标签也计入。按目标工程限制填写，控件数随拆分变化。')] = None,
         max_controls: Annotated[StrictInt | None, Field(ge=0, description='每份素材可使用的控件上限。剩余额度为零时填 0。')] = None,
         control_context: Annotated[ControlContext | None, Field(description='按当前界面用量推算每份素材预算。与 max_controls 同时填写时取较小值。')] = None,
@@ -249,9 +258,10 @@ def server(bridge):
         display: Annotated[list[StrictInt] | None, Field(min_length=2, max_length=2, description='在界面中显示的 [宽, 高]，用于预览、误差比较和生成挂载脚本。')] = None,
         alpha_min: Annotated[StrictInt | None, Field(ge=1, le=255, description='显式裁剪低于该 Alpha 的像素（1–255）。省略时传统网格以 128 为阈值，RGBA 候选保留半透明细节。')] = None,
     ) -> types.CallToolResult:
-        """按目标尺寸并排展示原图、首选图元及更省控件的方案。省控件方案优先在至少节省四分之一的可用候选中选误差最低者。"""
+        """按目标尺寸并排展示原图和候选。指定 detail 可对比同预算下的图元和最高权重区域。默认展示首选和更省控件的方案。"""
         response = await call('asset_preview', ctx, input=input, output=output, sha256=sha256, target=target, max_bytes=max_bytes,
                               max_controls=max_controls, step=step, display=display, alpha_min=alpha_min,
+                              detail=detail.model_dump() if detail is not None else None,
                               control_context=control_context.model_dump(exclude_none=True) if control_context else None)
         return _preview_result(response, images_first=True)
 

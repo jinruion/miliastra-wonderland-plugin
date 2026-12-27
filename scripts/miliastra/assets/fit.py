@@ -1,18 +1,22 @@
 """Pictures in layers, taken apart into interface controls, with a script that puts them on the screen and moves them."""
 import argparse
+import heapq
 import json
 import math
 import re
+import sys
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
 from PIL import Image
 
 from authoring_io import DiagnosticError, finish, output_directory, read_json, sha, sha_file, write_json
-from miliastra.assets.core import ASSET_GENERATOR, open_single_image
-from miliastra.assets.pipeline import EXACT_MAX_PIXELS, MAX_SOURCE_PIXELS, lua, wrong
+from miliastra.assets import shapes
+from miliastra.assets.core import ASSET_GENERATOR, EDITOR_GROUP_CONTROLS, open_single_image
+from miliastra.assets.pipeline import EXACT_MAX_PIXELS, MAX_GRID_PIXELS, MAX_SOURCE_PIXELS, display_box, lua, region_errors, wrong
 
-FIELDS = ('schema', 'max_controls', 'max_total_controls', 'gia', 'gia_mode', 'mount', 'motion')
+FIELDS = ('schema', 'max_controls', 'max_total_controls', 'gia', 'gia_mode', 'mount', 'motion', 'detail')
 MOUNT = ('template_index', 'width', 'height'), ('gil', 'sha256', 'template', 'control', 'width', 'height')
 GONE = {'budget', 'work', 'seed', 'alpha_min', 'target_error', 'regions', 'anchor', 'shapes'}
 
@@ -26,6 +30,8 @@ def parameters(spec: Any) -> dict[str, Any]:
     if set(spec) - set(FIELDS):
         raise ValueError(f"拟合配置不认识 {'、'.join(sorted(set(spec) - set(FIELDS)))}，可以写 {'、'.join(FIELDS)}")
     cfg = {'max_controls': 120, 'gia': False, **spec}
+    if 'detail' in cfg:
+        cfg['detail'] = shapes.validate_detail(cfg['detail'])
     for key in ('max_controls', 'max_total_controls'):
         if key in cfg and (type(cfg[key]) is not int or not 0 <= cfg[key] <= 10000):
             raise ValueError(f'{key} 须是 0–10000 的整数')
@@ -75,7 +81,7 @@ def geimg(spec: Any, canvas: Any) -> dict[str, Any]:
     return {'elements': made, 'size': canvas}
 
 
-def _layers(source: Path, inputs: dict[str, str]) -> list[dict[str, Any]]:
+def _layers(source: Path, inputs: dict[str, str], detail=None) -> list[dict[str, Any]]:
     """What each layer is made from: an image, or elements that are drawn as they are."""
     from miliastra.native.pictures import read
 
@@ -91,8 +97,8 @@ def _layers(source: Path, inputs: dict[str, str]) -> list[dict[str, Any]]:
     for layer in listed:
         name = layer.get('name') if isinstance(layer, dict) else None
         if not isinstance(name, str) or not re.fullmatch('[A-Za-z0-9_-]+', name) or name in names or not isinstance(layer.get('source'), str) or \
-                set(layer) not in ({'name', 'source'}, {'name', 'source', 'canvas'}, {'name', 'source', 'render'}):
-            raise ValueError('每个图层写不重复的 name（字母、数字、_ 或 -）和 source，可加 canvas 或 render')
+                set(layer) - {'name', 'source', 'canvas', 'render', 'region', 'detail', 'weight'} or 'canvas' in layer and 'render' in layer:
+            raise ValueError('每个图层写不重复的 name（字母、数字、_ 或 -）和 source，图片层可加 detail 和 weight，其他层可加 canvas 或 render')
         names.add(name)
         path = (source.parent / layer['source']).resolve()
         if not path.is_relative_to(source.parent):
@@ -121,12 +127,46 @@ def _layers(source: Path, inputs: dict[str, str]) -> list[dict[str, Any]]:
             with open_single_image(path, MAX_SOURCE_PIXELS) as image:
                 row['image'] = image.convert('RGBA')
         row['size'] = row['drawing']['size'] if 'drawing' in row else list(row['image'].size)
+        if 'region' in layer:
+            region = layer['region']
+            if not row['text'] or not isinstance(region, list) or len(region) != 4:
+                raise ValueError('region 仅用于彩色文本行，写原图像素 [左, 上, 宽, 高]')
+            shapes.validate_detail({'regions': [[*region, 1]]}, row['size'])
+            row['region'] = region
+        if row['text'] or 'drawing' in row:
+            if 'detail' in layer or 'weight' in layer:
+                raise ValueError(f'图层 {name}：只有需要拟合的图片层可以设置 detail 和 weight')
+        else:
+            if 'detail' in layer or detail is not None:
+                row['detail'] = shapes.validate_detail(layer.get('detail', detail), row['size'])
+            weight = layer.get('weight', 1)
+            if type(weight) not in (int, float) or not 0 < weight <= sys.float_info.max:
+                raise ValueError(f'图层 {name} 的 weight 须是正数')
+            row['weight'] = weight
         made.append(row)
+    if detail is not None and not any('weight' in row for row in made):
+        raise ValueError('detail 需要至少一个可拟合的图片层')
     return made
 
 
+def _shares(rows, left, limit):
+    """Guarantee each visible layer one control, then apportion by weight up to each layer's cap."""
+    # Exact ratios keep tiny positive weights from tying at zero when divided.
+    weights = [Fraction(row['weight']) for row in rows]
+    counts = [1] * len(rows)
+    queue = [(-weights[i] / 2, i) for i, row in enumerate(rows) if limit - row['group'] > 1]
+    heapq.heapify(queue)
+    for _ in range(left - len(rows)):
+        if not queue:
+            break
+        _, i = heapq.heappop(queue)
+        counts[i] += 1
+        if counts[i] + rows[i]['group'] < limit:
+            heapq.heappush(queue, (-weights[i] / (counts[i] + 1), i))
+    return counts
+
+
 def build(source: str | Path, spec_path: str | Path, out: str | Path, *, preview: bool = False) -> dict[str, Any]:
-    from miliastra.assets.shapes import drawing as drawn, pack
     from miliastra.assets.fit_mount import bind_gil, deliver, layer_motion, render_mounted_asset
     from miliastra.native.ui_gia import image_group_gia
     from miliastra.native.ui_preview import render
@@ -140,7 +180,10 @@ def build(source: str | Path, spec_path: str | Path, out: str | Path, *, preview
     inputs, bound = {str(spec_path): sha(raw)}, None
     if mount and 'gil' in mount:
         mount, bound = bind_gil(mount, spec_path.parent, inputs, (motion or {}).get('container_template_index'))
-    layers = _layers(source, inputs)
+    layers = _layers(source, inputs, cfg.get('detail'))
+    client = mount is not None and not cfg['gia']
+    if not client and cfg['max_controls'] > EDITOR_GROUP_CONTROLS and any('detail' in row for row in layers):
+        raise ValueError(f'单组最多 {EDITOR_GROUP_CONTROLS} 个控件，更多图元请设置 mount 并关闭 gia，或调低 max_controls')
     if mount and len({tuple(row['size']) for row in layers}) != 1:
         raise ValueError('挂载的图层须使用同样大小的画布')
     if motion:
@@ -161,18 +204,25 @@ def build(source: str | Path, spec_path: str | Path, out: str | Path, *, preview
             row['controls'] = len(row['tiles'])
         elif 'drawing' in row:
             row['controls'] = len(row['drawing']['elements'])
+            if cfg['gia'] and row['controls'] > EDITOR_GROUP_CONTROLS:
+                raise ValueError(f"图层 {row['name']} 超出 GIA 单组 {EDITOR_GROUP_CONTROLS} 个控件的上限")
         else:
             row['controls'] = None if row['image'].getchannel('A').getbbox() else 0
         row['group'] = int(moving and row['controls'] != 0)
     open_rows = [row for row in layers if row['controls'] is None]
     left = total - sum(row['group'] + (row['controls'] or 0) for row in layers)
-    if left < len(open_rows) or any((row['controls'] or 1) + row['group'] > cfg['max_controls'] for row in layers):
+    if left < len(open_rows) or any((1 if row['controls'] is None else row['controls']) + row['group'] > cfg['max_controls'] for row in layers):
         needed = total - left + len(open_rows)
         raise ValueError(f'素材至少需要 {needed} 个控件（图元、文本框和运动层的容器），超过了预算（max_controls 或 max_total_controls）')
-    for n, row in enumerate(open_rows):
-        share = min(cfg['max_controls'] - row['group'], left // len(open_rows) + (n < left % len(open_rows)))
-        row['drawing'] = drawn(row['image'], share)
+    limit = cfg['max_controls'] if client else min(cfg['max_controls'], EDITOR_GROUP_CONTROLS)
+    for row, share in zip(open_rows, _shares(open_rows, left, limit)):
+        row['allocated_controls'] = share
+        if share > EDITOR_GROUP_CONTROLS and 'detail' not in row:
+            row['detail'] = shapes.validate_detail({})
+        row['drawing'] = shapes.drawing(row['image'], share, detail=row.get('detail'), client=client)
         row['controls'] = len(row['drawing']['elements'])
+        if not row['controls']:
+            raise ValueError(f"图层 {row['name']} 拟合后丢失全部可见像素，请检查透明度或提高拟合分辨率")
 
     with output_directory(out) as stage:
         catalog, pictures = [], []
@@ -186,15 +236,21 @@ def build(source: str | Path, spec_path: str | Path, out: str | Path, *, preview
 
                 payload, picture = text_lua(row['tiles'], source_size=row['size'], grid_size=row['raster'].size), row['raster'].resize(size, Image.Resampling.NEAREST)
                 entry['text_utf8_bytes'] = sum(len(tile['text'].encode('utf-8')) for tile in row['tiles'])
+                if 'region' in row:
+                    entry['region'] = row['region']
                 data: dict[str, Any] = {'tiles': row['tiles']}
             else:
                 drawing = row.get('drawing', {'elements': [], 'size': row['size']})
-                data = pack(drawing)
+                data = shapes.pack(drawing)
                 payload, picture = 'return ' + lua({'w': row['size'][0], 'h': row['size'][1], **data}) + '\n', render(drawing, size)
                 if cfg['gia'] and drawing['elements']:
                     (dest / 'asset.gia').write_bytes(image_group_gia(drawing, row['name'], cfg.get('gia_mode', 'beyond'))[0])
             if 'image' in row and not row['text']:
                 entry['error'] = wrong(picture, row['image'])
+                entry.update(weight=row['weight'], allocated_controls=row.get('allocated_controls', 0))
+                if 'detail' in row:
+                    entry['detail'] = row['detail']
+                    entry['region_errors'] = region_errors(picture, row['image'], row['detail']['regions'])
             (dest / 'data.lua').write_text(payload, encoding='utf-8', newline='\n')
             entry['lua_utf8_bytes'] = len(payload.encode('utf-8'))
             picture.save(dest / 'preview.png')
@@ -227,11 +283,31 @@ def _text_rows(row: dict[str, Any], mount: dict[str, Any]) -> tuple[list[dict[st
     image = row['image']
     scale = min(mount['width'] / image.width, mount['height'] / image.height)
     grid = tuple(max(1, round(side * scale)) for side in image.size)
-    if math.prod(grid) > EXACT_MAX_PIXELS:
-        raise ValueError('彩色文本行的显示网格最多 65,536 个像素，请减小挂载宽高。')
-    raster, data, _ = compile_grid(image, grid, 'text', {'text_mode': 'rgba-rows-v1', 'columns': 64, 'max_bytes': mount.get('max_bytes', 4096)})
-    if image.getchannel('A').getbbox() and not data['tiles']:
+    if math.prod(grid) > MAX_GRID_PIXELS:
+        raise ValueError('彩色文本层的整张画布最多 1,048,576 个像素，请减小挂载宽高。')
+    # Only encode the requested patch. Keep the full grid for positioning and layer motion.
+    x, y, w, h = row.get('region', [0, 0, *image.size])
+    left, top, right, bottom = display_box([x, y, w, h, 1], image.size, grid)
+    patch_size = (right - left, bottom - top)
+    if math.prod(patch_size) > EXACT_MAX_PIXELS:
+        raise ValueError('彩色文本行的显示网格最多 65,536 个像素，请缩小 region 或减小挂载宽高。')
+    # Sample on the same grid as the full image. Resizing the crop independently
+    # shifts strokes when a region boundary falls between display pixels.
+    patch = image
+    if 'region' in row:
+        if grid != image.size:
+            patch = image.convert('RGBa').resize(grid, Image.Resampling.BOX).convert('RGBA')
+        patch = patch.crop((left, top, right, bottom))
+    raster, data, _ = compile_grid(patch, patch_size, 'text', {'text_mode': 'rgba-rows-v1', 'columns': 64, 'max_bytes': mount.get('max_bytes', 4096)})
+    if not data['tiles'] and image.getchannel('A').crop((x, y, x + w, y + h)).getbbox():
         raise ValueError(f"图层 {row['name']} 在显示尺寸中丢失全部可见像素，请提高挂载宽高。")
+    if 'region' in row:
+        for tile in data['tiles']:
+            tile['x'] += left
+            tile['y'] += top
+        canvas = Image.new('RGBA', grid)
+        canvas.paste(raster, (left, top))
+        raster = canvas
     return data['tiles'], raster
 
 
