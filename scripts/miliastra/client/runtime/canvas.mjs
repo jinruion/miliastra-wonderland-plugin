@@ -2,10 +2,8 @@
 const LINE = 1.2;
 const TAG = /<(\/?)(color|b|i|size)(?:=([^>]*))?>/gi;
 const FONT = '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif';
-// █ in text-row pictures is drawn by the measures draw.py uses, not the browser's font: advance, left, top, height.
-const BLOCK = { 32: [23, 0, 11, 34], 28: [20, 0, 10, 32] };
-const block = size => BLOCK[size] || BLOCK[32].map(v => v * size / 32);
-const blocks = word => word.length > 0 && [...word].every(c => c === '█');
+// Advance, top and height from runtime_text_row_layout.lua, also used by draw.py.
+const BLOCK = { 32: [23, 11, 34], 28: [20, 10, 32] };
 
 const rgba = (argb, fallback = [255, 255, 255, 255]) => {
   if (argb == null) return fallback;
@@ -35,6 +33,24 @@ function runs(text, color) {
   return out;
 }
 
+function pixelRow(ctx, item) {
+  const metrics = BLOCK[item.fontSize];
+  if (!metrics || typeof item.text !== 'string' || !item.text.startsWith('<color=#') || item.outline != null || item.bgColor || item.adaptive
+      || (item.align && item.align !== 'Left') || (item.valign && item.valign !== 'Top')) return false;
+  const [advance, top, tall] = metrics, step = item.glyphAdvance ?? advance;
+  const row = runs(item.text, rgba(item.fontColor));
+  if (!row.length || !row.every(([chunk, , size]) => size == null && /^█+$/u.test(chunk))
+      || row.reduce((n, [chunk]) => n + chunk.length, 0) * step > item.box.width + .5
+      || top + tall > item.box.height) return false;
+  let column = 0;
+  for (const [chunk, color] of row) {
+    ctx.fillStyle = css(color);
+    ctx.fillRect(column * step, top, chunk.length * step, tall);
+    column += chunk.length;
+  }
+  return true;
+}
+
 function layout(ctx, item, size) {
   const { width, height } = item.box;
   const text = String(item.text || '').replace(/\r\n/g, '\n').replace(/\\n/g, '\n');
@@ -46,7 +62,7 @@ function layout(ctx, item, size) {
     for (const piece of chunk.split(/(\n)/)) {
       if (piece === '\n') { lines.push(line); line = []; used = 0; continue; }
       for (const word of piece.match(/[A-Za-z0-9_.,!?'"%:;-]+\s*|\s+|./gu) || []) {
-        const w = blocks(word) ? block(each)[0] * [...word].length : ctx.measureText(word).width;
+        const w = ctx.measureText(word).width;
         if (used + w > width + .5 && line.length && word.trim()) { lines.push(line); line = []; used = 0; }
         line.push([word, color, each, w]);
         used += w;
@@ -62,6 +78,7 @@ function layout(ctx, item, size) {
 }
 
 function text(ctx, item) {
+  if (pixelRow(ctx, item)) return;
   const { width, height } = item.box;
   const bg = rgba(item.bgColor, [0, 0, 0, 0]);
   if (bg[3]) { ctx.fillStyle = css(bg); ctx.fillRect(0, 0, width, height); }
@@ -72,17 +89,6 @@ function text(ctx, item) {
     const row = shape.lines[k], w = row.reduce((s, r) => s + r[3], 0);
     let x = item.align === 'Middle' ? (width - w) / 2 : item.align === 'Right' ? width - w : 0;
     for (const [word, color, size, ww] of row) {
-      if (blocks(word)) {
-        ctx.fillStyle = css(color);
-        const [step, left, top, tall] = block(size);
-        let at = x;
-        for (const _ of word) {
-          ctx.fillRect(at + left, y + (shape.heights[k] - size * LINE) / 2 + top, step, tall);
-          at += step;
-        }
-        x += ww;
-        continue;
-      }
       ctx.font = `${size}px ${FONT}`;
       if (item.outline != null) { ctx.lineWidth = 2; ctx.strokeStyle = css(rgba(item.outline)); ctx.strokeText(word, x, y + shape.heights[k] / 2); }
       ctx.fillStyle = css(color);

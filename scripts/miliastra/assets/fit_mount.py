@@ -148,6 +148,14 @@ def deliver(stage, layers, mount, inputs, *, control_budget, gil_binding=None):
         layout_file = PLUGIN / 'scripts/runtime_text_row_layout.lua'
         inputs[str(layout_file)] = sha_file(layout_file)
         layout = layout_file.read_text(encoding='utf-8') + '\n'
+        if 'glyph_advance' in mount:
+            # Carry custom spacing with the generated rows even outside the preview project.
+            layout += '''local placeRow = layoutTextRow
+layoutTextRow = function(control, ...)
+    control.name = control.name .. "[mw-row:" .. MOUNT.glyph_advance .. "]"
+    return placeRow(control, ...)
+end
+'''
     source = stage / 'mounted.lua'
     note = (
         '-- The template index is resolved from the bound GIL.\n'

@@ -1230,6 +1230,76 @@ class StaticDefinitionGraph:
                     actual = shot.crop((543, 385, 1056, 514))
                     self.assertEqual(actual.tobytes(), image.tobytes())
 
+    def test_mounted_row_calibration_and_outlined_labels_in_both_previews(self):
+        from lua_host import LuaHost, node_command
+        from miliastra.client.draw import render
+
+        # Check canvas coordinates after the transform, using the same paint list as the PNG.
+        canvas = """
+            import {drawPaint} from './scripts/miliastra/client/runtime/canvas.mjs'
+            import {readFileSync} from 'node:fs'
+            const frames = JSON.parse(readFileSync(0, 'utf8'))
+            const result = frames.map(frame => {
+              const rects = [], strokes = []
+              let matrix
+              drawPaint({
+                save() {}, restore() {}, clearRect() {}, setTransform(...m) { matrix = m },
+                fillRect(x, y, w, h) {
+                  const [a, , , d, e, f] = matrix
+                  rects.push([a*x+e, d*y+f, a*(x+w)+e, d*(y+h)+f])
+                },
+                measureText() { return {width: 25} }, fillText() {},
+                strokeText(text) { strokes.push(text) }
+              }, frame, 1600, 900)
+              return {rects, strokes}
+            })
+            console.log(JSON.stringify(result))
+        """
+        frames = []
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            image = Image.new('RGBA', (65, 1), 'red')
+            image.putpixel((32, 0), (20, 40, 80, 127))
+            image.putpixel((64, 0), (0, 255, 0, 255))
+            image.save(root / 'strip.png')
+            layers, cfg = root / 'layers.json', root / 'spec.json'
+            for mode, pitch in [('rgba-rows', 32), ('indexed-rows', 15.125), ('rgba-rows', None)]:
+                layer = {'name': 'strip', 'source': 'strip.png', 'render': mode}
+                if mode == 'indexed-rows':
+                    layer['tolerance'] = 0
+                write_json(layers, {'schema': 1, 'layers': [layer]})
+                mount = {'template_index': 10, 'textbox_template_index': 11, 'width': 65, 'height': 1}
+                if pitch is not None:
+                    mount['glyph_advance'] = pitch
+                write_json(cfg, {'schema': 2, 'max_controls': 8, 'mount': mount})
+                dest = root / str(len(frames))
+                build(layers, cfg, dest)
+                with LuaHost((dest / 'mounted.lua').read_text(encoding='utf-8'),
+                             templates={11: {'name': 'Row', 'kind': 'textbox'}}) as host:
+                    items = host.request('screen')['paint']
+                frames.append(items)
+                self.assertTrue(all(item.get('glyphAdvance') == pitch for item in items))
+                pixels, layouts = render(items, 1600, 900)
+                self.assertTrue(all(line['fits'] for line in layouts.values()))
+                with Image.open(io.BytesIO(pixels)) as shot:
+                    self.assertEqual(shot.getbbox(), (767, 449, 832, 450))
+                    self.assertEqual(shot.crop(shot.getbbox()).tobytes(), image.tobytes())
+
+        label = {'kind': 'textbox', 'id': 1, 'fontSize': 32, 'text': '█', 'outline': 0xffff0000,
+                 'box': {'left': 0, 'bottom': -54, 'width': 54, 'height': 54}, 'matrix': [1, 0, 0, -1, 0, 0]}
+        pixels, _ = render([label], 54, 54)
+        self.assertNotEqual(pixels, render([{**label, 'outline': None}], 54, 54)[0])
+        result = subprocess.run([node_command(), '--input-type=module', '-e', canvas], cwd=PLUGIN, check=True,
+                                text=True, input=json.dumps([*frames, [label]]), capture_output=True, encoding='utf-8')
+        *rows, ordinary = json.loads(result.stdout)
+        self.assertEqual(ordinary['strokes'], ['█'])
+        for row in rows:
+            rects = row['rects']
+            self.assertAlmostEqual(rects[0][0], 767, places=4)
+            self.assertAlmostEqual(rects[-1][2], 832, places=4)
+            for before, after in zip(rects, rects[1:]):
+                self.assertAlmostEqual(before[2], after[0], places=4)
+
     def test_indexed_rows_preserve_alpha_and_bound_error_and_working_size(self):
         from miliastra.assets.rich_rows import indexed_rows
 

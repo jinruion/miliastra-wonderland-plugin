@@ -34,7 +34,10 @@ export function paint(rt) {
       ...(row.clips.length ? { clips: row.clips.map(clip => ({ box: mapBox(clip.box), matrix: multiply(toScreen, clip.matrix) })) } : {}),
     };
     if (c.kind === 'textbox' || c.kind === 'textwindow') {
+      // fit_mount.py tags rows with explicit spacing, leaving ordinary templates untouched.
+      const advance = Number(/\[mw-row:(\d+(?:\.\d+)?)\]$/.exec(v.name)?.[1]);
       items.push({ ...base, text: String(v.text ?? ''), fontSize: v.fontSize, fontColor: v.fontColor >>> 0, bgColor: v.bgColor >>> 0,
+        ...(advance >= 1 && advance <= 64 ? { glyphAdvance: advance } : {}),
         outline: v.enableOutline ? v.outlineColor >>> 0 : null, align: v.horizontalAlignment, valign: v.verticalAlignment,
         adaptive: !!v.adaptiveFontSize, minimumFontSize: v.minimumFontSize });
     } else if (c.kind === 'image') {
