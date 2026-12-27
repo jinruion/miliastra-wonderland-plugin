@@ -27,7 +27,7 @@ description: "用自然语言委托 AI 开发原神千星奇域（UGC）玩法�
 - 活动部件的支点放在元件原点。需要触发才动时，在摆放上设置 motion.active=false，用 start_motion 指定物件、on_motion_stop 等待完成。预览初态不能证明能走通。
 - 要高地、水塘、道路这类地形时，在布局里写 environment.terrain，让 produce 一起写进关卡；摆在抬高地面上的物件按 top_m 调高，交付前在 preview.html 里核对物件有没有悬空或埋进地里。
 - 创作者想改自己在编辑器里拼好的元件时，先用 scene unpack 从关卡 GIL 或元件 GIA 读回 model.json，在上面改零件，再交给 scene model；不要从头重拼。
-- 有静态 OBJ、GLB 或彩色体素时，用 scene fit 生成元件，具体参数见 references/editor/native-scene.md。默认只给明确指定的体素碰撞。检查 fit.json、预览和通道，单独报告采样误差与编辑器验证情况，不把零件减少当成帧率实测。
+- 有静态 OBJ、GLB 或彩色体素时，用 scene fit 生成元件。按需启用表面保色和局部曲面，默认只给明确指定的体素碰撞。大型场景先规划路线地形和模块，再用 scene lod 生成远景，用 scene regions 回放多人切换。刚体烘焙与上述参数见 references/editor/native-scene.md。检查拟合、外缘、负载统计和通道，单独报告文件回读、离线模拟与实机结果。
 - 优先延续作品原有风格。新作未指定时按题材先做一版可改的预览，用实际效果征求反馈。
 - 先按成品的 scene_range 核对物件原点和出生点。沿途像有隐形台阶时，检查 nearby_solid_hosts、承重面和机关碰撞。要消除共面闪烁，只调整装饰层，保留承重面和读回的元件尺寸。
 - 搭整片场景或庭院时，用布局的 builder 引用建模脚本：内容和风格按创作者的要求定，构图方法可参考随包疯狂世界技能的 scenic-composition；用到的官方模型配 fit() 按实测包围盒落地，再从入口视角检查草图。

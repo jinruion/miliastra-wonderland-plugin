@@ -252,7 +252,7 @@ class SceneRangeTests(unittest.TestCase):
             self.build()
         report = err.exception.diagnostics[0]['scene_range']
         self.assertEqual([r['kind'] for r in report['outside']], ['entity', 'spawn'])
-        self.assertEqual(report['outside'][0]['excess_m'], [0, 0, 1])
+        self.assertEqual(report['outside'][0]['excess_m'], [0, 0, 1.5])
         self.assertEqual(report['outside'][1]['excess_m'], [0, 2, 0])
         self.assertEqual(report['recommended_side_m'], 500)
         del self.layout['scene_size_m']
@@ -267,10 +267,12 @@ class SceneRangeTests(unittest.TestCase):
         from level_inventory import container, unique
         from miliastra.native.scene_settings import level_range, set_scene_size
 
+        # The edge of the metre-wide post, not its centre, touches the boundary.
+        self.item['position_m'] = [0, 0, 49.5]
         self.build()
         first = self.level.read_bytes()
         self.assertEqual(level_range(first)['size_m'], [100]*3)
-        self.item['position_m'] = [-250, 0, 0]
+        self.item['position_m'] = [-249.5, 0, 0]
         write_json(self.spec, self.description)
         second = self.root / 'second'
         report = update(self.spec, self.first, second)

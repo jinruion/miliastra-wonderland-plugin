@@ -141,10 +141,21 @@ SUITES = {
     "test_art_capabilities": ("model_preview.py", "model_web.py", "scene_authoring.py",
                               "miliastra/native/model_gia.py", "miliastra/native/coplanar.py"),
     "test_game_build": ("miliastra/native/scene_settings.py",),
-    "test_hybrid_fit test_fit_geometry test_mesh_fit test_mesh_source test_mesh_direct": (
+    "test_hybrid_fit test_fit_geometry test_mesh_fit test_mesh_source test_mesh_direct test_mesh_surface": (
         "scene_authoring.py", "miliastra/native/model_gia.py", "miliastra/native/fit_*.py",
         "miliastra/native/hybrid_fit.py", "miliastra/native/mesh_*.py",
     ),
+    "test_scene_contacts": ("miliastra/native/prefabs.py", "miliastra/native/hybrid_fit.py",
+                            "miliastra/native/fit_geometry.py", "miliastra/play/routes.py"),
+    "test_scene_lod test_scene_district test_region_switch": (
+        "miliastra/native/lod*", "miliastra/native/scene_load.py", "miliastra/native/region_switch.py",
+        "miliastra/native/district.py", "scene_authoring.py", "game_build.py", "model_web.py",
+    ),
+    "test_scene_motion": ("miliastra/native/motion*.py", "miliastra/native/rig.py", "scene_authoring.py",
+                          "miliastra/production/scene.py", "game_build.py", "model_web.py"),
+    "test_scene_terrain": ("miliastra/native/scene_*.py", "scene_*.py", "miliastra/native/terrain_layout.py",
+                           "miliastra/native/atmosphere.py", "miliastra/production/scene.py",
+                           "miliastra/production/checks.py", "level_authoring.py", "game_build.py"),
     "test_game_systems test_play": ("miliastra/native/hud.py",),
     "test_release_behaviors test_ui_gia": ("asset*", "miliastra/assets/*", "pixel_to_lua.py"),
     "test_mcp_native_workflow": ("miliastra/mcp/*", "mcp_worker.py", "project_index.py", "portable_delivery.py"),

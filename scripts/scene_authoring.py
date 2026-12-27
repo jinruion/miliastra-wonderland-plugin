@@ -11,7 +11,7 @@ VERSION = '7.2'
 MODE = 'beyond'
 
 
-def scene_spec(path, *, allow_whitebox=False):
+def scene_spec(path, *, allow_whitebox=False, motion_reports=None):
     path = Path(path).resolve()
     raw = path.read_bytes()
     spec = json.loads(raw.decode('utf-8-sig'))
@@ -22,8 +22,13 @@ def scene_spec(path, *, allow_whitebox=False):
                ('kind', 'version', 'mode', 'groups'), version=1)
     else:
         schema(spec, ('schema', 'name', 'version', 'mode', 'catalogues', 'offset_m', 'objects', 'models', 'builder',
-                      'environment', 'spawn', 'scene_size_m'),
-               ('version', 'mode') + (() if 'builder' in spec else ('objects',)), version=1)
+                      'environment', 'spawn', 'scene_size_m', 'terrain_layout', 'rigs', 'modules', 'arrays', 'regions'),
+               ('version', 'mode') + (() if any(k in spec for k in ('builder', 'rigs', 'arrays', 'terrain_layout')) else ('objects',)),
+               version=1)
+    if 'terrain_layout' in spec:
+        from miliastra.native.terrain_layout import terrain_cells
+        terrain_cells(spec['terrain_layout'])
+        spec.setdefault('objects', [])
     if 'scene_size_m' in spec:
         from miliastra.native.scene_settings import scene_preset
         scene_preset(spec['scene_size_m'])
@@ -40,6 +45,12 @@ def scene_spec(path, *, allow_whitebox=False):
         builder = resolve(path.parent, spec['builder'])
         inputs[str(builder)] = sha(builder.read_bytes())
         spec = {**spec, 'objects': builder_objects(builder) + list(spec.get('objects', []))}
+    if 'rigs' in spec:
+        from miliastra.native.rig import expand_rigs
+        spec = expand_rigs(spec, motion_reports)
+    if 'modules' in spec or 'arrays' in spec:
+        from miliastra.native.district import expand_arrays
+        spec = expand_arrays(spec)
     return spec, inputs
 
 
@@ -65,12 +76,16 @@ def static_layout(path, spec, inputs, *, draft=False, elements=None, instances=N
     models = {row['id']: row for row in discovered['resources'] if row['type'] == 'model'}
     offset = vector(spec.get('offset_m', [0, 0, 0]), 'Scene offset')
     objects = spec['objects']
-    if not isinstance(objects, list) or not 1 <= len(objects) <= OBJECT_ID_END - OBJECT_ID_START + 1:
+    if (not isinstance(objects, list) or (not objects and 'terrain_layout' not in spec)
+            or len(objects) > OBJECT_ID_END - OBJECT_ID_START + 1):
         raise ValueError('场景不能为空，物件数量不能超出普通物件 ID 范围')
 
     layout = {}
     instances = {} if instances is None else instances
     element_keys = set(elements or ())
+    if any(isinstance(o, dict) and 'placement' in o for o in objects):
+        from miliastra.native.scene_load import static_parts
+        objects = static_parts(objects, elements)
     for obj in objects:
         if 'model' in obj:
             schema(obj, ('key', 'name', 'model', 'position_m', 'rotation_deg', 'motion'),
@@ -126,6 +141,13 @@ def static_layout(path, spec, inputs, *, draft=False, elements=None, instances=N
             if type(obj['solid']) is not bool:
                 raise ValueError('solid 须是 true 或 false：' + key)
             layout[key]['solid'] = obj['solid']
+    # Reusing a large model in an array can amplify a small layout into millions of parts.
+    expanded = len(layout) + sum(len(elements[it['model']]['parts']) for it in instances.values())
+    if expanded > 100000:
+        raise ValueError('布局展开超过 10 万件，请分区构建或减少阵列数量')
+    if 'regions' in spec:
+        from miliastra.native.scene_load import validate_members
+        validate_members(spec['regions'], instances, elements)
     # A motion is written onto the element itself, so every placement of one element moves the same way.
     motions = {}
     for item in instances.values():
@@ -168,13 +190,16 @@ def scene_elements(path, spec, inputs, *, draft=False):
 
 def build(path, out):
     path = Path(path).resolve()
-    spec, inputs = scene_spec(path)
+    reports = []
+    spec, inputs = scene_spec(path, motion_reports=reports)
     elements, instances = scene_elements(path, spec, inputs), {}
     ordered, models = static_layout(path, spec, inputs, elements=elements, instances=instances)
     coplanar_fixed = spec.pop('_coplanar_fixed', 0) + sum(e.get('coplanar_fixed', 0) for e in (elements or {}).values())
-    if not ordered and not instances:
+    if not ordered and not instances and 'terrain_layout' not in spec:
         raise ValueError('场景不能为空')
     with output_directory(out) as stage:
+        if reports:
+            write_json(stage / 'rigs.json', reports)
         expected = [record for _, record in ordered]
         actual = []
         if expected:
@@ -191,6 +216,8 @@ def build(path, out):
                 raise ValueError('元件 GIA 回读与模型配置不一致')
             write_json(stage / 'model-instances.json', {'schema': 1, 'instances': list(instances.values())})
         write_json(stage / 'scene.json', spec)
+        from miliastra.native.scene_load import load_report
+        write_json(stage / 'scene-load.json', load_report(ordered, instances, elements, spec.get('regions', [])))
         from model_preview import SCENE_VIEWS, _rotate, compose, render, triangles
         sizes = {ident: model['dimensions'] for ident, model in models.items() if model.get('dimensions')}
         sizes.update({ident: shape for ident, shape in _listed_sizes().items() if isinstance(shape, dict)})
@@ -204,9 +231,9 @@ def build(path, out):
                 drawn.append({**part, 'position_m': [a + b for a, b in zip(turned, item['position_m'])],
                               'rotation_deg': compose(item['rotation_deg'], part['rotation_deg'])})
         ground = []
-        if 'environment' in spec:
+        if 'environment' in spec or 'terrain_layout' in spec:
             from miliastra.native.atmosphere import normalize as environment, preview_parts
-            ground = preview_parts(environment(spec['environment']))
+            ground = preview_parts(environment(spec.get('environment', {'terrain': []})), spec.get('terrain_layout'))
         render(triangles(drawn + ground, sizes), stage / 'preview.png', views=SCENE_VIEWS)
         from model_web import write_html
         still = list(expected)
@@ -231,6 +258,8 @@ def build(path, out):
             ],
         })
         (stage / 'IMPORT.md').write_text(
+            '# 地形预览\n\n请用 `produce` 将布局写入新建 GIL。地形不随 GIA 导出。\n'
+            if not expected and not instances else
             '# 导入 3D 静态场景\n\n'
             '在 7.2 超限模式的千星奇域编辑器中，通过「资产导入导出管理」加载 scene.gia，'
             '转存所选资产。检查模型、摆放、旋转和尺寸，按需要保存。'
@@ -305,7 +334,7 @@ def inspect(path, terrain_id=None):
     from miliastra.native.core import get
     from miliastra.native.scene import ordinary_object, typed_record
     from miliastra.native.scene_edits import describe_decoration
-    from miliastra.native.scene_settings import inspect_settings, range_report, scene_box
+    from miliastra.native.scene_settings import inspect_settings, level_range
     from miliastra.native.world import host_collisions
     from project_index import build_scene
 
@@ -350,10 +379,8 @@ def inspect(path, terrain_id=None):
         for item in settings['terrains']:
             item['cell_count'] = len(item.pop('cells'))
     scene = build_scene(data)
-    placements = ((row['id'], row['name'], row['spatial']['transform']['position_m'])
-                  for row in scene['objects'] if row['kind'] == 'entity' and row.get('spatial'))
     try:
-        bounds = range_report(scene_box(root), placements, settings['points'])
+        bounds = level_range(data)
     except ValueError as exc:
         bounds = {'status': 'unknown', 'reason': str(exc)}
     if bounds['status'] == 'inside' and any(row.get('section') == 5 for row in scene['unresolved']):
@@ -720,6 +747,20 @@ def main(argv=None):
     fit_command.add_argument('--max-triangles', type=int, help='标准网页预览三角面估算上限')
     fit_command.add_argument('--max-elements', type=int, help='元件总数上限')
     fit_command.add_argument('--native-match', help='按关键词和尺寸匹配整个装饰物，auto 使用输入名称')
+    fit_command.add_argument('--surface-colors', action='store_true', help='按表面和 UV 纹理分区保色')
+    fit_command.add_argument('--local-curves', action='store_true', help='在相连网格中识别局部曲面')
+    lod = commands.add_parser('lod', help='从同原点模型生成远景元件和独立视角误差报告')
+    lod.add_argument('input')
+    lod.add_argument('--out', required=True)
+    lod.add_argument('--budget', type=int, required=True, help='保留的零件总数，实心件必留')
+    lod.add_argument('--keep', type=int, nargs='+', default=[], help='额外保护的零件序号，从 1 开始')
+    lod.add_argument('--max-loss', type=float, help='允许最差视角丢失的轮廓面积百分比')
+    lod.add_argument('--region-m', type=float, nargs=2, metavar=('ENTER', 'LEAVE'),
+                     help='额外生成可构建的游戏描述，按进入和离开半径切换近景细节')
+    regions = commands.add_parser('regions', help='回放多名玩家经过分区时的远近景切换')
+    regions.add_argument('input')
+    regions.add_argument('--frames', required=True)
+    regions.add_argument('--out', required=True)
     fit_command.add_argument('--obj-materials', action='store_true', help='允许读取 OBJ 同目录 MTL 和贴图')
     prefab_command = commands.add_parser('export-whitebox')
     prefab_command.add_argument('input')
@@ -741,7 +782,14 @@ def main(argv=None):
             'resolution': args.resolution, 'collision': args.collision, 'strategy': args.strategy,
             'max_colliders': args.max_colliders, 'max_triangles': args.max_triangles,
             'max_elements': args.max_elements, 'native_match': args.native_match,
-            'obj_materials': args.obj_materials})
+            'obj_materials': args.obj_materials, 'surface_colors': args.surface_colors,
+            'local_curves': args.local_curves})
+    elif args.operation == 'lod':
+        from miliastra.native.lod import distant_model
+        result = distant_model(args.input, args.out, args.budget, args.keep, args.max_loss, args.region_m)
+    elif args.operation == 'regions':
+        from miliastra.native.scene_load import replay
+        result = replay(args.input, args.frames, args.out)
     elif args.operation == 'unpack':
         result = unpack(args.input, args.out, args.template_id)
     elif args.operation == 'catalogue':

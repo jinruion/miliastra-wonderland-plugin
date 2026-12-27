@@ -129,6 +129,10 @@ def run(ctx):
                 if finished != fitted:
                     raise ValueError('成品场景范围写入后不一致')
             ctx.evidence['level_generation']['scene_range'] = bounds
+            if ctx.terrain_layout is not None:
+                from miliastra.native.terrain_layout import terrain_coverage
+                write_json(ctx.stage / 'terrain-coverage.json', terrain_coverage(finished, ctx.terrain_layout))
+                ctx.evidence['level_generation']['terrain_coverage'] = 'terrain-coverage.json'
         ctx.result = ctx.audit(finished)
         write_json(ctx.stage / 'native-audit.json', ctx.result)
         if ctx.result['status'] != 'passed':

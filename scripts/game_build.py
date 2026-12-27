@@ -130,6 +130,12 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
     if scene.get('version', VERSION) != VERSION or scene.get('mode', MODE) != MODE:
         raise ValueError(f'场景仅支持 {VERSION} {MODE}，无法保留指定的场景版本或模式')
     scene = {k: v for k, v in scene.items() if k not in ('schema', 'version', 'mode', 'name')}
+    if 'rigs' in scene:
+        from miliastra.native.rig import expand_rigs
+        scene = expand_rigs(scene)
+    if 'modules' in scene or 'arrays' in scene:
+        from miliastra.native.district import expand_arrays
+        scene = expand_arrays(scene)
     # The ground belongs to the scene; the sky and the lights are records of the level.
     around = scene.get('environment', {})
     sky, lights = (around.get(k) if isinstance(around, dict) else None for k in ('sky', 'lights'))
@@ -142,7 +148,6 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
     elif isinstance(scene.get('models'), dict):
         _write(out / 'models' / 'models.json', scene['models'])
         scene['models'] = 'models/models.json'
-    object_keys = {o.get('key') for o in scene.get('objects', []) if isinstance(o, dict)}
     element_keys: set[str] = set()
     model_spec = None
     if scene.get('models'):
@@ -156,6 +161,15 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
             element_keys = {Path(models).stem}
     else:
         model_spec = {'schema': 1, 'elements': []}
+
+    if any(isinstance(o, dict) and 'placement' in o for o in scene.get('objects', [])):
+        from miliastra.native.model_gia import normalize
+        from miliastra.native.scene_load import static_parts
+        if not model_spec or not model_spec['elements']:
+            raise ValueError('静态拆分需要 JSON 元件')
+        elements = {e['key']: e for e in normalize(model_spec)}
+        scene['objects'] = static_parts(scene['objects'], elements)
+    object_keys = {o.get('key') for o in scene.get('objects', []) if isinstance(o, dict)}
 
     # What a level read back with `game read` already holds: named here so the rest can refer to it,
     # never built again. Only `game update` writes a description that has it.
@@ -472,6 +486,20 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
     models = {obj['key']: obj.get('model') for obj in scene.get('objects', []) if isinstance(obj, dict) and 'key' in obj}
     models.update({row['key']: row.get('element') for row in existing.get('objects', [])})
     shown = {models.get(name, name) for name in world.shows_effects} & element_keys
+    if 'regions' in scene:
+        from miliastra.native.region_switch import region_sheet
+
+        protected_models = {b['element'] for b in game.get('behaviors', []) if 'element' in b}
+        protected_models.update(shown)
+        protected = {obj['key'] for obj in scene.get('objects', []) if obj.get('model') in protected_models}
+        sheet = region_sheet(scene['regions'], persistent=protected | acting, name=fresh('场景分区'))
+        placed_models = {o['key'] for o in scene.get('objects', []) if 'model' in o and 'placement' not in o}
+        for region in scene['regions']:
+            for key in region['near'] + region['far']:
+                if key not in placed_models:
+                    raise ValueError('分区只能切换已摆放的元件实例：' + key)
+        book.sheets['regions'] = sheet
+        mounted['regions'] = ('logic/rules/regions.py', 'game_regions', 5, 'entity:level')
     able = {op['entity_id']['ref'] for op in parts if 'effects' in op}
     parts += [{'op': 'native_components', 'section': 4, 'entity_id': {'ref': 'template:' + name}, 'effects': []}
               for name in sorted(shown) if 'template:' + name not in able]
@@ -498,6 +526,11 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
     # Level-wide logic runs on the level entity.
     if 'logic' in game:
         mount(game['logic'], 'logic', 5, 'entity:level')
+    if 'regions' in scene:
+        from miliastra.native.region_switch import protect_graph_references
+
+        protect_graph_references(scene['regions'], (out / g['source'] for g in graphs
+                                                   if g['source'] != mounted['regions'][0]))
 
     # Signals: server to one player's screen. The envelope fields are added by the protocol.
     protocol = None
@@ -527,6 +560,8 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
     if 'scene_size_m' in scene:
         from miliastra.native.scene_settings import scene_preset
         level['scene_size_m'] = scene_preset(scene['scene_size_m'])
+    if 'terrain_layout' in scene:
+        level['terrain_layout'] = scene['terrain_layout']
     if set(game.get('ui', {})) - {'hud', 'choices'}:
         ui = game['ui']
         schema(ui, ('hud', 'choices', 'script', 'templates', 'templates_as', 'labels', 'components', 'wiring', 'fullscreen', 'case', 'regressions', 'render_checks'), (), 'ui')
@@ -600,7 +635,7 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
         job['screen'] = {'spec': 'play.json'}
         if (out / 'ui' / 'component-map.json').is_file():
             job['screen']['component_map'] = 'ui/component-map.json'
-    if scene.get('objects') or scene.get('builder') or scene.get('environment'):
+    if scene.get('objects') or scene.get('builder') or scene.get('environment') or 'terrain_layout' in scene:
         job['scene'] = {'spec': 'scene.json'}
     if operations:
         _write(out / 'native.json', {'schema': 2, 'allowed_top_level_fields': NATIVE_FIELDS, 'operations': operations})

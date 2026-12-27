@@ -10,6 +10,8 @@ from project_index import build_scene
 
 
 def scene_rows(path):
+    from level_inventory import container, fields, vals
+    from miliastra.native.scene_settings import terrain_settings
     from miliastra.native.world import read_world
 
     data = path.read_bytes()
@@ -43,7 +45,22 @@ def scene_rows(path):
             s, c = abs(math.sin(theta)), abs(math.cos(theta))
             row['outline_m'] = [c * x + s * z, y, s * x + c * z]
             row['outline_source'] = 'unit_whitebox_proxy'
-    return rows, report
+    terrain = []
+    try:
+        for section in vals(container(data)[1], 7):
+            for record in vals(fields(section), 1):
+                grid = terrain_settings(record)
+                for cell in grid['cells']:
+                    if not (cell['layers'] or cell['water_layers']):
+                        continue
+                    x, z = cell['center_xz_m']
+                    bottom = grid['origin_m'][1]
+                    top = cell['water_top_m'] if cell['water_layers'] else cell['top_m']
+                    terrain.append({'transform': {'position_m': [x, (bottom + top)/2, z]},
+                                    'outline_m': [grid['cell_m'], top - bottom, grid['cell_m']]})
+    except ValueError:
+        terrain = []  # An unrecognized terrain section must not prevent an object preview.
+    return rows, report, terrain
 
 
 def coverage(rows, report):
@@ -59,10 +76,12 @@ def coverage(rows, report):
             'complete_reference_index': report['complete_reference_index']}
 
 
-def render(path, axes, current, previous, changes, *, draft=False):
+def render(path, axes, current, previous, changes, *, draft=False, terrain=(), prior=()):
     from PIL import Image, ImageDraw
 
     points = [r for r in (*current.values(), *previous.values()) if r['transform']]
+    points.extend(terrain)
+    points.extend(prior)
     size = (1100, 760)
     image = Image.new('RGB', size, '#151B25')
     draw = ImageDraw.Draw(image)
@@ -79,6 +98,11 @@ def render(path, axes, current, previous, changes, *, draft=False):
         return (size[0] / 2 + (xyz[axes[0]] - middle[0]) * scale,
                 size[1] / 2 - (xyz[axes[1]] - middle[1]) * scale)
 
+    for cells, colour in ((prior, '#504454'), (terrain, '#366050')):
+        for cell in cells:
+            x, y = point(cell)
+            w, h = (cell['outline_m'][axis] * scale / 2 for axis in axes)
+            draw.rectangle((x-w, y-h, x+w, y+h), fill=colour)
     focused = {key: kinds for key, kinds in changes.items() if 'unresolved' not in kinds}
     for key in sorted(focused.keys() & current.keys() & previous.keys()):
         if 'moved' in focused[key]:
@@ -105,7 +129,7 @@ def render(path, axes, current, previous, changes, *, draft=False):
     draw.text((24, 20), f'{view} | {scale:.4g} px per metre', fill='white')
     legend = ('Outline: whitebox bounds proxy   Dot: draft origin   Cross: pivot' if draft
               else 'Outline: scaled unit whitebox proxy   Dot: indexed native origin')
-    draw.text((24, 42), legend, fill='#B9CADF')
+    draw.text((24, 42), legend + ('   Green fill: terrain' if terrain else ''), fill='#B9CADF')
     if previous:
         draw.text((24, size[1]-29), 'Green: added   Amber: changed   Rose: removed   Grey: previous', fill='#B9CADF')
     image.save(path)
@@ -161,7 +185,7 @@ def preview_draft(path, out):
     from scene_authoring import scene_elements, scene_spec, static_layout
 
     spec, inputs = scene_spec(path, allow_whitebox=True)
-    rows = {}
+    rows, terrain = {}, []
     whitebox = spec.get('kind') == 'whitebox-pivot'
     if whitebox:
         rows, groups = whitebox_draft(spec['groups'])
@@ -178,6 +202,11 @@ def preview_draft(path, out):
             if selection != 'native_verified':
                 pending.append(key)
         details = {'scope': 'proposed_static_world_positions', 'pending_native_evidence': pending}
+        if 'terrain_layout' in spec:
+            from miliastra.native.atmosphere import normalize, preview_parts
+            env = normalize(spec.get('environment', {'terrain': []}))
+            terrain = [{'transform': part, 'outline_m': part['scale']}
+                       for part in preview_parts(env, spec['terrain_layout'])]
         if instances:
             details.update(scope='proposed_initial_world_positions', motion_playback='not_checked')
             for key, item in instances.items():
@@ -186,7 +215,7 @@ def preview_draft(path, out):
                              'transform': {k: item[k] for k in ('position_m', 'rotation_deg')},
                              'motion': item.get('motion')}
     with output_directory(out) as stage:
-        views = {name: render(stage / f'{name}.png', axes, rows, {}, {}, draft=True)
+        views = {name: render(stage / f'{name}.png', axes, rows, {}, {}, draft=True, terrain=terrain)
                  for name, axes in (('top', (0, 2)), ('side', (0, 1)))}
         details.update(version=spec['version'], mode=spec['mode'], views=views,
                        editor='not_checked', host='not_checked')
@@ -216,14 +245,15 @@ def preview(path, out, *, before=None):
         if before is not None:
             raise ValueError('Before comparison requires a GIL')
         return preview_draft(path, out)
-    current, report = scene_rows(path)
+    current, report, terrain = scene_rows(path)
     inputs = {str(path): report['artifacts']['level']['sha256']}
     previous = {}
+    prior = []
     old_report = None
     changes = {}
     if before is not None:
         before = Path(before).resolve()
-        previous, old_report = scene_rows(before)
+        previous, old_report, prior = scene_rows(before)
         inputs[str(before)] = old_report['artifacts']['level']['sha256']
         for key in sorted(current.keys() | previous.keys()):
             old, new = previous.get(key), current.get(key)
@@ -246,14 +276,19 @@ def preview(path, out, *, before=None):
                         kinds.append(kind)
             if kinds:
                 changes[key] = kinds
-    if not any(r['transform'] for r in (*current.values(), *previous.values())):
+    if any(r['transform'] for r in (*current.values(), *previous.values())):
+        # Preserve the framing of close-up object previews on the standard 100 m square.
+        if all(len(cells) in (0, 400) and all(max(abs(r['transform']['position_m'][i]) for i in (0, 2)) <= 47.5
+                                             for r in cells) for cells in (terrain, prior)):
+            terrain, prior = [], []
+    elif not terrain and not prior:
         raise ValueError('Scene has no calibrated world placements to draw')
 
     scope = 'indexed_world_positions_and_whitebox_bound_proxies'
     coverage_report = {'current': coverage(current, report),
                        'before': coverage(previous, old_report) if old_report else None}
     with output_directory(out) as stage:
-        views = {name: render(stage / f'{name}.png', axes, current, previous, changes)
+        views = {name: render(stage / f'{name}.png', axes, current, previous, changes, terrain=terrain, prior=prior)
                  for name, axes in (('top', (0, 2)), ('side', (0, 1)))}
         coverage_report['current']['appearance'] = appearance_view(stage, current, 'appearance.png')
         if previous:

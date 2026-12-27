@@ -23,7 +23,8 @@ def srgb(value):
 
 class Images:
     """Decode only referenced images and share their pixels between samplers and instances."""
-    def __init__(self):
+    def __init__(self, surface_colors=False):
+        self.surface_colors = surface_colors
         self.cache = {}
         self.remaining = _MAX_PIXELS
         self.bytes_left = _MAX_TOTAL
@@ -44,12 +45,17 @@ class Images:
                     raise ValueError('贴图单边不能超过 8192，总像素不能超过 16777216')
                 if getattr(image, 'is_animated', False):
                     raise ValueError('请使用静态贴图')
+                alpha = None
+                if self.surface_colors and ('A' in image.getbands() or 'transparency' in image.info):
+                    channel = image.convert('RGBA').getchannel('A')
+                    if channel.getextrema()[0] < 255:
+                        alpha = channel.tobytes()
                 pixels = image.convert('RGB').tobytes()
         except (Image.DecompressionBombError, Image.DecompressionBombWarning, OSError, SyntaxError) as exc:
             raise ValueError('贴图解码失败，请检查 PNG/JPEG 格式、内容及尺寸') from exc
         self.remaining -= w * h
         self.bytes_left -= len(data)
-        self.cache[key] = w, h, pixels
+        self.cache[key] = w, h, pixels, alpha
         return self.cache[key]
 
 
@@ -64,19 +70,27 @@ def _index(value, size, wrap):
 
 
 class Texture:
-    def __init__(self, image, wrap_s=10497, wrap_t=10497, *, flip_v=False):
+    def __init__(self, image, wrap_s=10497, wrap_t=10497, *, flip_v=False, cutoff=None):
         if any(mode not in (10497, 33071, 33648) for mode in (wrap_s, wrap_t)):
             raise ValueError('GLB 贴图只支持重复、镜像重复和边缘钳制')
-        self.width, self.height, self.pixels = image
+        self.width, self.height, self.pixels, alpha = image
+        self.alpha = alpha if cutoff else None
+        self.cutoff = cutoff
         self.wrap_s, self.wrap_t, self.flip_v = wrap_s, wrap_t, flip_v
 
-    def sample(self, u, v):
+    def _offset(self, u, v):
         x = _index(u, self.width, self.wrap_s)
         y = _index(v, self.height, self.wrap_t)
         if self.flip_v:  # OBJ's v=0 starts at the bottom, glTF's at the top.
             y = self.height - 1 - y
-        start = 3 * (y * self.width + x)
+        return y * self.width + x
+
+    def sample(self, u, v):
+        start = 3 * self._offset(u, v)
         return self.pixels[start:start+3]
+
+    def visible(self, u, v):
+        return self.alpha is None or self.alpha[self._offset(u, v)] >= self.cutoff * 255
 
 
 class TextureColor(tuple):
@@ -123,13 +137,13 @@ def _link(info):
 class ObjMaterials:
     """No filesystem access unless the caller explicitly supplies this OBJ's directory."""
 
-    def __init__(self, directory, hashes, warnings):
+    def __init__(self, directory, hashes, warnings, surface_colors=False):
         self.root = Path(directory).absolute()
         if (self.root.drive.startswith('\\\\') or self.root.anchor == '//'
                 or _link(self.root.lstat()) or not self.root.is_dir()):
             raise ValueError('OBJ 材质目录必须为本地普通目录，不能使用符号链接')
         self.files, self.materials, self.textures = set(), {}, {}
-        self.images = Images()
+        self.images = Images(surface_colors)
         self.remaining = _MAX_TOTAL
         self.hashes, self.warnings = hashes, warnings
 
@@ -187,6 +201,11 @@ class ObjMaterials:
                         raise ValueError('MTL 的 Kd 需要三个 0–1 数值')
                     current['kd'] = kd
             elif words[0].startswith('map_') or words[0] in ('d', 'Tr'):
+                if self.images.surface_colors and words[0] in ('d', 'Tr', 'map_d'):
+                    if current is not None and (words[0] == 'map_d' or len(words) < 2
+                                                or float(words[1]) != (1 if words[0] == 'd' else 0)):
+                        current['unsupported_alpha'] = True
+                    continue
                 self.warnings.add('MTL 只读取 Kd 和 map_Kd，忽略透明度及其他贴图')
 
     def color(self, name, uv, colors):
@@ -194,9 +213,13 @@ class ObjMaterials:
         if not material:
             self.warnings.add('OBJ 材质缺失或无漫反射信息，使用顶点色或默认色')
             return None
+        if material.get('unsupported_alpha'):
+            raise ValueError('表层保色需要将 MTL 透明度烘焙到 map_Kd 的 PNG 通道中')
         texture = None
         if 'map' in material:
             if None in uv:
+                if self.images.surface_colors:
+                    raise ValueError('表层保色需要 OBJ 贴图面提供完整 UV')
                 self.warnings.add('OBJ 面缺少纹理坐标，忽略该面的贴图')
                 if 'kd' not in material:
                     return None
@@ -205,7 +228,7 @@ class ObjMaterials:
                 if path not in self.textures:
                     fmt = _FORMATS[Path(path).suffix.lower()]
                     image = self.images.load(path, lambda: self._read(path, _MAX_BYTES), fmt)
-                    self.textures[path] = Texture(image, flip_v=True)
+                    self.textures[path] = Texture(image, flip_v=True, cutoff=.5)
                 texture = self.textures[path]
         kd = material.get('kd', (1, 1, 1))
         factors = [tuple(k * _LINEAR[v] for k, v in zip(kd, rgb)) if rgb else kd for rgb in colors]

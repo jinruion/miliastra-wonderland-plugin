@@ -30,6 +30,12 @@
 
 ## 参考研究
 
+感谢以下项目公开 3D 工具、设计资料和验证记录。本轮场景功能由插件独立实现，未随包分发下列研究中的源码或样例。
+
+- Interverse 的 [26 个视角](https://github.com/Interverse/miliastra-3d-model-to-gia/blob/29932424a31e69104a109a94509f330e74866f01/js/editor/picking.js#L143-L163)、[贴图分区](https://github.com/Interverse/miliastra-3d-model-to-gia/blob/29932424a31e69104a109a94509f330e74866f01/engine/convert/pixelperfect.js#L159-L200)、[装饰物变换](https://github.com/Interverse/miliastra-decoration-splitter/blob/11f13de640d1b4cd1698e331cbfb23910a615091/js/gil/split.js#L131-L151)和[轨迹烘焙](https://github.com/Interverse/miliastra-animator/blob/main/js/anim/bake.js)。
+- [星构的静态布设对照](https://github.com/Crazyfourrrrrrrrrrr/XingGou/blob/5e05593e1c392c2a65885317111a1fa8425f7854/docs/VALIDATION.md#L3-L17)与 [Ayn1631 的组锚点](https://github.com/Ayn1631/Miliastra-Tools/blob/44db6abd01ac80d135ad3c06b3ea388e879b5b69/miliastra_core/gpt2gia/parents.py#L50-L64)。
+- [CGAL 的局部形状检测](https://doc.cgal.org/latest/Shape_detection/index.html)、[meshoptimizer 的简化与属性保护](https://github.com/zeux/meshoptimizer#simplification)及 [Unreal Engine 的分区远景](https://dev.epicgames.com/documentation/unreal-engine/world-partition-hierarchical-level-of-detail-in-unreal-engine)提供了算法与场景组织思路。
+
 内置的[音效与特效图鉴](references/platform/resource-catalogue.md#查询音效特效和界面图片)筛选并归一化了 8itlab 和贡献者采集的面板名称、编号、类别及标示时长。目录保留固定提交、来源与版本依据。随包内容为文字观察，米哈游保留音频、图像和游戏素材的权利。 [上游第三方声明](https://github.com/8itlab/genshin-miliastra-mcp/blob/70470757d6fcb319c5afec13b178c87f2d8d54b3/THIRD_PARTY_NOTICES.md) · [上游 MIT 许可](references/platform/8itlab-MIT.txt)
 
 `native_audit` 的交叉引用提示和编辑器上限沿用 [miliastra-search](https://github.com/klee-windtrace/miliastra-search/tree/d264ea5695ae508ed67434a97e761a2f40a8099d) 的规则名称、判定方式和游戏 7.1.0 上限数值，在本插件的原生模型上重新实现，未打包其代码。miliastra-search 采用 0BSD 许可。 [上游许可](https://github.com/klee-windtrace/miliastra-search/blob/d264ea5695ae508ed67434a97e761a2f40a8099d/LICENSE) · [本插件实现](scripts/miliastra/native/lint.py)

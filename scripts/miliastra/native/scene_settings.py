@@ -58,36 +58,79 @@ def set_scene_size(data, side):
     return result
 
 
-def range_report(box, placements, points):
-    """Only world pivots and player starts, never template or owner-local positions."""
+def range_report(box, placements, points, *, extents=None, terrain=()):
+    """Check world placements and player starts, with optional verified outer bounds."""
     if box is None:
         return {'status': 'unknown'}
-    checked = [('entity', ident, name, xyz) for ident, name, xyz in placements]
-    checked.extend(('spawn', p['point_id'], p['name'], p['position_m']) for p in points if p['spawn'])
-    outside = []
+    checked = [('entity', ident, name, xyz, (extents or {}).get(ident)) for ident, name, xyz in placements]
+    checked.extend(('spawn', p['point_id'], p['name'], p['position_m'], None) for p in points if p['spawn'])
+    positions = len(checked)
+    checked.extend(('terrain', t['id'], t['name'], t['min_m'], t) for t in terrain)
+    outside, uncertain = [], []
     required = 0
-    for kind, ident, name, pos in checked:
-        distance = [abs(v-c) for v, c in zip(pos, box['center_m'])]
+
+    def distances(low, high):
+        # Tiny rotation roundoff at an exact boundary must not jump to the next preset.
+        result = [max(abs(a-c), abs(b-c)) for a, b, c in zip(low, high, box['center_m'])]
+        return [s/2 if abs(d - s/2) < 1e-9 else d for d, s in zip(result, box['size_m'])]
+
+    def excess(distance):
+        return [max(d - side / 2, 0) for d, side in zip(distance, box['size_m'])]
+
+    for kind, ident, name, pos, edge in checked:
+        distance = distances(edge['min_m'], edge['max_m']) if edge else distances(pos, pos)
         required = max(required, 2 * max(distance))
-        excess = [max(d - side / 2, 0) for d, side in zip(distance, box['size_m'])]
-        if any(excess):
-            outside.append({'kind': kind, 'id': ident, 'name': name, 'position_m': pos, 'excess_m': excess})
-    return {**box, 'status': 'outside' if outside else 'inside', 'checked': len(checked),
+        where = {'kind': kind, 'id': ident, 'name': name, 'position_m': pos}
+        if edge:
+            unknown = {k: edge[k] for k in ('unknown_models', 'unknown_motion') if k in edge}
+            if 'sweep' in edge and any(excess(distances(*edge['sweep']))):
+                unknown['possible_sweep_m'] = edge['sweep']
+            if unknown:
+                uncertain.append({**where, **unknown})
+        if any(over := excess(distance)):
+            extent = {k: edge[k] for k in ('min_m', 'max_m', 'motion') if k in edge} if edge else {}
+            outside.append({**where, **extent, 'excess_m': over})
+    return {**box, 'status': 'outside' if outside else 'partial' if uncertain else 'inside', 'checked': positions,
+            **({'checked_parts': sum(e['parts'] for e in extents.values())} if extents is not None else {}),
+            **({'terrain': terrain} if terrain else {}), **({'uncertain': uncertain} if uncertain else {}),
             'required_side_m': required, 'recommended_side_m': next((s for s in SCENE_PRESETS if s >= required), None),
             'outside': outside}
 
 
 def level_range(data):
+    from miliastra.native.scene_bounds import entity_extents
     header, root = container(data)
     box = scene_box(root)
     if box is None:
         return {'status': 'unknown'}
     unresolved = []
-    objects = spatial_objects(header, root, unresolved, creatures=True, include_decorations=False)
+    objects = spatial_objects(header, root, unresolved, creatures=True)
     placements = ((ident, o['name'], o['transform']['position_m'])
                   for (kind, ident), o in objects.items() if kind == 'entity')
-    result = range_report(box, placements, scene_points(unique(root, 11)))
-    missing = [row for row in unresolved if row.get('section') == 5]
+    terrain = []
+    for section in vals(root, 7):
+        try:
+            for record in vals(fields(section), 1):
+                grid = terrain_settings(record)
+                cells = [c for c in grid['cells'] if c['layers'] or c['water_layers']]
+                if not cells:
+                    continue
+                x, z = zip(*(c['center_xz_m'] for c in cells))
+                half = CELL_METRES / 2
+                top = max(c['water_top_m'] if c['water_layers'] else c['top_m'] for c in cells)
+                terrain.append({'id': grid['terrain_id'], 'name': grid['name'], 'cells': len(cells),
+                                'min_m': [min(x) - half, grid['origin_m'][1], min(z) - half],
+                                'max_m': [max(x) + half, top, max(z) + half]})
+        except ValueError as exc:
+            unresolved.append({'section': 7, 'error': str(exc)})
+    level = unique(root, 11)
+    points = scene_points(level)
+    for ident in sorted(spawn_references(level) - {p['point_id'] for p in points}, key=str):
+        unresolved.append({'section': 11, 'id': ident, 'error': '出生点引用缺少坐标记录'})
+    result = range_report(box, placements, points,
+                          extents=entity_extents(root, objects), terrain=terrain)
+    missing = [row for row in unresolved if row.get('section') in (5, 7, 11)
+               or row.get('section') == 27 and row.get('owner_section') != 4]
     if missing:
         result['unresolved'] = missing
         if not result['outside']:
@@ -104,9 +147,12 @@ def fit_scene_range(data, *, auto=True, previous=None):
     if previous is not None:
         # Unrelated edits must not rewrite a pre-existing layout or newly reject it.
         before = level_range(previous)
-        prior = {(r['kind'], r['id']): r['position_m'] for r in before.get('outside', [])}
+        def geometry(row):
+            return row['position_m'], row.get('min_m'), row.get('max_m')
+
+        prior = {(r['kind'], r['id']): geometry(r) for r in before.get('outside', [])}
         if (before.get('size_m') == report['size_m'] and before.get('center_m') == report['center_m']
-                and all(prior.get((r['kind'], r['id'])) == r['position_m'] for r in outside)):
+                and all(prior.get((r['kind'], r['id'])) == geometry(r) for r in outside)):
             return data, report
     target = report['recommended_side_m']
     if auto and target and _is_preset(report):

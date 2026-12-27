@@ -1,4 +1,6 @@
 """Author ordinary object templates and placements from calibrated native model records."""
+from collections import defaultdict
+
 from authoring_io import resolve, schema
 from level_authoring import integer, msg, set_section, vi
 from level_inventory import container, entity_graph_ids, fields, unique, vals
@@ -6,7 +8,7 @@ from miliastra.native.core import get, replace_message
 from miliastra.native.scene import GIL_HEADER, TRS, is_object_id, ordinary_object, placed_details, read_templates, typed_record
 from miliastra.native.scene_edits import (append_decorations, append_library_entries, DECORATION_END, DECORATION_START,
                                 decoration_links, describe_decoration, next_object_ids, patch_fields,
-                                rename_transform_object, select_record)
+                                rename_transform_object, one)
 
 OBJECT_CREATION = {'place_model_instances','create_object_templates','instantiate_object_templates'}
 
@@ -37,6 +39,19 @@ def model_witness(row):
             or any(w==2 and vi(record['record_id']) in value for _,w,value,_ in rows)):
         raise ValueError('Model witness contains instance-specific dependencies')
     return record
+
+
+def _lookup(rows):
+    """Index the source snapshot once per batch, retaining ambiguous IDs."""
+    records = defaultdict(list)
+    for raw in vals(rows, 1):
+        records[get(raw, 1, 0)].append(raw)
+
+    def select(ident, label):
+        if type(ident) is not int or ident <= 0:
+            raise ValueError('Invalid ' + label + ' ID')
+        return one(records.get(ident, ()), label)
+    return select
 
 
 def author_objects(data, op, base):
@@ -70,6 +85,8 @@ def author_objects(data, op, base):
     parts_by_owner={}
     decoration_section=unique(root,27,default=b'')
     decoration_records=fields(decoration_section) if instantiating else []
+    source_by_id = _lookup(fields(source_section))
+    decoration_by_id = _lookup(decoration_records)
     occupied_decoration_ids={get(x,1,0) for field in (1,2) for x in vals(decoration_records,field)}
     next_decoration=max((i for i in occupied_decoration_ids if i is not None and DECORATION_START<=i<=DECORATION_END),
                         default=DECORATION_START-1)+1
@@ -85,7 +102,7 @@ def author_objects(data, op, base):
         keys.add(key)
         if not is_object_id(item[selector]):
             raise ValueError('Ordinary object identity required')
-        original=select_record(source_section,1,item[selector],'Model witness' if not instantiating else 'Object template')
+        original=source_by_id(item[selector],'Model witness' if not instantiating else 'Object template')
         ident=next(available,None)
         if ident is None:
             raise ValueError('Ordinary object ID range exhausted')
@@ -96,7 +113,7 @@ def author_objects(data, op, base):
             prop, part_ids=decoration_links(original,4)
             new_ids=[]
             for part_id in part_ids:
-                source_part=select_record(decoration_section,1,part_id,'Template decoration')
+                source_part=decoration_by_id(part_id,'Template decoration')
                 detail=describe_decoration(source_part)
                 if (detail['owner_id']!=item[selector] or get(source_part,11)!=b'' or get(source_part,12) is not None):
                     raise ValueError('Uncalibrated template decoration dependency')
