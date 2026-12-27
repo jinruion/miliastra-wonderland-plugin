@@ -84,27 +84,31 @@ AI 会检查本次能用的工程和工具。可以亲手操作时，先给你�
 
 ## 致谢
 
-**节点图与模拟**
-
-- 感谢 Ayaya_Miliastra_Editor 为节点图工具链提供了基础。[Ayaya_Miliastra_Editor](https://github.com/AyayaXiaowang/Ayaya_Miliastra_Editor)
-- 感谢 miliastra-beyond-simulator 提供离线模拟和界面预览。[miliastra-beyond-simulator](https://github.com/1475505/miliastra-beyond-simulator)
-- 感谢 miliastra-search 整理节点的编号、端口和枚举资料。[miliastra-search](https://github.com/klee-windtrace/miliastra-search)
-
-**平台资料与素材**
+**平台资料**
 
 - 感谢 Miliastra-knowledge 整理平台资料。[Miliastra-knowledge](https://github.com/1475505/Miliastra-knowledge)
+- 感谢 miliastra-search 整理节点的编号、端口和枚举资料。[miliastra-search](https://github.com/klee-windtrace/miliastra-search)
+- 感谢 miliastra-lua-api 整理客户端 Lua 的 API 类型注解，界面运行时的接口表由它生成。[miliastra-lua-api](https://github.com/haminpants/miliastra-lua-api)
+
+**素材与样例**
+
 - 感谢 genshin-miliastra-mcp 整理音效、特效资料和场景样例。[genshin-miliastra-mcp](https://github.com/8itlab/genshin-miliastra-mcp)
 - 感谢 miliastra-2d-lua-skill 整理界面图片和音效索引。[miliastra-2d-lua-skill](https://github.com/HarukaTea/miliastra-2d-lua-skill)
 
 **文件格式与生成**
 
-- 感谢 UGC-File-Generate-Utils 分享用代码生成 GIA、GIL 文件的工具。[UGC-File-Generate-Utils](https://github.com/luern0313/UGC-File-Generate-Utils)
 - 感谢 miliastra-crazyworld-3d-modeling 提供白盒建模方法、设计指南和实测尺寸，并公开白盒元件 GIA 的字段说明。[miliastra-crazyworld-3d-modeling](https://github.com/FurinaWai77/miliastra-crazyworld-3d-modeling)
+- 感谢 UGC-File-Generate-Utils 分享用代码生成 GIA、GIL 文件的工具。[UGC-File-Generate-Utils](https://github.com/luern0313/UGC-File-Generate-Utils)
 
 <details>
 <summary>历史参考&灵感来源</summary>
 
-**平台资料与素材**
+**节点图与模拟**
+
+- 感谢 Ayaya_Miliastra_Editor 为节点图工具链打下基础，Graph Code 的写法参考了它。[Ayaya_Miliastra_Editor](https://github.com/AyayaXiaowang/Ayaya_Miliastra_Editor)
+- 感谢 miliastra-beyond-simulator 曾为插件提供离线模拟和界面预览，现在的界面运行时参考了它的做法和真机观察记录。[miliastra-beyond-simulator](https://github.com/1475505/miliastra-beyond-simulator)
+
+**素材与样例**
 
 - 感谢没空放肆分享 GEIMG 的图元处理资料和拟 L2D 案例，插件可以直接导入 GEIMG 导出的图元。[GEIMG Wiki](https://docs.lumkfs.cn/GEIMG-WIKI/)
 

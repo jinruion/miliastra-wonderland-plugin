@@ -88,27 +88,31 @@ Documentation is in Chinese.
 
 ## Acknowledgements
 
-**Node graphs and simulation**
-
-- Thanks to Ayaya_Miliastra_Editor for laying the groundwork for the node graph toolchain. [Ayaya_Miliastra_Editor](https://github.com/AyayaXiaowang/Ayaya_Miliastra_Editor)
-- Thanks to miliastra-beyond-simulator for offline simulation and interface preview. [miliastra-beyond-simulator](https://github.com/1475505/miliastra-beyond-simulator)
-- Thanks to miliastra-search for organizing node IDs, ports and enums. [miliastra-search](https://github.com/klee-windtrace/miliastra-search)
-
-**Platform material and assets**
+**Platform reference**
 
 - Thanks to Miliastra-knowledge for organizing platform material. [Miliastra-knowledge](https://github.com/1475505/Miliastra-knowledge)
+- Thanks to miliastra-search for organizing node IDs, ports and enums. [miliastra-search](https://github.com/klee-windtrace/miliastra-search)
+- Thanks to miliastra-lua-api for annotating the client Lua API; the interface runtime's API table is generated from it. [miliastra-lua-api](https://github.com/haminpants/miliastra-lua-api)
+
+**Assets and samples**
+
 - Thanks to genshin-miliastra-mcp for organizing sound, effect material and scene samples. [genshin-miliastra-mcp](https://github.com/8itlab/genshin-miliastra-mcp)
 - Thanks to miliastra-2d-lua-skill for indexing interface images and sounds. [miliastra-2d-lua-skill](https://github.com/HarukaTea/miliastra-2d-lua-skill)
 
 **File formats and generation**
 
-- Thanks to UGC-File-Generate-Utils for sharing tools that generate GIA and GIL files from code. [UGC-File-Generate-Utils](https://github.com/luern0313/UGC-File-Generate-Utils)
 - Thanks to miliastra-crazyworld-3d-modeling for its whitebox modeling method, design guides and measured sizes, and for publishing notes on whitebox element GIA fields. [miliastra-crazyworld-3d-modeling](https://github.com/FurinaWai77/miliastra-crazyworld-3d-modeling)
+- Thanks to UGC-File-Generate-Utils for sharing tools that generate GIA and GIL files from code. [UGC-File-Generate-Utils](https://github.com/luern0313/UGC-File-Generate-Utils)
 
 <details>
 <summary>Past references & inspiration</summary>
 
-**Platform material and assets**
+**Node graphs and simulation**
+
+- Thanks to Ayaya_Miliastra_Editor for laying the groundwork for the node graph toolchain; Graph Code follows its way of writing graphs. [Ayaya_Miliastra_Editor](https://github.com/AyayaXiaowang/Ayaya_Miliastra_Editor)
+- Thanks to miliastra-beyond-simulator for once providing offline simulation and interface preview; today's interface runtime follows its approach and its records of in-game behaviour. [miliastra-beyond-simulator](https://github.com/1475505/miliastra-beyond-simulator)
+
+**Assets and samples**
 
 - Thanks to 没空放肆 for sharing GEIMG primitive material and pseudo-L2D examples; the plugin imports primitives exported from GEIMG directly. [GEIMG Wiki](https://docs.lumkfs.cn/GEIMG-WIKI/)
 
