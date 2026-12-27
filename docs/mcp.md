@@ -67,25 +67,23 @@ MCP 从 2026-07-28 协议版本起将 Roots 标为弃用。接入不提供 Roots
 
 ## 连续修改与试玩
 
-连续修改玩法时，从 `produce` 的 `result.continuation` 找到原配置和源文件。使用内置预览且脚本、控件都来自成品关卡时，`produce` 在副本旁交付 `play.json`。用返回的 `result.play_arguments` 加一个新 `output` 调用 `simulate`，或在插件根目录用 `node scripts/mcp_launcher.cjs --play 配置路径` 打开鼠标试玩。原工程继续修改后，旧版仍运行自己目录里的 GIL。 [玩法制作与修订](../references/workflows/staged-production.md#从一句话到可试玩的客户端原型)
+连续修改玩法时，从 `produce` 的 `result.continuation` 找到原配置和源文件。使用内置预览且脚本、控件都来自成品关卡时，`produce` 在副本旁交付 `play.json`。用返回的 `result.play_arguments` 加一个新 `output` 调用 `simulate` 出图。亲手试玩在插件根目录用 `node scripts/mcp_launcher.cjs --play 交付目录` 打开试玩页。原工程继续修改后，旧版仍运行自己目录里的 GIL。 [玩法制作与修订](../references/workflows/staged-production.md#从一句话到可试玩的客户端原型)
 
-### 复盘桌面试玩记录
+### 重放试玩页的反馈
 
-要复盘已经保存的[桌面试玩记录](../references/workflows/playtest-recording.md)，用目标版本的 `play_arguments` 调用 `simulate`。保留 `spec`、`sha256`、`preview=true`，追加 `recording` 指向 `recording.json`、`recording_sha256` 填文件摘要、`output` 填新目录。两个输入都须在授权的工程或输出目录中。对照新版再加 `compare=true`。原记录只提供指针输入及观察，挂载由当前配置解析，不传 `mapping`。
-
-结果包含第一处差异、首次按下目标变化、标记数和当前关键帧。可用的原图和重放图随结果返回，相同画面只返回一张。打开输出目录的 `review.html` 可逐步查看两版。MCP 复盘无需打开桌面窗口，`passed` 只代表软件重放完成。
+试玩页保存的反馈用 `simulate` 重放。`spec` 填原版的 `level/manifest.json`，`recording` 填反馈文件，`sha256` 和 `recording_sha256` 分别填两个文件的摘要，加 `preview=true`，`output` 填新目录。对照新版时 `spec` 换成新版的 `manifest.json` 并加 `compare=true`，只接受紧邻上一版的操作。用了玩法组件且打开 `trace` 的作品返回 `actions`，对照时另有 `first_rule_difference`。[用原版复现](../references/workflows/playtest-recording.md#用原版复现)
 
 ### 玩法组件
 
-需要复用行为时，`capabilities` 的 `component_library` 列出内置类型和参数。[玩法组件](../references/workflows/gameplay-components.md)写在游戏描述的 `ui.components` 里，交给 `produce`。交付目录的 `source/ui/component-map.json` 给出每个实例的有效值、默认值和来源。改参数时改描述；复盘页导出的修改文件写进 `miliastra-game-update/v1` 任务的 `review`，交给 `produce`。`simulate` 对照时返回 `component_scope`，列出改过参数的实例、观察到变化的实例及[判断依据](../references/workflows/playtest-recording.md#检查实例的修改范围)。`parameter_changes`、`member_changes` 和 `binding_changes` 分别列出实例、成员和控件绑定的变动。
+需要复用行为时，`capabilities` 的 `component_library` 列出内置类型和参数。[玩法组件](../references/workflows/gameplay-components.md)写在游戏描述的 `ui.components` 里，交给 `produce`。交付目录的 `source/ui/component-map.json` 给出每个实例的有效值、默认值和来源。改参数时改描述；试玩页导出的修改文件写进 `miliastra-game-update/v1` 任务的 `review`，交给 `produce`。
 
-`ui.wiring` 的 `required`、`optional`、`undeclared` 和 `links` 描述手写入口的依赖。制作核对 `evidence.wiring.startup`。在启用 `wiring.trace` 的游戏，`simulate` 重放返回 `original_rules`、`rules`、`rule_difference_count` 和 `visual_difference_count`，分别核对动作、拒绝和可见变化。`component_scope.linked` 是声明过的联动路径，`outside` 包含路径之外的变化。
+`ui.wiring` 的 `required`、`optional`、`undeclared` 和 `links` 描述手写入口的依赖。制作核对 `evidence.wiring.startup`。在启用 `wiring.trace` 的游戏，试玩页逐次列出脚本报告的判定，`simulate` 重放反馈时返回 `actions`。
 
 ### 制作检查与回归用例
 
-`produce(summary=true)` 的 `checks.wiring` 给出未声明实例、连接数量、动作观察开关、启动控件检查和产物摘要。`checks.regressions` 列出每条用例的执行数量和状态。`simulate` 传入 `play_arguments` 可再跑一次，传入 `recording` 和对应摘要时还会重放实际输入。此时 `status` 表示重放是否完成，`result.regressions.status` 单独说明当前版本的回归结果。原始输入、手写断言、千星导入和实机验证分别记录。
+`produce(summary=true)` 的 `checks.wiring` 给出未声明实例、连接数量、动作观察开关、启动控件检查和产物摘要。`checks.regressions` 列出每条用例的执行数量和状态。`simulate` 传入 `play_arguments` 可再跑一次。原始输入、手写断言、千星导入和实机验证分别记录。
 
-追加[标记生成的用例](../references/workflows/playtest-recording.md#从标记追加用例)时，把下载的文件写进 `miliastra-game-update/v1` 任务的 `review`，`previous` 指向导出时所选版本的交付目录，交给 `produce`。预期由创作者确认。若仅有 `incident.json`，先检查中断原因，不能用它重放或推断通过。
+追加[试玩页记下的用例](../references/workflows/playtest-recording.md#把一次判定记成回归用例)时，把下载的文件写进 `miliastra-game-update/v1` 任务的 `review`，`previous` 指向导出时那一版的交付目录，交给 `produce`。预期由创作者确认。
 
 ## 调整客户端超时
 

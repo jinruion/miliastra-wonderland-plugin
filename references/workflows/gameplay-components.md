@@ -2,7 +2,7 @@
 
 插件在制作时把组件和手写界面脚本装配成普通客户端 Lua。每个实例各自创建状态。控件、输入、反馈、重开时机都由游戏自己的脚本指定。千星编辑器负责原生对象、场景接线、导入与运行调试。
 
-组件写在[游戏描述](game.md#界面)的 `ui.components` 里，和场景、规则、界面一起交给 `produce`。可以先[从两个独立计数器开始](#从两个独立计数器开始)，再[用同一局验证修改范围](playtest-recording.md#检查实例的修改范围)。
+组件写在[游戏描述](game.md#界面)的 `ui.components` 里，和场景、规则、界面一起交给 `produce`。可以先[从两个独立计数器开始](#从两个独立计数器开始)，再[在试玩页调参数并写回](playtest-recording.md#调参数并写回关卡)。
 
 ## 从两个独立计数器开始
 
@@ -10,7 +10,6 @@
 
 ```powershell
 $tool = (Resolve-Path scripts/qianxing.py).Path
-$launcher = (Resolve-Path scripts/mcp_launcher.cjs).Path
 python $tool project components
 $trial = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("components-" + [guid]::NewGuid()))
 Set-Location -LiteralPath $trial.FullName
@@ -79,28 +78,18 @@ end
 
 ```powershell
 python $tool produce game.json --out build1
-node $launcher --play build1/level/play.json --record take
+python $tool game play build1 --open
 ```
 
-`produce` 会在生成的关卡上先跑一遍 `ui.case`，两个初始值都对才交付。两边各点两次，点「保存并复盘」。两边应分别显示 2。`build1/level/play.json` 绑定这次生成的 GIL，里面有实例和控件的对应关系。
+`produce` 会在生成的关卡上先跑一遍 `ui.case`，两个初始值都对才交付。试玩页打开后两边各点两次，两边应分别显示 2。`build1/level/play.json` 绑定这次生成的 GIL，里面有实例和控件的对应关系。
 
 ## 改一次，再恢复一次
 
-在复盘页点「调整参数」，将 Right 的 `step` 改为 3，点「导出参数修改」，把文件保存到当前工作目录。页面只导出修改，旧关卡、历史画面和游戏描述保持原样。导出的 `base_script_sha256` 会阻止把修改套在另一份组件脚本上。
+在试玩页点「调整参数」，将 Right 的 `step` 改为 3，点「试一下」。新的一局里点右边，应看到 0 变为 3，再点变为 6，左边仍然每次加 1。点「写回关卡」，插件把修改写进游戏描述的 `ui.components`，另存成 `build1-2` 并打开它。旧关卡和 `build1` 里的游戏描述保持原样。修改带着 `base_script_sha256`，套不到另一份组件脚本上。
 
-```powershell
-python $tool game update game.json --from build1 --review component-edits.json --out build2
-node $launcher --review build2/level/play.json --recording take/recording.json --compare --out changed
-```
+在 `build1-2` 的页面再点「调整参数」，在 Right 的 `step` 旁点「恢复默认」，「试一下」后右边回到每次加 1，写回成 `build1-3`。`build1-3/source/game.json` 里的 Right 不再有 `overrides`。
 
-`--review` 先把修改写进 `game.json` 的 `ui.components`，再把改动写进上次的关卡。打开 `changed/review.html`，点 Right 的「定位差异」。第一次点右边时应看到 1 变为 3，最后左边仍为 2，右边为 6。切换到新版，点「调整参数」，在 Right 的 `step` 旁点「恢复默认」，导出为 `reset.json`。切换版本会改变面板的修改依据。
-
-```powershell
-python $tool game update game.json --from build2 --review reset.json --out build3
-node $launcher --review build3/level/play.json --recording take/recording.json --compare --out restored
-```
-
-打开 `restored/review.html` 核对原版和恢复版。若还有差异，先检查[实例对照与逐帧观察](playtest-recording.md#检查实例的修改范围)。不要把未操作的区域判为通过。
+想留下证据时，改之前先「从头记录这一局」，两边各点几下后点「这里不对」保存反馈。写回后用 `game feedback build1-2 这份反馈 --compare --out changed` 在两版各跑一次同样的操作，核对只有右边的数变了。不要把未操作的区域判为通过。
 
 ## 组件怎么复用
 
@@ -113,7 +102,7 @@ node $launcher --review build3/level/play.json --recording take/recording.json -
 
 - `counter@1` 的 `initial` 为整数，默认 0。`step` 为正整数，默认 1。`toggle@1` 的 `initial` 为布尔值，默认 `false`。两个类型都提供 `get()`、`trigger()` 和 `reset()`，分别读取、推进、重置本局状态，返回操作后的值。
 - `core.capacity@1` 用正整数 `limit` 指定容量。`trigger()` 尝试占用一次，`release()` 尝试归还，返回是否接受。`get()` 查看剩余量。`core.once@1` 的 `trigger(allowed)` 仅在条件为真且本轮尚未触发时接受，`get()` 查看是否已触发。两者都可以在无控件的逻辑中调用，何时 `reset()` 由游戏决定。
-- 改参数时直接改实例：`"Right": {"type": "counter@1", "overrides": {"step": 3}}` 只改 Right 的步长。删掉这项覆盖就恢复游戏默认值，游戏未指定时回到定义默认值。其他参数保持原样。显式设置与默认值相同的数仍是一项覆盖。复盘页导出的修改用同样的规则写进描述。
+- 改参数时直接改实例：`"Right": {"type": "counter@1", "overrides": {"step": 3}}` 只改 Right 的步长。删掉这项覆盖就恢复游戏默认值，游戏未指定时回到定义默认值。其他参数保持原样。显式设置与默认值相同的数仍是一项覆盖。试玩页写回的修改用同样的规则写进描述。
 - 新增实例时在 `instances` 里加一项，再在脚本里接入事件。新增实例不会自动生成界面。
 - 交付目录的 `source/ui/component-map.json` 列出每个实例每项参数的 `value` 和 `source`，给出当前值和来源。`default` 和 `default_source` 给出恢复后的值和来源，`definition_default` 保留原定义值。
 - 接着改游戏时改交付目录里的 `source/game.json`，再按[生成后接着改](game.md#生成后接着改)制作。生成的 `-components.lua` 每次从描述重新装配，不要手改。
@@ -173,7 +162,7 @@ end
 
 ### 只改目标位置
 
-改实例后用 `game update` 写进上次的关卡。也可以在复盘页的「调整参数」中展开成员和控件绑定，导出带版本校验的修改，用 `--review` 写回。
+改实例后用 `game update` 写进上次的关卡。也可以在试玩页的「调整参数」里展开成员改参数，试一下再写回。控件绑定在描述里改。
 
 | 目的 | 实例的写法 |
 | --- | --- |
@@ -187,7 +176,7 @@ end
 
 公开参数依次采用组合实例覆盖、游戏中该组合的默认值、组合定义值。成员局部覆盖 `member_overrides` 优先。清除后，有公开连接的成员重新跟随该参数，其他成员依次采用成员默认值、游戏中该行为的默认值、行为定义值。手写代码仍决定何时调用运行中的 `reset()`。
 
-复盘时先按两组的计数按钮，再分别切换两边的开关。只调整右组增量时，确认 `Right/meter` 的反馈变化，同时检查 `Right/gate` 和左组。任一成员未按到或缺少可唯一定位的控件，都要补测。
+试玩时先按两组的计数按钮，再分别切换两边的开关。只调整右组增量时，确认 `Right/meter` 的反馈变化，同时检查 `Right/gate` 和左组。任一成员未按到或缺少可唯一定位的控件，都要补测。
 
 ### 带到另一个游戏
 
@@ -244,8 +233,8 @@ end
 - `actions` 对应返回表中可调用的方法。`owner` 指向组合的状态成员，省略时归动作自身。`input` 和 `feedback` 是角色，基础行为使用自身角色。脚本直接调用时可省略输入。`reset` 指明重置方法，入口安排调用时机。
 - `startup` 只列启动时就应存在的控件。制作时在干净会话逐一查找，缺失或同名会报告实例和角色。按需创建的控件放在相应操作后的回归里验证。启动检查无法证明回调已经连好。
 - 声明接口后，工厂可调用 `observe("take", accepted, reason, before, after)`。每次调用报告一次，`accepted` 用布尔值，`reason` 用文本或 `nil`，前后值可用有限数字、布尔值、文本或 `nil`。文本请控制在 512 字节内。`wiring.trace=true` 时，这些报告由生成的普通 Lua 使用 `print` 写出，避免包含私密内容。关闭观察时报告函数为空操作，判定用例需同时调整。
-- 先试接受和拒绝，再重置并重复操作。用[试玩复盘](playtest-recording.md#从一次操作看规则反馈)核对脚本报告、控件和画面。千星编辑器的导入、场景接线、原生运行和设备表现仍需单独核对。
+- 先试接受和拒绝，再重置并重复操作。用试玩页的[规则判定](playtest-recording.md#看规则判定)核对脚本报告、控件和画面。千星编辑器的导入、场景接线、原生运行和设备表现仍需单独核对。
 
 ## 通过助手制作
 
-在 [MCP](../../docs/mcp.md#玩法组件) 中用 `capabilities` 查看 `component_library`。把上面的游戏描述交给 `produce`。修改时改描述，把 `{"schema": "miliastra-game-update/v1", "description": "game.json", "previous": "上次的输出目录", "review": "component-edits.json"}` 交给 `produce`，`review` 可省略。最后把新关卡的 `level/play.json` 和原始记录交给 `simulate` 做对照。
+在 [MCP](../../docs/mcp.md#玩法组件) 中用 `capabilities` 查看 `component_library`。把上面的游戏描述交给 `produce`。修改时改描述，把 `{"schema": "miliastra-game-update/v1", "description": "game.json", "previous": "上次的输出目录", "review": "component-edits.json"}` 交给 `produce`，`review` 可省略。要对照两版，把上一版试玩页保存的反馈和新版的 `level/manifest.json` 交给 `simulate`，加 `compare=true`。

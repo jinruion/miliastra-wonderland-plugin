@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@@HASH@@' blob: 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src blob:; img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@@HASH@@' blob: 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src blob:; img-src data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none';">
 <title>@@TITLE@@ · 试玩</title>
 <style>
 :root{color-scheme:light;--ink:#163734;--mint:#10685b;--line:#cbdad3;--soft:#526d65}
@@ -20,7 +20,7 @@ header{padding:0 3px 15px}
 canvas,img{display:block;width:100%;height:100%;object-fit:contain}
 canvas{touch-action:none;user-select:none}
 #stage i{position:absolute;width:24px;height:24px;border-radius:50%;border:2px solid white;background:#22b9a8aa;transform:translate(-50%,-50%);box-shadow:0 0 0 5px #035f5f77;pointer-events:none}
-button,textarea{font:inherit;color:inherit}
+button,textarea,input,select{font:inherit;color:inherit}
 button{min-height:42px;cursor:pointer;background:white;border:1px solid var(--line);border-radius:11px;font-weight:600;padding:7px 16px}
 button:hover{border-color:var(--mint)}
 button.main{color:white;background:var(--mint);border-color:var(--mint)}
@@ -38,7 +38,30 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 dialog{width:min(430px,92vw);border:none;border-radius:16px;padding:24px;color:inherit}
 dialog::backdrop{background:#0c2927a6}
 dialog p{margin:10px 0}
-textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;resize:vertical;margin:8px 0}
+textarea,select,dialog input:not([type=checkbox]){width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:white;margin:6px 0}
+textarea{resize:vertical}
+#rules{display:block;border-top:1px solid var(--line);padding:14px 1px 4px}
+#rules h2{font-size:17px}
+#ruleRows{list-style:none;margin:8px 0;padding:0;max-height:260px;overflow:auto}
+#ruleRows li{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;padding:7px 0;border-top:1px solid #e3ebe6}
+#ruleRows li:first-child{border-top:none}
+#ruleRows small{grid-column:2;color:var(--soft)}
+#ruleRows button{grid-row:1/3;grid-column:3;min-height:34px;padding:4px 12px;font-size:13px}
+.yes,.no{font-size:13px;font-weight:700;border-radius:7px;padding:1px 8px;grid-row:1/3}
+.yes{background:#dcf1e8;color:var(--mint)}.no{background:#fbe6d6;color:#a4531b}
+#params{width:min(620px,94vw);max-height:88vh}
+#params[open]{display:flex;flex-direction:column}
+#fields{overflow:auto;min-height:0;margin:6px 0}
+fieldset{border:0;border-top:1px solid var(--line);margin:12px 0 0;padding:8px 0;min-width:0}
+legend{font-weight:700;color:var(--mint);padding-right:10px}
+.field{display:grid;grid-template-columns:minmax(0,1fr) minmax(84px,30%) auto;gap:4px 10px;align-items:center;padding:5px 0}
+.field label{display:grid;color:var(--ink)}
+.field input,.field textarea{margin:0}
+.field input[type=checkbox]{width:20px;height:20px;margin:auto}
+.field button{min-height:34px;padding:4px 10px;font-size:13px}
+.field[data-changed] small{color:var(--mint)}.field[data-invalid] small{color:#a4531b}
+details summary{margin:4px 0}
+#tuning{color:#a4531b}
 [hidden]{display:none!important}
 .sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 @media(max-width:650px){
@@ -60,12 +83,20 @@ section .note{display:none}nav{width:auto}#status{font-size:13px}footer{margin-t
   </figure>
   <div id="labels" class="sr" aria-live="polite"></div>
   <section>
-    <div><p id="status" role="status">正在核对这一版的操作结果</p><p class="note" id="hint">通过自检后会自动开始。</p></div>
+    <div><p id="status" role="status">正在核对这一版的操作结果</p><p class="note" id="hint">通过自检后会自动开始。</p><p class="note" id="tuning" hidden></p>
+      <p class="note" id="connection" role="status" hidden>本机服务已断开或版本已更新。请先保存本页修改，再重新打开作品。</p></div>
     <nav aria-label="试玩操作">
+      <button hidden id="tune">调整参数</button>
+      <button hidden id="untune">换回原参数</button>
       <button disabled id="again">重新开始</button>
       <button disabled id="demo">看一遍</button>
       <button disabled class="main" id="mark">这里不对</button>
     </nav>
+  </section>
+  <section id="rules" hidden aria-labelledby="rulesTitle">
+    <div class="row"><h2 id="rulesTitle">规则判定</h2><small id="ruleCount"></small></div>
+    <ol id="ruleRows"></ol>
+    <p class="note" id="ruleHint"></p>
   </section>
   <footer>
     只在本机运行。画面、触控和时机以官方编辑器内的实际效果为准。
@@ -87,6 +118,24 @@ section .note{display:none}nav{width:auto}#status{font-size:13px}footer{margin-t
   <p id="privacy" class="note"></p>
   <div class="row"><button id="cancel">返回</button><button class="main" id="save">保存反馈</button></div>
 </dialog>
+<dialog id="params" aria-labelledby="paramsTitle">
+  <h2 id="paramsTitle">调整参数</h2>
+  <p class="note" id="paramsNote"></p>
+  <div id="fields"></div>
+  <p class="note" id="paramStatus" role="status"></p>
+  <div class="row"><button id="closeParams">返回</button><span><button id="tryParams">试一下</button> <button class="main" id="keepParams">写回关卡</button></span></div>
+</dialog>
+<dialog id="check" aria-labelledby="checkTitle">
+  <h2 id="checkTitle">记成回归用例</h2>
+  <p id="checkSource"></p>
+  <label for="checkExpect">这一步应该</label>
+  <select id="checkExpect"><option value="">请选择</option><option value="yes">接受</option><option value="no">拒绝</option></select>
+  <label for="checkName">用例名称</label>
+  <input id="checkName" maxlength="240" autocomplete="off">
+  <p class="note">以后每次制作都会从开局重放这些操作，判定和你选的不一样就不交付。按你想要的结果选，不是按这次的结果。</p>
+  <p class="note" id="checkStatus" role="status"></p>
+  <div class="row"><button id="checkCancel">返回</button><button class="main" id="checkSave" disabled>写回关卡</button></div>
+</dialog>
 <script type="application/json" id="data">@@DATA@@</script>
 <script>
 'use strict'
@@ -95,24 +144,55 @@ const {runtime, game} = JSON.parse($('data').textContent)
 const canvas = $('screen'), stage = $('stage'), dot = $('point')
 const context = canvas.getContext('2d')
 const feedback = $('feedback')
-let worker, state = 'waiting', mode = 'play', activePointer, lastBeat, pulse, trace, labels = []
+// Opened by `game play --open`, the page can write back into the work folder; opened as a file it saves downloads.
+const served = location.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(location.hostname)
+let connected = served, checking = false
+const parts = game.components
+let worker, state = 'waiting', mode = 'play', activePointer, lastBeat, pulse, trace, labels = [], tuned = false, decisions = []
 $('title').textContent = game.title
 $('license').textContent = runtime.license
 $('credit').textContent = '千星奇域插件的界面运行时 · ' + runtime.commit + ' · 离线运行。'
 $('source').onclick = () => save('runtime-source.json', {...runtime, wasm: undefined})
+$('demo').hidden = !game.case.events?.length
 function save(name, value) {
   const a = document.createElement('a')
   a.download = name
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(value)], {type:'application/json'}))
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(value, null, 1)], {type:'application/json'}))
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+}
+async function ask(message) {
+  const response = await fetch('api', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(message)})
+  const [answer] = await response.json()
+  if (!answer || answer.type === 'failure') throw new Error(answer?.message || '本机没有回应')
+  return answer
+}
+// While the visible page is in use, keep its own version alive even when the player only tries values.
+async function heartbeat() {
+  if (document.hidden || checking) return
+  checking = true
+  try {
+    connected = (await ask({type: 'ping', id: game.id})).type === 'pong'
+  } catch {
+    connected = false
+  } finally {
+    checking = false
+    $('connection').hidden = connected
+    $('keepParams').textContent = connected ? '写回关卡' : '保存修改'
+    $('checkSave').textContent = connected ? '写回关卡' : '保存用例'
+  }
+}
+if (served) {
+  setInterval(heartbeat, 60000)
+  document.addEventListener('visibilitychange', heartbeat)
 }
 function status(title, hint) {
   $('status').textContent = title
   $('hint').textContent = hint
 }
 function controls(inactive) {
-  for (const id of ['again', 'demo', 'mark', 'record']) $(id).disabled = inactive
+  for (const id of ['again', 'demo', 'mark', 'record', 'tune', 'untune']) $(id).disabled = inactive
+  if (!inactive) $('record').disabled = tuned
 }
 function fail(detail) {
   if (state === 'failed') return
@@ -135,10 +215,221 @@ function setMode(next) {
   mode = next
   $('again').textContent = next === 'demo' ? '我来玩' : '重新开始'
   $('demo').disabled = next === 'demo'
-  $('record').disabled = next === 'record'
+  $('record').disabled = next === 'record' || tuned
   if (next === 'demo') status('正在回放', '点「我来玩」可以从头开始。')
   else if (next === 'record') status('正在记录本局操作', '点「这里不对」可保存。重新开始会清空记录。')
-  else status('轮到你了', '直接点击或轻触画面。需要时可以先看一遍。')
+  else status('轮到你了', '直接点击或轻触画面。' + (game.case.events?.length ? '需要时可以先看一遍。' : ''))
+}
+
+// ---- rule decisions ----
+const ports = new Map((parts?.actions || []).map(row => [row.path + '\t' + row.action, row]))
+const shown = v => v === null ? '未报告' : typeof v === 'string' ? '「' + v + '」' : String(v)
+function rules() {
+  if (!parts) return
+  $('rules').hidden = false
+  const list = $('ruleRows')
+  list.replaceChildren()
+  if (!parts.trace) {
+    $('ruleHint').textContent = '这个游戏没有打开动作报告，看不到判定。在游戏描述的 ui.wiring 里写 "trace": true，重新制作后，这里会列出每次操作被接受还是拒绝、原因和数值的变化。'
+    return
+  }
+  if (decisions === null) {
+    $('ruleCount').textContent = ''
+    $('ruleHint').textContent = '脚本报告的动作与声明不符，本局无法记成用例。请检查 observe 的动作名和参数。'
+    return
+  }
+  const rejected = decisions.filter(row => !row.accepted).length
+  $('ruleCount').textContent = decisions.length ? '本局 接受 ' + (decisions.length - rejected) + ' · 拒绝 ' + rejected : ''
+  for (const row of [...decisions].reverse().slice(0, 40)) {
+    const port = ports.get(row.path + '\t' + row.action) || {owner: row.path, label: row.action}
+    const item = document.createElement('li'), tag = document.createElement('b'), name = document.createElement('span'), more = document.createElement('small')
+    tag.className = row.accepted ? 'yes' : 'no'
+    tag.textContent = row.accepted ? '接受' : '拒绝'
+    name.textContent = port.label + (row.reason ? ' · ' + row.reason : '')
+    more.textContent = port.owner + '　' + shown(row.before) + ' → ' + shown(row.after) + '　第 ' + row.occurrence + ' 次'
+    item.append(tag, name, more)
+    if (mode === 'record' && !tuned) {
+      const button = document.createElement('button')
+      button.textContent = '记成用例'
+      button.onclick = () => keep(row, port)
+      item.append(button)
+    }
+    list.append(item)
+  }
+  const tried = new Set(decisions.map(row => row.path + '\t' + row.action))
+  const left = parts.actions.filter(row => !tried.has(row.path + '\t' + row.action)).map(row => row.path + ' 的「' + row.label + '」')
+  $('ruleHint').textContent = !decisions.length ? '操作后，这里列出脚本对每次操作的判定。' :
+    left.length ? '本局还没试过：' + left.join('、') : '声明的动作本局都试过了。'
+}
+
+// ---- parameters ----
+let fieldControls = [], draft = {}
+const origins = {definition: '组件默认', project: '游戏默认', composition: '组合默认', override: '这一版单独设的'}
+function edits() {
+  const result = {}
+  let invalid = false
+  for (const control of fieldControls) {
+    const {name, member, key, param, input, row, info} = control
+    const value = input.type === 'checkbox' ? input.checked : input.type === 'number' ? input.valueAsNumber : input.value
+    const error = input.type !== 'number' ? '' :
+      !Number.isFinite(value) || param.type === 'integer' && !Number.isSafeInteger(value) ? (param.type === 'integer' ? '请填整数' : '请填数字') :
+      param.min != null && value < param.min ? '最小是 ' + param.min : param.max != null && value > param.max ? '最大是 ' + param.max : ''
+    invalid ||= !!error
+    const changed = control.reset || control.dirty && value !== param.value
+    row.toggleAttribute('data-invalid', !!error)
+    row.toggleAttribute('data-changed', changed && !error)
+    control.button.disabled = control.reset || param.source !== 'override' && !changed
+    info.textContent = error || (control.reset ? '恢复成默认 ' + JSON.stringify(param.default) :
+      changed ? '改为 ' + JSON.stringify(value) + '，原来是 ' + JSON.stringify(param.value) : origins[param.source] + (param.via ? '，跟随 ' + param.via : ''))
+    if (!changed || error) continue
+    let edit = result[name] ??= {}
+    if (member) edit = (edit.members ??= {})[member] ??= {}
+    if (control.reset) (edit.reset ??= []).push(key)
+    else (edit.set ??= {})[key] = value
+  }
+  return invalid ? null : result
+}
+function refresh() {
+  draft = edits()
+  const count = draft && Object.keys(draft).length
+  $('tryParams').disabled = !draft || !count && !tuned
+  $('keepParams').disabled = !count
+  $('paramStatus').textContent = !draft ? '有填错的地方。' : count ? '改了 ' + Object.keys(draft).join('、') + '。' : '还没有改动。'
+}
+function field(parent, name, key, param, member) {
+  const row = document.createElement('div'), title = document.createElement('label'), info = document.createElement('small')
+  row.className = 'field'
+  const input = document.createElement(param.type === 'string' ? 'textarea' : 'input')
+  input.id = 'param-' + fieldControls.length
+  title.htmlFor = input.id
+  title.textContent = (param.label ? param.label + ' · ' : '') + key
+  title.append(info)
+  if (param.type === 'boolean') input.type = 'checkbox'
+  else if (param.type !== 'string') {
+    input.type = 'number'
+    input.step = param.type === 'integer' ? '1' : 'any'
+    if (param.min != null) input.min = param.min
+    if (param.max != null) input.max = param.max
+  }
+  const put = v => input.type === 'checkbox' ? input.checked = v : input.value = v
+  put(param.value)
+  const button = document.createElement('button')
+  button.textContent = '恢复默认'
+  const control = {name, member, key, param, input, row, info, button, reset: false, dirty: false}
+  button.onclick = () => {
+    // Only a value set for this version can be reset; anything else just goes back to what it was.
+    control.reset = param.source === 'override'
+    put(control.reset ? param.default : param.value)
+    control.dirty = false
+    refresh()
+  }
+  input.oninput = () => { control.reset = false; control.dirty = true; refresh() }
+  row.append(title, input, button)
+  parent.append(row)
+  fieldControls.push(control)
+}
+function panel() {
+  if (fieldControls.length) return
+  const fields = $('fields')
+  for (const [name, instance] of Object.entries(parts.instances)) {
+    const group = document.createElement('fieldset'), legend = document.createElement('legend')
+    legend.textContent = name + ' · ' + instance.type
+    group.append(legend)
+    for (const [key, param] of Object.entries(instance.parameters)) field(group, name, key, param)
+    for (const [member, child] of Object.entries(instance.members || {})) {
+      const box = document.createElement('details'), summary = document.createElement('summary')
+      summary.textContent = '成员 ' + member + ' · ' + child.type
+      box.append(summary)
+      box.open = Object.values(child.parameters).some(p => p.source === 'override')
+      for (const [key, param] of Object.entries(child.parameters)) field(box, name, key, param, member)
+      group.append(box)
+    }
+    if (group.childElementCount === 1) continue
+    fields.append(group)
+  }
+  if (!fieldControls.length) fields.textContent = '这个游戏的组件没有可调的参数。'
+}
+function tuneNote(on) {
+  tuned = on
+  $('untune').hidden = !on
+  $('tuning').hidden = !on
+  $('tuning').textContent = on ? '正在试新参数：' + Object.keys(draft).join('、') + '。还没写回关卡，记录操作已关闭。' : ''
+}
+if (parts) {
+  $('tune').hidden = false
+  $('paramsNote').textContent = '改完点「试一下」，用新数值从头玩一局。满意后' + (served ?
+    '点「写回关卡」，插件会另存成新版本，这一版不动。' : '点「保存修改」，把文件交给 AI 写回关卡，这一版不动。')
+  $('keepParams').textContent = served ? '写回关卡' : '保存修改'
+  $('checkSave').textContent = served ? '写回关卡' : '保存用例'
+  $('tune').onclick = () => { panel(); refresh(); $('params').showModal() }
+  $('closeParams').onclick = () => $('params').close()
+  $('tryParams').onclick = () => {
+    if (!draft) return
+    $('params').close()
+    tuneNote(Object.keys(draft).length > 0)
+    restart({type: 'tune', edits: tuned ? draft : null})
+  }
+  $('untune').onclick = () => { tuneNote(false); restart({type: 'tune', edits: null}) }
+  $('keepParams').onclick = () => writeBack({base_script_sha256: parts.script_sha256, edits: draft}, 'component-edits.json', $('paramStatus'), $('keepParams'))
+  rules()
+}
+async function writeBack(value, name, line, button) {
+  if (!connected) {
+    save(name, value)
+    line.textContent = '已保存 ' + name + '。把它和作品文件夹一起交给 AI，就能写回关卡。'
+    return
+  }
+  button.disabled = true
+  line.textContent = '正在写成新版本，要重新制作一遍，可能要几十秒…'
+  try {
+    const answer = await ask({type: 'apply', id: game.id, export: value})
+    line.textContent = '已写成新版本「' + answer.name + '」。' + (answer.notes || []).join('') + (answer.reload ? '马上打开新版本。' : '')
+    if (answer.reload) setTimeout(() => location.reload(), 1500)
+  } catch (error) {
+    line.textContent = '没能写回：' + error.message
+    const download = document.createElement('button')
+    download.textContent = '保存到本地'
+    download.onclick = () => save(name, value)
+    line.append(' ', download)
+    button.disabled = false
+  }
+}
+
+// ---- a decision kept as a regression case ----
+function keep(row, port) {
+  worker.postMessage({type: 'hold'})
+  const dialog = $('check')
+  dialog.pending = {row, port}
+  $('checkSource').textContent = '从开局重放到 ' + port.owner + ' 第 ' + row.occurrence + ' 次「' + port.label + '」，这次是' + (row.accepted ? '接受' : '拒绝') + '。'
+  $('checkExpect').value = ''
+  $('checkName').value = port.owner + ' 第 ' + row.occurrence + ' 次' + port.label
+  $('checkStatus').textContent = ''
+  $('checkSave').disabled = true
+  dialog.showModal()
+}
+$('checkExpect').onchange = $('checkName').oninput = () => {
+  $('checkSave').disabled = !$('checkExpect').value || !$('checkName').value.trim() || !$('check').events
+}
+$('checkCancel').onclick = () => $('check').close()
+$('check').onclose = () => { $('check').events = null; worker.postMessage({type: 'resume'}) }
+$('checkSave').onclick = () => {
+  const {row} = $('check').pending
+  const events = $('check').events.filter(e => e.tick <= row.tick)
+    .map(e => ({kind: 'pointer', source: 'desktop', t: e.tick / 30, payload: {type: e.action, x: e.x, y: e.y}}))
+  const id = ('check-' + row.action + '-' + row.occurrence + '-' + Date.now().toString(36)).replace(/[^A-Za-z0-9_.-]/g, '-')
+  const value = {base_script_sha256: parts.script_sha256, additional_regressions: {[id]: {name: $('checkName').value.trim(), events,
+    ...(game.case.language ? {language: game.case.language} : {}),
+    asserts: [{kind: 'decision', at: (row.tick + 1) / 30, action: [row.path, row.action], occurrence: row.occurrence, equals: $('checkExpect').value === 'yes'}]}}}
+  writeBack(value, 'regression-addition.json', $('checkStatus'), $('checkSave'))
+}
+
+function restart(message) {
+  if (state !== 'running') return
+  state = 'waiting'
+  activePointer = null
+  dot.hidden = true
+  controls(true)
+  worker.postMessage(message)
 }
 function message({data}) {
   if (state === 'failed') return
@@ -159,8 +450,21 @@ function message({data}) {
     $('labels').textContent = labels.join(' ')
   } else if (data.type === 'started') {
     state = 'running'
+    decisions = []
+    mode = data.mode
     controls(false)
     setMode(data.mode)
+    rules()
+  } else if (data.type === 'invalidActions') {
+    decisions = null
+    rules()
+  } else if (data.type === 'actions') {
+    decisions.push(...data.rows.map(row => ({...row, tick: data.tick})))
+    rules()
+  } else if (data.type === 'untuned') {
+    tuneNote(false)
+    $('tuning').hidden = false
+    $('tuning').textContent = '这组参数让脚本出错了，已换回原参数：' + data.detail
   } else if (data.type === 'point') {
     dot.style.left = 100 * data.x / canvas.width + '%'
     dot.style.top = 100 * (1 - data.y / canvas.height) + '%'
@@ -172,7 +476,11 @@ function message({data}) {
     $('demo').disabled = false
   } else if (data.type === 'discarded') {
     setMode('play')
+    rules()
     status('已停止记录，仍可继续玩', '达到上限，本局操作已清空。')
+  } else if (data.type === 'held') {
+    $('check').events = data.events
+    $('checkExpect').onchange()
   } else if (data.type === 'marker') {
     trace = data.trace
     $('privacy').textContent = trace
@@ -182,31 +490,32 @@ function message({data}) {
     $('note').focus()
   }
 }
-function start(next) {
-  if (state !== 'running') return
-  state = 'waiting'
-  activePointer = null
-  dot.hidden = true
-  controls(true)
-  worker.postMessage({type:'start',mode:next})
-}
-for (const [id, next] of [['again','play'],['demo','demo'],['record','record']]) $(id).onclick = () => start(next)
+for (const [id, next] of [['again','play'],['demo','demo'],['record','record']]) $(id).onclick = () => restart({type: 'start', mode: next})
 $('mark').onclick = () => worker.postMessage({type:'mark'})
 $('cancel').onclick = () => feedback.close()
 feedback.onclose = () => {
   trace = null
   worker.postMessage({type:'resume'})
 }
-$('save').onclick = () => {
+$('save').onclick = async () => {
   const value = {schema:'miliastra-feedback/v1', ...game.id, note:$('note').value}
   if (trace) value.trace = {...trace, labels}
-  save('feedback-' + game.id.revision.slice(0,8) + '.json', value)
   $('note').value = ''
   feedback.close()
-  $('hint').textContent = '反馈已交给浏览器保存，请将文件发给 AI。'
+  if (connected) {
+    try {
+      await ask({type: 'feedback', value})
+      $('hint').textContent = '反馈已存进作品文件夹的 feedback，告诉 AI 去看就行。'
+      return
+    } catch (error) {
+      $('hint').textContent = '没能存进作品文件夹（' + error.message + '），改为由浏览器保存。'
+    }
+  }
+  save('feedback-' + game.id.revision.slice(0,8) + '.json', value)
+  if (!connected) $('hint').textContent = '反馈已交给浏览器保存，请将文件发给 AI。'
 }
 function input(e) {
-  if (state !== 'running' || mode === 'demo' || feedback.open) return
+  if (state !== 'running' || mode === 'demo' || feedback.open || $('check').open) return
   if (e.type === 'pointerdown') {
     if (e.button !== 0 || activePointer != null) return
     activePointer = e.pointerId

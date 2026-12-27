@@ -563,19 +563,6 @@ def main():
                                                   _inline_png(png.read_bytes(), '相同操作在新版的结果')]
                 else:
                     result['_inline_previews'] = [_inline_png(png.read_bytes(), '反馈时刻的本地重放')]
-        elif op == 'simulate' and 'recording' in args:
-            from client_preview import run
-            result = run(args['spec'], args['output'], preview=True,
-                         recording=args['recording'], compare=args.get('compare', False))
-            directory = Path(result.pop('output'))
-            previews = []
-            for key, caption in [('original', '原记录'), ('observation', '本次重放')]:
-                image = result[key]['image']
-                if key == 'original' and image == result['observation']['image']:
-                    continue
-                if image and (directory / 'frames' / (image + '.png')).is_file():
-                    previews.append(_inline_png((directory / 'frames' / (image + '.png')).read_bytes(), caption))
-            result['_inline_previews'] = previews
         elif op=='simulate' and args.get('preview'):
             from client_preview import run
             result = run(args['spec'], args['output'], preview=True)

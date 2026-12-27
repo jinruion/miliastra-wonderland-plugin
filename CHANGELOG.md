@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- 亲手试玩只剩浏览器一套。用了玩法组件的界面游戏，试玩页会列出每次操作的判定；可以调参数马上试一局，满意后直接写回成新版本，也能把一次判定记成回归用例。[用法](references/workflows/playtest-recording.md)
+- 桌面试玩窗口和复盘页去掉了，`simulate play`、`simulate review` 和启动器的 `--review` 一并删除。启动器的 `--play` 改为打开作品的试玩页。
+- 判定用例以前读不到脚本报告的判定，现在能正常检查。
 - 彩色文本行拼的图片在预览和浏览器试玩里按固定字宽画出，不再取本机字体，Linux 和 macOS 上和 Windows 一致。
 
 ## 1.8.0

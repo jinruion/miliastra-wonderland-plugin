@@ -46,6 +46,9 @@ def _replay(raw, spec, trace, stage):
         if row.get('source') != 'level.gil' or row.get('sha256') != sha(raw):
             raise ValueError('试玩记录与当前关卡挂载不符')
     job = {'schema': spec['schema'], 'gil': spec['gil'], 'scripts': spec['scripts'], 'case': case}
+    if 'component_map' in spec:
+        # Let client_preview verify the map against the GIL and the mounted script before using its action names.
+        job['component_map'] = spec['component_map']
     with tempfile.TemporaryDirectory(prefix='mw-feedback-') as directory:
         root = Path(directory)
         (root / 'level.gil').write_bytes(raw)
@@ -58,15 +61,19 @@ def _replay(raw, spec, trace, stage):
             raise ValueError('操作超出本版画布')
         texts = [str(p['text'])[:160] for p in view['paint'] if p.get('text')][:64]
         shutil.copyfile(root / 'result/preview.png', stage / 'preview.png')
+    from miliastra.client.observations import read_actions
+    actions = read_actions(result['logs'], spec.get('component_map'))
     # Provide input only. The AI must specify what ought to happen on the new version.
-    inputs = {key: case[key] for key in ('name', 'duration', 'events')}
+    inputs = {key: case[key] for key in ('name', 'duration', 'events', 'language') if key in case}
     write_json(stage / 'replay-inputs.json', inputs)
     same = texts == trace['labels']
     return {'replay': 'matched_text' if same and texts else 'no_text' if same else 'different_text',
             'at': case['duration'], 'event_count': len(case['events']),
             'reported_text': trace['labels'], 'observed_text': texts,
             'replay_file': 'replay-inputs.json', **({'replay_inputs': inputs} if len(case['events']) <= 48 else {}),
-            'preview': 'preview.png', 'runtime_sha256': result['runtime_sha256']}
+            'preview': 'preview.png', 'runtime_sha256': result['runtime_sha256'],
+            # What the script decided on each action of the round, when the game reports its decisions.
+            **({'actions': actions} if actions is not None else {})}
 
 
 def _previous(folder, version, value, walk, stage, inputs):
@@ -95,6 +102,9 @@ def _previous(folder, version, value, walk, stage, inputs):
             if row.get('source') != '@level' or row.get('sha256') != '@level':
                 raise ValueError('上一版的画面并未绑定到本关卡')
             row.update(source='level.gil', sha256=sha(raw))
+        # In the source archive the component map is separate from play.json, until bound by game_build.write_play.
+        if 'ui/component-map.json' in files:
+            spec['component_map'] = {**json.loads(files['ui/component-map.json']), 'artifact_sha256': sha(raw)}
         prior = _replay(raw, spec, value['trace'], stage)
     if prior['replay'] not in ('matched_walk', 'matched_text'):
         raise ValueError('未能在上一版复现反馈。没有运行新版，请先在原版上核对操作和观察结果')
@@ -149,6 +159,9 @@ def review(folder, feedback, out, *, expected_manifest=None, compare=False):
             # Identical inputs can and often should yield a different ending. This is an observation,
             # never a substitute for an authored assertion about what the new revision ought to do.
             report['same_observations'] = report['replay'] in ('matched_text', 'matched_walk')
+            if 'actions' in report and 'actions' in report['original']:
+                from miliastra.client.observations import first_rule_difference
+                report['first_rule_difference'] = first_rule_difference(report['original']['actions'], report['actions'])
             report['replay'] = 'compared_walk' if walk else 'compared_text'
             report['intent_checked'] = False
         write_json(stage / 'report.json', report)

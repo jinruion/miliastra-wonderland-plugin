@@ -824,13 +824,13 @@ def apply_review(description, previous, review, baseline, level):
     kinds = [k for k in ('edits', 'additional_regressions') if k in export]
     if set(export) - {'base_script_sha256', 'edits', 'additional_regressions'} or len(kinds) != 1 \
             or 'base_script_sha256' not in export:
-        raise ValueError('复盘导出需要是复盘页导出的组件修改或新增用例文件')
+        raise ValueError('需要试玩页导出的组件修改或新增用例文件')
     play = previous / 'level' / 'play.json'
     if not play.is_file() or 'component_map' not in read_json(play):
         raise ValueError('上次的制作里没有界面组件，复盘导出用不上')
     playback = read_json(play)
     if playback['component_map']['script_sha256'] != export['base_script_sha256']:
-        raise ValueError('这份复盘导出来自另一版界面脚本；请在复盘页切到 --from 这一版再导出')
+        raise ValueError('这份修改来自另一版界面脚本；请在 --from 这一版的试玩页重新导出')
     code, _ = script_from_gil(level, playback['scripts'][0]['mapping'])
     verify_map(playback['component_map'], playback['gil']['sha256'], code)
     game = deepcopy(description)
@@ -881,7 +881,7 @@ def from_job(path: str | Path, out: str | Path) -> dict[str, Any]:
     missing = {'description', 'previous'} - set(job)
     if unknown or missing:
         raise ValueError('更新任务写 description（新游戏描述）、previous（上次的制作目录），'
-                         '可选 base（现在的关卡 GIL）和 review（复盘页的导出）')
+                         '可选 base（现在的关卡 GIL）和 review（试玩页的导出）')
     description, previous = resolve(path.parent, job['description']), resolve(path.parent, job['previous'])
     return update(description, previous, out, base=resolve(path.parent, job['base']) if job.get('base') else None,
                   review=resolve(path.parent, job['review']) if job.get('review') else None, decisions=job.get('decisions'))
@@ -899,7 +899,7 @@ def main(argv=None):
     change.add_argument('description')
     change.add_argument('--from', dest='previous', required=True, help='上次 build 或 read 的输出目录')
     change.add_argument('--base', help='现在的关卡，例如从编辑器重新导出的 GIL（默认用上次的关卡）')
-    change.add_argument('--review', help='复盘页导出的组件修改或新增用例，仅写入新版本的 source/game.json')
+    change.add_argument('--review', help='试玩页导出的组件修改或新增用例，仅写入新版本的 source/game.json')
     change.add_argument('--decide', action='append', help='仅采纳已核对且符合明确意图的本次冲突选择，可重复')
     change.add_argument('--out', required=True)
     reading = sub.add_parser('read', help='把已有关卡读回成游戏描述，之后用 update 写回改动')

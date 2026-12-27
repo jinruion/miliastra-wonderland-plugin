@@ -169,8 +169,8 @@ MCP 的 `produce` 接收同一份文件的路径和 SHA-256。只做场景、只
 | `level/scene/preview.html` | 可在浏览器中转动缩放的 3D 场景预览。 |
 | `level/production-report.json` | 各阶段的检查结果。 |
 | `level/trial.json` | [自动试玩](level-play.md)和路线的结果。 |
-| `level/play.html` | 只在屏幕上玩的游戏可直接在浏览器里试玩本版的界面，支持[版本反馈](playtest-recording.md)。其他关卡用 `game play 作品目录 --open` 亲手玩。 |
-| `level/play.json` | 写了界面时生成，交给 `simulate play` 试玩、`simulate review` 复盘。 |
+| `level/play.html` | 只在屏幕上玩的游戏的试玩页，用 `game play 作品目录 --open` 打开，可以看规则判定、调参数写回和保存[版本反馈](playtest-recording.md)。其他关卡用同一条命令亲手玩。 |
+| `level/play.json` | 写了界面时生成，绑定这一版的界面和脚本。`simulate preview` 出图、试玩页和 `game feedback` 重放都读它。 |
 
 ## 生成后接着改
 
@@ -212,7 +212,7 @@ python scripts/qianxing.py game update game.json --from 上次的输出目录 --
 | 改界面文字 | 改 `labels` 的文字、位置、字号或 `cases`，文字条数不变。 |
 | 已有提示按每位玩家的状态分别显示 | 若原消息不够用，在 `signals[].fields` 末尾追加同名整数变量，更新已有 `labels` 的 `cases`，再用 `routes` 分别核对两人的文字。只扩展能完整识别的原声明，更新所有发送者，检查每个发送位置和本局实际收到的消息。 |
 | 放慢或加快单个物件 | 单独修改 `motion` 的时长。保持原有路径与开关，核对实例时长。共享元件或已改过的路径需先确认实际影响。 |
-| 改界面脚本、组件参数或试玩用例 | 改 `script` 指向的 Lua、`components`、`case`、`regressions` 或 `render_checks`，控件模板不变。复盘页导出的参数修改和新用例用 `--review` 写回描述。 |
+| 改界面脚本、组件参数或试玩用例 | 改 `script` 指向的 Lua、`components`、`case`、`regressions` 或 `render_checks`，控件模板不变。试玩页能直接写回参数和新用例，单独打开的试玩页导出文件，用 `--review` 写回描述。 |
 
 调整共享或多件模型的零件、换物件模型、给普通物件新加行为、改复杂触发区、删改已有信号字段或更换接收者、增减界面文字条数、改地形、增删或改名玩家倒计时，暂不能直接套用到已有成品。遇到这些改动时保留原版，检查关联对象和手改内容，再选择在独立副本中调整的方式。
 

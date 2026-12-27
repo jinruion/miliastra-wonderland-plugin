@@ -315,6 +315,15 @@ runpy.run_path({str(ROOT / 'scripts/install_smoke.py')!r}, run_name='__main__')
 
 
 class ProtocolTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'Node.js required')
+    def test_legacy_review_exits_before_starting_mcp(self):
+        result = subprocess.run([shutil.which('node'), str(ROOT / 'scripts/mcp_launcher.cjs'),
+                                 '--review', 'recording.json'], capture_output=True, encoding='utf-8', timeout=10)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, '')
+        for message in ('--review', '--play', 'game feedback'):
+            self.assertIn(message, result.stderr)
+
     def test_runtime_probe_checks_dependencies_regardless_of_platform(self):
         import runtime_policy
 

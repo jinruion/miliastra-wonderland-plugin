@@ -26,7 +26,7 @@
 
 ## 沿玩家路径检查
 
-单人客户端界面可以先[记录一局并复盘](playtest-recording.md)，根据标记整理最短复现步骤。复盘文件保留软件观察。下面的检查报告单独填写预期、设备和已执行的验证。
+单人客户端界面可以先在试玩页[记录一局并保存反馈](playtest-recording.md)，在原版重放后整理最短复现步骤。重放结果保留软件观察。下面的检查报告单独填写预期、设备和已执行的验证。
 
 ```text
 python scripts/qianxing.py workflow playtest --device both

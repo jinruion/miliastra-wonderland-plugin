@@ -326,14 +326,14 @@ def creation_route(runtime, context, *, file_tools=None, interactive=None):
     elif not file_tools:
         route, action = 'inline_game', '可用 create_game 直接提交自包含描述与界面脚本。需要外部文件的任务仍需已有工程。'
     else:
-        route, action = 'workspace_copy', '在隔离副本中制作和自测。仅在实际打开交互窗口后提供试玩。'
+        route, action = 'workspace_copy', '在隔离副本中制作和自测。仅在实际打开试玩页后提供试玩。'
     return {
         'route': route, 'action': action, 'workspace_bound': bound, 'output_bound': output,
         'host_report': {'file_tools': file_tools, 'interactive': interactive},
-        'candidate_delivery': ('local_window' if studio and interactive else
+        'candidate_delivery': ('local_page' if studio and interactive else
                                'replay' if studio else 'files') if output and route != 'runtime_required' else None,
         'trial': 'test_creation' if output and route != 'runtime_required' and studio else None,
-        'verified': {k: 'not_checked' for k in ('write', 'startup', 'interaction', 'window', 'editor')},
+        'verified': {k: 'not_checked' for k in ('write', 'startup', 'interaction', 'page', 'editor')},
     }
 
 

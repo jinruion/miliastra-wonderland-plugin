@@ -706,7 +706,7 @@ def keep_baseline(source: Path, level_dir: Path) -> None:
 
 
 def write_play(source: Path, level_dir: Path) -> bool:
-    """Beside a level with a screen, a play.json for `simulate play`, `preview` and `review` bound to that exact file."""
+    """Beside a level with a screen, a play.json bound to that exact file: for `simulate preview`, the play page and feedback."""
     import hashlib
 
     if not read_json(source / 'level.json').get('root_script'):

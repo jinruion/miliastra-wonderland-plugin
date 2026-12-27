@@ -16,7 +16,7 @@ python scripts/qianxing.py mcp schema native_plan
 | 文件 | 负责 |
 | --- | --- |
 | [`qianxing.py`](qianxing.py) | 统一 CLI：任务路由、节点查询、输入清点和图编译。`mcp serve` 和 `mcp call` 也从这里进入。 |
-| [`mcp_launcher.cjs`](mcp_launcher.cjs) | 客户端用 Node 启动 MCP，选 Python、用 uv 准备锁定环境，提供 `--check`、`--setup`、`--play` 和 `--review`。 |
+| [`mcp_launcher.cjs`](mcp_launcher.cjs) | 客户端用 Node 启动 MCP，选 Python、用 uv 准备锁定环境，提供 `--check`、`--setup` 和 `--play`（打开作品的试玩页）。 |
 | [`miliastra/mcp/`](miliastra/mcp) | MCP 服务、工具分发和工程与输出目录的绑定。[`mcp_worker.py`](mcp_worker.py) 在隔离进程里执行固定操作，stdout 不作 MCP 传输。 |
 | [`capability_index.py`](capability_index.py) | 任务归属，以及 CLI、MCP 入口和四个 Skill 发现信息的唯一来源。 |
 | [`capabilities.py`](capabilities.py) | `capabilities` 工具背后的执行前提和能力证据。 |
@@ -33,9 +33,9 @@ python scripts/qianxing.py mcp schema native_plan
 | 资料与资源查询 | [`knowledge.py`](knowledge.py) 按来源查询资料，[`platform_profiles.py`](platform_profiles.py) 按版本选择文档，[`resource_catalogue.py`](resource_catalogue.py) 管资源元数据。来源清单在 `platform-sources.json` 和 `knowledge-sources.json`。 |
 | 工程索引与诊断 | [`project_index.py`](project_index.py)、[`project_diagnosis.py`](project_diagnosis.py) 和 [`log_diagnostics.py`](log_diagnostics.py)，都只读。 |
 | 静态布景 | [`scene_authoring.py`](scene_authoring.py) 选模型并导出静态布景，[`scene_preview.py`](scene_preview.py) 画俯视图和侧视图。 |
-| 模拟与预览 | [`game_play.py`](game_play.py) 自动试玩整个关卡，执行器、战斗、模拟玩家和报告在 [`miliastra/play`](miliastra/play)。[`joint_simulator.py`](joint_simulator.py) 按写好的步骤运行客户端脚本和关卡，[`experiments.py`](experiments.py) 跑带种子的对照实验。[`client_preview.py`](client_preview.py) 和 [`client_worker.mjs`](client_worker.mjs) 驱动界面预览，[`preview_player.py`](preview_player.py) 打开本地试玩窗口。 |
-| 试玩记录 | [`playtest_session.mjs`](playtest_session.mjs) 记录和重放时间步，[`playtest_session.py`](playtest_session.py) 校验版本、汇总差异并生成[离线复盘页](playtest_review.html)。 |
-| [玩法组件](../references/workflows/gameplay-components.md) | [`components.py`](miliastra/client/components.py) 校验基础行为与组合，解析成员参数和绑定，装配 Lua 或提取可移植定义。[`regressions.py`](miliastra/client/regressions.py) 按当前实例解析回归用例中的控件角色。[`component_review.py`](miliastra/client/component_review.py) 核对成品映射和各成员的控件变化。 |
+| 模拟与预览 | [`game_play.py`](game_play.py) 自动试玩整个关卡，执行器、战斗、模拟玩家和报告在 [`miliastra/play`](miliastra/play)。[`joint_simulator.py`](joint_simulator.py) 按写好的步骤运行客户端脚本和关卡，[`experiments.py`](experiments.py) 跑带种子的对照实验。[`client_preview.py`](client_preview.py) 和 [`client_worker.mjs`](client_worker.mjs) 驱动界面预览。 |
+| [试玩页](../references/workflows/playtest-recording.md) | [`browser.py`](miliastra/client/browser.py) 把界面游戏和运行时打包成离线的 `play.html`，[`playtest_tools.mjs`](miliastra/client/playtest_tools.mjs) 在页面里读判定、按新参数重排脚本，[`serve.py`](miliastra/client/serve.py) 由 `game play --open` 在本机提供页面并把调好的参数和用例写成新版本，[`feedback.py`](miliastra/client/feedback.py) 在原版重放反馈。整关的试玩页在 [`miliastra/play/live.py`](miliastra/play/live.py)。 |
+| [玩法组件](../references/workflows/gameplay-components.md) | [`components.py`](miliastra/client/components.py) 校验基础行为与组合，解析成员参数和绑定，装配 Lua 或提取可移植定义。[`regressions.py`](miliastra/client/regressions.py) 按当前实例解析回归用例中的控件角色。[`component_review.py`](miliastra/client/component_review.py) 核对成品映射与挂载脚本一致。 |
 | [行为接口与规则观察](../references/workflows/gameplay-components.md#声明入口依赖与行为接口) | [`interfaces.py`](miliastra/client/interfaces.py) 校验动作、接线和来源，生成可选的 Lua 报告函数。[`observations.py`](miliastra/client/observations.py) 解析判定、状态和原因。 |
 | 便携交付 | [`portable_delivery.py`](portable_delivery.py) 封闭输入并隔离重建，[`portable_trust.py`](portable_trust.py) 只做数据校验，[`delivery_verify.py`](delivery_verify.py) 负责来源与产物核对。 |
 | 验证证据 | [`evidence_report.py`](evidence_report.py) 统一证据格式，人工记录不会抬高其他层级。用例覆盖登记在 [`validation_evidence.py`](validation_evidence.py) 和 `validation-contract.json`。 |

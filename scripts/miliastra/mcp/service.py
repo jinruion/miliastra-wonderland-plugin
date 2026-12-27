@@ -124,7 +124,7 @@ def server(bridge):
     async def doctor(
         ctx: Context,
         file_tools: Annotated[StrictBool | None, Field(description='AI 当前能否直接创建和编辑工程文件。未知可省略。')] = None,
-        interactive: Annotated[StrictBool | None, Field(description='AI 当前能否在创作者桌面打开窗口。未知可省略。')] = None,
+        interactive: Annotated[StrictBool | None, Field(description='AI 当前能否在创作者的电脑上打开浏览器页面。未知可省略。')] = None,
     ) -> dict[str, Any]:
         """制作起点。按本次授权、运行环境和 AI 自报的宿主工具分流。不会证明已经写出或试玩。"""
         return await call('doctor',ctx,file_tools=file_tools,interactive=interactive)
@@ -437,9 +437,9 @@ def server(bridge):
         ctx: Context,
         preview: Annotated[bool, Field(description='在插件中运行挂载的客户端 Lua，生成界面预览并返回图片。')] = False,
         mapping: Annotated[str | None, Field(description='直接检查 GIL 启动时选定的脚本映射名称。')] = None,
-        recording: Annotated[str | None, Field(description='用 preview=true 重放。网页反馈用原版 manifest.json 作 spec，同屏试玩在交付目录，游戏试玩在 level 目录，桌面 recording.json 用本轮预览配置。')] = None,
+        recording: Annotated[str | None, Field(description='试玩页保存的反馈文件，用 preview=true 和原版 level/manifest.json 作 spec 重放。')] = None,
         recording_sha256: Annotated[str | None, Field(description='recording 文件的 SHA-256，提供记录时必填。')] = None,
-        compare: Annotated[bool, Field(description='默认在原版复现。对照网页反馈时 spec 用新版 level/manifest.json，只接受紧邻上一版的操作。桌面记录要求相同画布。')] = False,
+        compare: Annotated[bool, Field(description='默认在原版复现。对照时 spec 用新版 level/manifest.json，只接受紧邻上一版的操作。')] = False,
         routes: Annotated[dict[str, Any] | None, Field(description='自动试玩成品 GIL 时一起走的具名路线：每条写 players 和 steps，步骤用 to、walk、wait、press、reconnect 和 expect，可加 faults 模拟消息丢失、重复或延迟。')] = None,
     ) -> Annotated[types.CallToolResult, dict[str, Any]]:
         """自动试玩关卡 GIL，报告走不到的结局、出错的节点和没有运行的图。给 routes 时同时走这些路线。也可检查 Lua 启动或按场景配置运行联合模拟。preview=true 时按预览配置绘制界面。联合模拟可用 screen 取画面，tap 点画面，expect 核对已绘制的文字，restart_client 重开客户端。截图本身不算通过。
@@ -464,45 +464,12 @@ def server(bridge):
                 'compared_text': '已在上一版复现，再对新版使用相同操作。请按委托核对两张画面和文字，结果不同不等于修改正确。',
                 'no_text': '已重放操作，没有可比对的文字。',
             }[response['result']['replay']]
-        elif recording and response['status'] == 'passed':
-            result = response['result']
-            difference = result['first_difference']
-            detail = (f"首处差异在 {difference['at']:.3f} 秒。" if difference else '关键帧未发现画面、控件文字或按下目标差异。')
-            if (difference and 'control_text' in difference['fields'] and result['original']['image']
-                    and result['original']['image'] == result['observation']['image']):
-                detail += '两版控件文字不同，截图相同，请检查文字是否被裁剪或遮挡。'
-            target = result['first_target_difference']
-            if target and target != difference:
-                detail += f"首次按下目标变化在 {target['at']:.3f} 秒。"
-            if scope := result.get('component_scope'):
-                if scope['status'] == 'not_comparable':
-                    detail += scope['reason']
-                else:
-                    detail += '按实例比较已绑定控件和已报告的动作。'
-                    if scope['targets']:
-                        detail += '参数生效值有变化的实例为 ' + '、'.join(scope['targets']) + '。'
-                    elif scope['changes'] or scope.get('composition_changes'):
-                        detail += '参数来源或默认值有调整，生效值保持不变。'
-                    if scope['outside']:
-                        detail += '另有控件变化，请检查实例 ' + '、'.join(scope['outside']) + '。'
-                    if scope.get('linked'):
-                        detail += '声明的下游行为也有变化，实际因果待确认。' + '、'.join(scope['linked']) + '。'
-                    if scope['status'] == 'within_observations':
-                        detail += '这局中仅目标实例的观察结果发生变化。'
-                    elif scope['status'] == 'incomplete':
-                        detail += '存在未操作或无法唯一观察的实例，修改范围待确认。'
-                    elif scope['status'] == 'no_effect':
-                        detail += '部分参数改动未观察到差异。'
-            if result.get('rules', {}).get('enabled'):
-                detail += (f"共观察到 {result['rules']['observed']} 个动作，"
-                           f"其中拒绝 {result['rules']['rejected']} 次。规则差异 {result['rule_difference_count']} 帧。")
-                if result['rule_difference_count'] and not result['visual_difference_count']:
-                    detail += '规则反馈有变化，画面与文字未发现差异。'
-            summary = (f"软件复盘完成，共 {result['release_count']} 次松开、{result['mark_count']} 处标记。"
-                       f"{detail}可打开输出目录的 review.html 查看。玩法结果、千星导入和游戏内表现仍待确认。")
-            if suite := result.get('regressions'):
-                passed = sum(row['status'] == 'passed' for row in suite['cases'])
-                summary += suite.get('message') or f"本版独立回归通过 {passed} / {len(suite['cases'])}。"
+            if (actions := response['result'].get('actions')) is not None:
+                rejected = sum(not row['accepted'] for row in actions)
+                summary += f'脚本报告了 {len(actions)} 次判定，其中拒绝 {rejected} 次，见 actions。'
+                if 'first_rule_difference' in response['result']:
+                    index = response['result']['first_rule_difference']
+                    summary += ('两版的判定一致。' if index is None else f'两版的判定从第 {index + 1} 次起不同，请按委托核对。')
         elif preview and response['status'] == 'passed':
             checks = response['result']['checks']
             labels = {'passed': '通过', 'failed': '失败', 'not_checked': '未检查'}

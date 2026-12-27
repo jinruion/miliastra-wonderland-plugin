@@ -161,7 +161,7 @@ class CiPlan(unittest.TestCase):
 
     def test_targeted_suites_and_shared_code(self):
         paths = ["scripts/miliastra/client/regressions.py", "scripts/test_components.py", "README.md"]
-        self.assertEqual(ci_plan.plan("pull_request", paths), ("test_components test_game_build test_interfaces test_playtest", False))
+        self.assertEqual(ci_plan.plan("pull_request", paths), ("test_components test_game_build test_interfaces test_play_page", False))
         cases = {
             "scripts/validation_evidence.py": {"test_mcp_native_workflow", "test_release_behaviors"},
             "scripts/level_authoring.py": {"test_game_existing", "test_release_behaviors"},
@@ -201,7 +201,7 @@ class CiPlan(unittest.TestCase):
             self.assertEqual(ci_plan.plan("pull_request", [path]), ("test_agent_protocols", False))
         paths = ["scripts/mcp_worker.py", "scripts/miliastra/client/regressions.py", "scripts/mcp_launcher.cjs"]
         self.assertEqual(ci_plan.plan("pull_request", paths),
-                         ("test_agent_protocols test_game_build test_interfaces test_mcp_native_workflow test_playtest", False))
+                         ("test_agent_protocols test_game_build test_interfaces test_mcp_native_workflow test_play_page", False))
 
     def test_overlapping_suites_preserve_game_regressions(self):
         for path, expected in {

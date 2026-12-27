@@ -41,15 +41,15 @@
     },
     "simulation": {
       "cases": [
-        "test_compositions.py::CompositionTests.test_sibling_changes_are_outside_scope",
-        "test_components.py::ComponentTests.test_unexpected_changes_and_missing_observations_are_explicit",
-        "test_components.py::ComponentTests.test_override_shields_instance_from_changed_project_default",
         "test_release_behaviors.py::ReleaseBehaviorTests.test_moon_chess_preview_resolves_templates_from_the_selected_level",
         "test_release_behaviors.py::ReleaseBehaviorTests.test_reviewed_client_prototype_reuses_recipe_and_binds_the_target_replay",
-        "test_mcp_native_workflow.py::NativeWorkflowTests.test_moon_chess_live_pointer_uses_the_delivered_lua_and_keeps_idle_frame",
-        "test_playtest.py::SoftwarePlaytestTests.test_same_tick_drag_mark_and_exact_replay",
-        "test_playtest.py::SoftwarePlaytestTests.test_mcp_rejects_stale_build_and_compares_same_input",
-        "test_playtest.py::SoftwarePlaytestTests.test_text_can_change_without_any_pixels_changing",
+        "test_mcp_native_workflow.py::NativeWorkflowTests.test_moon_chess_pointer_uses_the_delivered_lua",
+        "test_play_page.py::ToolTests.test_page_values_follow_the_rules_of_the_description",
+        "test_play_page.py::ToolTests.test_tried_values_run_in_the_same_script",
+        "test_play_page.py::ToolTests.test_reported_decisions_read_alike_here_and_in_the_plugin",
+        "test_play_page.py::PageTests.test_a_game_of_components_gets_a_page_with_its_rules",
+        "test_play_page.py::PageTests.test_feedback_replay_lists_the_decisions",
+        "test_play_page.py::PageTests.test_tried_values_and_kept_cases_become_the_next_version",
         "test_mcp_native_workflow.py::NativeWorkflowTests.test_gil_startup_uses_the_checked_mapping_over_stdio",
         "test_mcp_native_workflow.py::NativeWorkflowTests.test_joint_simulation_returns_checksums_for_verification",
         "test_mcp_native_workflow.py::NativeWorkflowTests.test_experiment_observations_can_be_compared_with_reported_checksums"

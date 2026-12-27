@@ -56,7 +56,7 @@ MCP 流程测试覆盖[公开样例](../../samples/creator-demos/gil/README.md)�
 
 ## 文档维护
 
-扩展玩法制作时，参看[玩法组件的设计边界](gameplay-components.md)。已实现的录制、版本绑定与观察范围见[试玩记录与复盘](../../references/workflows/playtest-recording.md)。
+扩展玩法制作时，参看[玩法组件的设计边界](gameplay-components.md)。试玩页的规则判定、调参写回和反馈重放见[亲手试玩、反馈与回归](../../references/workflows/playtest-recording.md)。
 
 | 信息 | 维护位置 |
 | --- | --- |
