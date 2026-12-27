@@ -84,6 +84,11 @@ AI 会检查本次能用的工程和工具。可以亲手操作时，先给你�
 
 ## 致谢
 
+**3D 场景与动画**
+
+- 感谢 Interverse 分享[多视角与贴图处理](https://github.com/Interverse/miliastra-3d-model-to-gia)、[装饰拆分](https://github.com/Interverse/miliastra-decoration-splitter)和[动画烘焙](https://github.com/Interverse/miliastra-animator)的做法。
+- 感谢[星构](https://github.com/Crazyfourrrrrrrrrrr/XingGou)记录静态布设的验证过程，感谢 [Miliastra-Tools](https://github.com/Ayn1631/Miliastra-Tools)展示整组锚点的处理。[研究参考](THIRD_PARTY_NOTICES.md#参考研究)
+
 **平台资料**
 
 - 感谢 Miliastra-knowledge 整理平台资料。[Miliastra-knowledge](https://github.com/1475505/Miliastra-knowledge)

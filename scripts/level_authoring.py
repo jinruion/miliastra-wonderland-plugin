@@ -341,15 +341,16 @@ def bind_script(data,control_guid,script_id):
  return result
 
 @lru_cache(maxsize=4)
-def _initial_level_fields(width, height):
+def _initial_level_fields(width, height, offsets=None):
     # Each map size shares the same immutable payload between GIL creations.
     sections = {n: encode(getattr(platform, name)) for n, name in platform.PLATFORM_SECTIONS.items()}
     origin = msg(1, flt(1, -547.5) + flt(2, -2.5) + flt(3, -547.5)) + msg(2)
     enabled = integer(2, 1)
-    cells = b''.join(
-        msg(4, integer(1, ((100 + x) << 16) | (100 + z)) + enabled)
-        for x in range(width) for z in range(height)
-    )
+    # The legacy map_size order is Z then X, starting at index 100. Cell (110, 110)
+    # has its lower XZ corner at the world origin.
+    if offsets is None:
+        offsets = ((z - 10, x - 10) for z in range(width) for x in range(height))
+    cells = b''.join(msg(4, integer(1, ((110 + z) << 16) | (110 + x)) + enabled) for z, x in offsets)
     map_record = integer(1, 0x40000001) + msg(2, text(1, 'Map')) + msg(3, origin) + cells
     sections[7] = msg(1, map_record)
     sections[43] = platform.VERSION_TEXT
@@ -374,15 +375,23 @@ def check_editor_version(data):
         raise ValueError(f'关卡版本号不一致：字段 29 为 {label or "空"}，字段 43 为 {version or "空"}')
 
 
-def initial_level(identifier, map_size=(20, 20)):
+def initial_level(identifier, map_size=(20, 20), *, terrain_layout=None):
     if not isinstance(identifier, str) or not identifier.strip():
         raise ValueError('存档标识不能为空')
     if not isinstance(map_size, (list, tuple)) or len(map_size) != 2:
         raise ValueError('map_size需要宽高两个整数')
     if any(type(value) != int or not 1 <= value <= 20 for value in map_size):
         raise ValueError('当前已校准地图范围为1..20格')
-    body, tail = _initial_level_fields(*map_size)
-    return pack(integer(1, platform.EDITOR_HEADER[1]) + text(2, identifier) + body + tail)
+    offsets = None
+    if terrain_layout is not None:
+        from miliastra.native.terrain_layout import terrain_cells
+        offsets = tuple(terrain_cells(terrain_layout))
+    body, tail = _initial_level_fields(*map_size, offsets)
+    data = pack(integer(1, platform.EDITOR_HEADER[1]) + text(2, identifier) + body + tail)
+    if terrain_layout is not None:
+        from miliastra.native.scene_settings import fit_scene_range
+        data, _ = fit_scene_range(data)
+    return data
 
 LUA_KEYWORDS=set('and break do else elseif end false for function goto if in local nil not or repeat return then true until while'.split())
 def with_template_alias(code,alias,indices):
@@ -395,13 +404,19 @@ def with_template_alias(code,alias,indices):
  return prefix+code
 
 def compile_spec(spec,base,*,root_preamble=b''):
- if not isinstance(spec,dict) or set(spec)-{'schema','id','scripts','root_script','templates','map_size','scene_size_m','hide_hud'} or spec.get('schema') not in SCHEMAS:raise ValueError('需要miliastra-level-spec/v1，存在未知或缺失字段')
+ if not isinstance(spec,dict) or set(spec)-{'schema','id','scripts','root_script','templates','map_size','terrain_layout','scene_size_m','hide_hud'} or spec.get('schema') not in SCHEMAS:raise ValueError('需要miliastra-level-spec/v1，存在未知或缺失字段')
  scripts=spec.get('scripts',[])
  if not isinstance(scripts,list):raise ValueError('scripts须为列表')
- data=initial_level(spec.get('id','qianxing_level'),spec.get('map_size',[20,20]));sources={};script_ids={};script_sources={};aliases={}
+ if 'terrain_layout' in spec and ('map_size' in spec or spec['terrain_layout'] is None):
+  raise ValueError('terrain_layout 须为对象，不能同时指定 map_size')
+ data=initial_level(spec.get('id','qianxing_level'),spec.get('map_size',[20,20]),terrain_layout=spec.get('terrain_layout'))
+ sources={};script_ids={};script_sources={};aliases={}
  if 'scene_size_m' in spec:
   from miliastra.native.scene_settings import set_scene_size
   data=set_scene_size(data,spec['scene_size_m'])
+  if 'terrain_layout' in spec:
+   from miliastra.native.scene_settings import fit_scene_range
+   data,_=fit_scene_range(data,auto=False)
  for s in scripts:
   if not isinstance(s,dict) or set(s)-{'name','source','templates_as'} or not {'name','source'}<=set(s):raise ValueError('脚本项需要name/source，可选templates_as')
   src=(Path(base)/s['source']).resolve();code=src.read_bytes();sources[str(src)]=hashlib.sha256(code).hexdigest()

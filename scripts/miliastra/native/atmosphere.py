@@ -97,6 +97,9 @@ def terrain_op(environment, terrain_id, origin):
     chosen = {}
     for region in environment['terrain']:
         (x0, z0), (x1, z1) = cells(region, origin)
+        from miliastra.native.terrain_layout import CELL_BUDGET
+        if (x1 - x0 + 1) * (z1 - z0 + 1) > CELL_BUDGET:
+            raise ValueError(f'environment.terrain 单个区域超出 {CELL_BUDGET} 格预算')
         change = {k: region[k] for k in ('layers', 'water_layers', 'material', 'path', 'slope') if k in region}
         for x in range(x0, x1 + 1):
             for z in range(z0, z1 + 1):
@@ -105,29 +108,33 @@ def terrain_op(environment, terrain_id, origin):
     return {'op': 'set_terrain_cells', 'terrain_id': terrain_id, 'version': '7.2', 'mode': 'beyond', 'cells': edits}
 
 
-def preview_parts(environment):
-    """Boxes standing for the edited cells in the sketches, on the default grid of a new level."""
+def preview_parts(environment, layout=None):
+    """Sketch edits and contiguous grass runs on the same footprint as the new GIL."""
     parts = []
     op = terrain_op(environment, 0, DEFAULT_ORIGIN)
     edited = {tuple(cell['index']) for cell in op['cells']}
     low, high = DEFAULT_INDEX
+    if layout is None:
+        ground = {(x, z) for z in range(low, high + 1) for x in range(low, high + 1)}
+    else:
+        from miliastra.native.terrain_layout import terrain_cells
+        ground = {(110 + x, 110 + z) for z, x in terrain_cells(layout)}
+        if not edited.issubset(ground):
+            raise ValueError('environment.terrain 指定了 terrain_layout 未铺设的地格')
+    grass = ground - edited
     rgb = PREVIEW_COLOURS['grass']
     # The untouched grass around them, one box per run of cells in a row, so the edits read in context.
-    for z in range(low, high + 1):
-        x = low
-        while x <= high:
-            if (x, z) in edited:
-                x += 1
-                continue
-            end = x
-            while end + 1 <= high and (end + 1, z) not in edited:
-                end += 1
-            parts.append({'template_id': 10009001, 'rotation_deg': [0, 0, 0],
-                          'position_m': [DEFAULT_ORIGIN[0] + CELL * (x + end) / 2, DEFAULT_ORIGIN[1] - LAYER / 2,
-                                         DEFAULT_ORIGIN[2] + CELL * z],
-                          'scale': [CELL * (end - x + 1), 2 * LAYER, CELL],
-                          'colour': {'rgb': (rgb[0] << 16) | (rgb[1] << 8) | rgb[2], 'opacity': 100.0, 'blend': 'cover'}})
-            x = end + 1
+    for x, z in sorted(grass, key=lambda p: (p[1], p[0])):
+        if (x - 1, z) in grass:
+            continue
+        end = x
+        while (end + 1, z) in grass:
+            end += 1
+        parts.append({'template_id': 10009001, 'rotation_deg': [0, 0, 0],
+                      'position_m': [DEFAULT_ORIGIN[0] + CELL * (x + end) / 2, DEFAULT_ORIGIN[1],
+                                     DEFAULT_ORIGIN[2] + CELL * z],
+                      'scale': [CELL * (end - x + 1), 2 * LAYER, CELL],
+                      'colour': {'rgb': (rgb[0] << 16) | (rgb[1] << 8) | rgb[2], 'opacity': 100.0, 'blend': 'cover'}})
     for cell in op['cells']:
         x, z = (DEFAULT_ORIGIN[0] + CELL * cell['index'][0], DEFAULT_ORIGIN[2] + CELL * cell['index'][1])
         layers = cell.get('layers', 1)

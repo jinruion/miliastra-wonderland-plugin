@@ -137,14 +137,32 @@ def _matrix(rotation):
     return [[cols[j][i] for j in range(3)] for i in range(3)]
 
 
+def _matrix_point(matrix, point):
+    return tuple(sum(a*b for a, b in zip(row, point)) for row in matrix)
+
+
+def _mul(a, b):
+    cols = tuple(zip(*b))
+    return tuple(_matrix_point(cols, row) for row in a)
+
+
+def _euler_yxz(matrix, roll=0.0):
+    """At pitch ±90°, only yaw ∓ roll can be recovered. Keep the caller's roll."""
+    a, b, c = matrix
+    cx = math.hypot(b[0], b[1])
+    x = math.degrees(math.atan2(-b[2], cx))
+    if cx < 1e-10:
+        z = roll
+        y = math.degrees(math.atan2(-c[0], a[0])) + (z if x > 0 else -z)
+    else:
+        y = math.degrees(math.atan2(a[2], c[2]))
+        z = math.degrees(math.atan2(b[0], b[1]))
+    return x, y, z
+
+
 def compose(outer, inner):
     """Euler angles (degrees, Unity order) of rotating by inner and then by outer."""
-    a, b = _matrix(outer), _matrix(inner)
-    r = [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
-    x = math.degrees(math.asin(max(-1.0, min(1.0, -r[1][2]))))
-    y = math.degrees(math.atan2(r[0][2], r[2][2]))
-    z = math.degrees(math.atan2(r[1][0], r[1][1]))
-    return [x, y, z]
+    return list(_euler_yxz(_mul(_matrix(outer), _matrix(inner))))
 
 
 def triangles(parts, sizes=None):

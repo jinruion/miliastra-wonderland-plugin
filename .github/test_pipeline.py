@@ -164,7 +164,10 @@ class CiPlan(unittest.TestCase):
         self.assertEqual(ci_plan.plan("pull_request", paths), ("test_components test_game_build test_interfaces test_play_page", False))
         cases = {
             "scripts/validation_evidence.py": {"test_mcp_native_workflow", "test_release_behaviors"},
-            "scripts/level_authoring.py": {"test_game_existing", "test_release_behaviors"},
+            "scripts/level_authoring.py": {"test_game_existing", "test_release_behaviors", "test_scene_terrain"},
+            "scripts/miliastra/native/lod_depth.mjs": {"test_scene_lod", "test_scene_district", "test_region_switch",
+                                                      "test_native_entity_transform", "test_native_lint",
+                                                      "test_creator_journeys", "test_game_versions", "test_game_existing"},
             "scripts/miliastra/storage.py": {"test_storage_history"},
             "scripts/miliastra/client/draw.py": {"test_playtest", "test_release_behaviors", "test_client_types"},
             "scripts/miliastra/client/runtime/layout.mjs": {"test_playtest", "test_release_behaviors", "test_client_types"},

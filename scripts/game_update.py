@@ -120,7 +120,7 @@ def plan(previous: Path, source: Path, level: bytes) -> dict[str, Any]:
     changes['existing'] = compare_existing(load_existing(previous), load_existing(source), old_existing, new_existing)
     blocked += changes['existing'].pop('blocked')
 
-    for field in ('environment', 'builder', 'spawn', 'catalogues', 'version', 'mode'):
+    for field in ('environment', 'terrain_layout', 'regions', 'builder', 'spawn', 'catalogues', 'version', 'mode'):
         if old_scene.get(field) != new_scene.get(field):
             blocked.append(f'场景的 {field} 改了')
     if old_scene.get('scene_size_m') != new_scene.get('scene_size_m'):

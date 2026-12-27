@@ -1,4 +1,4 @@
-"""Motion for placed elements: spin, swing, back-and-forth and free paths.
+"""Motion for placed elements: spin, swing, back-and-forth, paths and baked frames.
 
 Every kind becomes a native path mover (`add_native_movers`): a list of waypoints, each
 an offset from the starting position in metres, a rotation from the starting rotation
@@ -46,8 +46,12 @@ def waypoints(motion, label='motion'):
             raise ValueError(f'{label}.active 须为 true 或 false')
         motion = {k: v for k, v in motion.items() if k != 'active'}
     if not isinstance(motion, dict) or len(motion) != 1:
-        raise ValueError(f'{label} 只写一种：spin、swing、move 或 path')
+        raise ValueError(f'{label} 只写一种：spin、swing、move、path 或 bake')
     (kind, spec), = motion.items()
+    if kind == 'bake':
+        from miliastra.native.motion_bake import bake
+        path, _ = bake(spec, label + '.bake')
+        return path['waypoints'], path['loop']
     if kind == 'spin':
         _fields(spec, ('axis', 'seconds', 'reverse'), ('axis', 'seconds'), label + '.spin')
         axis, period = _axis(spec['axis'], label), _seconds(spec['seconds'], label + '.spin.seconds')
@@ -95,7 +99,7 @@ def waypoints(motion, label='motion'):
             row['seconds'] = _seconds(step['seconds'], f'{label}.path.waypoints[{i}].seconds')
             steps.append(row)
         return steps, loop
-    raise ValueError(f'{label} 只能是 spin、swing、move 或 path')
+    raise ValueError(f'{label} 只能是 spin、swing、move、path 或 bake')
 
 
 def mover(motion, name, label='motion'):
@@ -105,3 +109,45 @@ def mover(motion, name, label='motion'):
         if step['seconds'] > 600:
             raise ValueError(label + ' 每段不能超过 600 秒，请缩短周期')
     return {'name': name, 'active': motion.get('active', True), 'waypoints': steps, 'loop': loop}
+
+
+def verify_movers(data, moving, placements, templates):
+    """Check each template's encoded path and each placed copy after propagation."""
+    from level_inventory import container, fields, unique, vals
+    from miliastra.native.motion_bake import bake, native_step
+    from miliastra.native.scene import typed_record
+    from miliastra.native.scene_edits import read_path_movers
+
+    _, root = container(data)
+
+    def records(section):
+        return {unique(fields(raw), 1, 0): raw
+                for raw in vals(fields(unique(root, section, default=b'')), 1)}
+
+    elements, objects = records(4), records(5)
+    report = {}
+    for model, item in moving.items():
+        label = item['key'] + '.motion'
+        expected = mover(item['motion'], item['name'], label)
+        expected['waypoints'] = [
+            native_step(s['position_m'] + s['rotation_deg'], s['seconds'], label)
+            for s in expected['waypoints']
+        ]
+        ident = templates[model]
+        if read_path_movers(data, ident, 4) != [dict(expected, motion_id=1)]:
+            raise ValueError(label + ' 元件的运动器回读不一致')
+        block = typed_record(elements[ident], 8, 4, strict=True)
+        # The path reader falls back to an inherited template. Require the actual local copy.
+        ids = [p['entity_id'] for p in placements if p.get('element') == model]
+        if not ids:
+            raise ValueError(label + ' 缺少摆放实例')
+        for entity in ids:
+            placed = objects.get(entity, b'')
+            owner = unique(fields(unique(fields(placed), 2, default=b'')), 1, 0)
+            if owner != ident or typed_record(placed, 7, 4, strict=True) != block:
+                raise ValueError(f'{label} 实例 {entity} 的运动器回读不一致')
+        report[model] = {'template_id': ident, 'entity_ids': ids, 'waypoints': len(expected['waypoints']),
+                         'active': expected['active'], 'loop': expected['loop']}
+        if 'bake' in item['motion']:
+            report[model]['bake'] = bake(item['motion']['bake'], label + '.bake')[1]
+    return {'schema': 1, 'readback': 'passed', 'stage': 'scene_placement', 'models': report}

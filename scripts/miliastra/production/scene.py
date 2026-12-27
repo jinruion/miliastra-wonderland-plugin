@@ -61,10 +61,11 @@ def run(ctx):
         level = read_json(ctx.lp)
         if ctx.scene_path is not None and ctx.job['scene'].get('into_level', True):
             layout = read_json(ctx.scene_path)
-            if 'scene_size_m' in layout:
-                if level.setdefault('scene_size_m', layout['scene_size_m']) != layout['scene_size_m']:
-                    raise ValueError('关卡与布局指定了不同的 scene_size_m')
+            for key in ('scene_size_m', 'terrain_layout'):
+                if key in layout and level.setdefault(key, layout[key]) != layout[key]:
+                    raise ValueError(f'关卡与布局指定了不同的 {key}')
         ctx.auto_scene_range = 'scene_size_m' not in level
+        ctx.terrain_layout = level.get('terrain_layout')
         ctx.raw, ctx.binding = ctx.compile_spec(level, ctx.lp.parent, root_preamble=preamble)
         if alias:
             ctx.storage_screen = next(item for item in ctx.binding['scripts'] if item['name'] == ctx.level['root_script'])
@@ -124,7 +125,7 @@ def run(ctx):
                     # Motion lives on the element template, so every placement of that element moves alike.
                     ctx.moving = {i['model']: i for i in ctx.instances if 'motion' in i}
                     if ctx.moving:
-                        from miliastra.native.motion import mover
+                        from miliastra.native.motion import mover, verify_movers
                         ctx.mover = mover
                         from miliastra.native.scene_edits import add_native_movers
                         ctx.add_native_movers = add_native_movers
@@ -139,6 +140,9 @@ def run(ctx):
                         ctx.raw = follow_templates(ctx.unmoved, ctx.raw)
                     ctx.placed += [{'key': m['key'], 'entity_id': m['entity_id'], 'name': m['name'],
                                 'element': ctx.model_of[m['key']]} for m in ctx.made['instances']]
+                    if ctx.moving:
+                        write_json(ctx.stage / 'scene/motion-readback.json',
+                                   verify_movers(ctx.raw, ctx.moving, ctx.placed, ctx.elements_placed))
             ctx.scene_spec_env = read_json(ctx.scene_path).get('environment')
             ctx.applied = {}
             if ctx.scene_spec_env is not None:

@@ -251,18 +251,20 @@ def _instances(doc):
         raise ValueError('GLB 节点缺少根节点或存在循环引用')
 
 
-def _rgba(values, warnings):
+def _rgba(values, warnings, *, mask=False):
     if not isinstance(values, (list, tuple)) or len(values) not in (3, 4):
         raise ValueError('GLB 颜色必须为 RGB 或 RGBA')
     values = _vector(values, len(values), 1)
     if min(values) < 0:
         raise ValueError('GLB 颜色不能为负')
     if len(values) == 4 and values[3] != 1:
+        if mask:
+            raise ValueError('表层保色需要先将 GLB 材质和顶点透明度烘焙到贴图')
         warnings.add('GLB 忽略透明度')
     return values[:3]
 
 
-def _texture(doc, binary, info, attrs, count, images, warnings):
+def _texture(doc, binary, info, attrs, count, images, warnings, cutoff):
     transform = _extensions(info).get('KHR_texture_transform', {})
     index = _uint(transform.get('texCoord', info.get('texCoord', 0)), 'texCoord')
     key = f'TEXCOORD_{index}'
@@ -301,7 +303,8 @@ def _texture(doc, binary, info, attrs, count, images, warnings):
     if uv.count != count:
         raise ValueError('GLB 顶点与纹理坐标数量不匹配')
     sampler = _ref(doc, 'samplers', tex['sampler']) if 'sampler' in tex else {}
-    texture = Texture(images.load(source, load, fmt), sampler.get('wrapS', 10497), sampler.get('wrapT', 10497))
+    texture = Texture(images.load(source, load, fmt), sampler.get('wrapS', 10497),
+                      sampler.get('wrapT', 10497), cutoff=cutoff)
     dx, dy = _vector(transform.get('offset', (0, 0)), 2)
     sx, sy = _vector(transform.get('scale', (1, 1)), 2)
     angle, = _vector([transform.get('rotation', 0)], 1)
@@ -328,17 +331,29 @@ def _primitive(doc, binary, prim, world, warnings, images):
         raise ValueError('GLB 三角面索引数或颜色数量不匹配')
     mat = _ref(doc, 'materials', prim['material']) if 'material' in prim else {}
     pbr = mat.get('pbrMetallicRoughness', {})
+    mode = mat.get('alphaMode', 'OPAQUE')
+    cutoff = None
+    if mode != 'OPAQUE':
+        if not images.surface_colors:
+            warnings.add('GLB 忽略透明度')
+        elif mode == 'MASK':
+            cutoff, = _vector([mat.get('alphaCutoff', .5)], 1, 1)
+            if cutoff < 0:
+                raise ValueError('表层保色的 alphaCutoff 需在 0–1 之间')
+        else:
+            raise ValueError('表层保色支持 OPAQUE 和 MASK，请先将半透明材质烘焙成遮罩')
     texture = None
     if 'baseColorTexture' in pbr:
-        texture, coords = _texture(doc, binary, pbr['baseColorTexture'], attrs, points.count, images, warnings)
+        texture, coords = _texture(doc, binary, pbr['baseColorTexture'], attrs, points.count,
+                                   images, warnings, cutoff)
+        if images.surface_colors and texture is None:
+            raise ValueError('表层保色需要有效 UV 和内嵌贴图')
     if ('metallicRoughnessTexture' in pbr or any(k in mat for k in (
             'normalTexture', 'occlusionTexture', 'emissiveTexture'))):
         warnings.add('GLB 只采样基础色贴图，忽略其他贴图')
     if _extensions(mat):
         warnings.add('GLB 只读取基础材质色，忽略材质扩展')
-    if mat.get('alphaMode', 'OPAQUE') != 'OPAQUE':
-        warnings.add('GLB 忽略透明度')
-    base = _rgba(pbr.get('baseColorFactor', [1, 1, 1, 1]), warnings)
+    base = _rgba(pbr.get('baseColorFactor', [1, 1, 1, 1]), warnings, mask=cutoff is not None)
     rgb = tuple(map(srgb, base)) if 'baseColorFactor' in pbr else _DEFAULT
     a, b, c = (row[:3] for row in world[:3])
     mirrored = sum(x * y for x, y in zip(a, _cross((0, 0, 0), b, c))) < 0
@@ -354,13 +369,14 @@ def _primitive(doc, binary, prim, world, warnings, images):
         if texture or colours:
             factors = (base,) * 3
             if colours:
-                values = [_rgba(tuple(v / colours.divisor for v in colours[i]), warnings) for i in ids]
+                values = [_rgba(tuple(v / colours.divisor for v in colours[i]), warnings,
+                                mask=cutoff is not None) for i in ids]
                 factors = [tuple(f * v for f, v in zip(base, color)) for color in values]
             rgb = face_color(texture, [coords(i) for i in ids] if texture else None, factors, mirrored=mirrored)
         yield (*(vertex(i) for i in ids), rgb, mirrored)
 
 
-def _glb(data, warnings):
+def _glb(data, warnings, surface_colors):
     magic, version, length, size, tag = struct.unpack_from('<4sIII4s', data)
     if (magic != b'glTF' or version != 2 or length != len(data) or tag != b'JSON'
             or size % 4 or size > 4 * 1024 * 1024):
@@ -382,7 +398,7 @@ def _glb(data, warnings):
     if not 0 <= n - limit <= 3:
         raise ValueError('GLB 缓冲区长度无效')
     binary = memoryview(data)[28+size:28+size+limit]
-    images = Images()
+    images = Images(surface_colors)
     for mesh, world in _instances(doc):
         primitives = _list(mesh, 'primitives')
         if not primitives:
@@ -391,7 +407,7 @@ def _glb(data, warnings):
             yield from _primitive(doc, binary, prim, world, warnings, images)
 
 
-def read_mesh(data: bytes, suffix: str, *, obj_dir=None, asset_hashes=None):
+def read_mesh(data: bytes, suffix: str, *, obj_dir=None, asset_hashes=None, surface_colors=False):
     """Return a list of (a, b, c, rgb) in game space and a list of diagnostic strings."""
     suffix = suffix.lower()
     if suffix not in ('.obj', '.glb'):
@@ -402,8 +418,9 @@ def read_mesh(data: bytes, suffix: str, *, obj_dir=None, asset_hashes=None):
         raise ValueError('网格文件不能为空且不能超过 32 MiB')
     triangles, warnings = [], set()
     try:
-        materials = ObjMaterials(obj_dir, asset_hashes, warnings) if obj_dir is not None else None
-        faces = _obj(data, warnings, materials) if suffix == '.obj' else _glb(data, warnings)
+        materials = (ObjMaterials(obj_dir, asset_hashes, warnings, surface_colors)
+                     if obj_dir is not None else None)
+        faces = _obj(data, warnings, materials) if suffix == '.obj' else _glb(data, warnings, surface_colors)
         for i, (a, b, c, rgb, mirrored) in enumerate(faces, 1):
             if i > MAX_TRIANGLES:
                 raise ValueError(f'网格展开实例后最多支持 {MAX_TRIANGLES} 个三角面')

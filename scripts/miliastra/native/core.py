@@ -1398,7 +1398,7 @@ def apply(data, spec, base, *, bindings=None, defer_scene_range=False):
         )
     # A standalone patch cannot silently enlarge the author's range. During a
     # build the producer checks the complete layout after all placements.
-    if not defer_scene_range and any(vals(before, n) != vals(checked, n) for n in (5, 11)):
+    if not defer_scene_range and any(vals(before, n) != vals(checked, n) for n in (4, 5, 7, 11, 27)):
         from miliastra.native.scene_settings import fit_scene_range
         fit_scene_range(data, auto=False, previous=input_data)
     report = audit(data, spec.get('strict_audit', True))

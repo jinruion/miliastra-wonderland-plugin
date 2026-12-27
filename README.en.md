@@ -88,6 +88,11 @@ Documentation is in Chinese.
 
 ## Acknowledgements
 
+**3D scenes and animation**
+
+- Thanks to Interverse for sharing [view selection and texture sampling](https://github.com/Interverse/miliastra-3d-model-to-gia), [decoration splitting](https://github.com/Interverse/miliastra-decoration-splitter) and [animation baking](https://github.com/Interverse/miliastra-animator).
+- Thanks to [XingGou](https://github.com/Crazyfourrrrrrrrrrr/XingGou) for testing static placement and [Miliastra-Tools](https://github.com/Ayn1631/Miliastra-Tools) for documenting group pivots. [Research credits](THIRD_PARTY_NOTICES.md#参考研究)
+
 **Platform reference**
 
 - Thanks to Miliastra-knowledge for organizing platform material. [Miliastra-knowledge](https://github.com/1475505/Miliastra-knowledge)

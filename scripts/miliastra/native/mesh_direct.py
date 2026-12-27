@@ -243,6 +243,22 @@ def _round_body(points, faces, y, tolerance):
     return _part('cone' if cone else 'cylinder', center, (x, y, z), [2*a, height, 2*b])
 
 
+def _cap_axes(normals):
+    """Find likely caps without testing every normal against all faces."""
+    votes = Counter()
+    normal_sum = defaultdict(lambda: [0., 0., 0.])
+    for n in normals:
+        sign = 1 if max(n, key=abs) > 0 else -1
+        key = tuple(round(sign*v, 3) for v in _unit(n))
+        votes[key] += 1
+        for i, v in enumerate(n):
+            normal_sum[key][i] += sign*v
+    for key, count in votes.most_common(3):
+        if count < 4:
+            break
+        yield _unit(normal_sum[key])
+
+
 def _recognize(group, closed, tolerance):
     faces = [tuple(tuple(round(x, 9) for x in p) for p in f[:3]) for f in group]
     points = list(dict.fromkeys(p for tri in faces for p in tri))
@@ -273,20 +289,9 @@ def _recognize(group, closed, tolerance):
         return box
     if len(points) < 13:
         return None
-    # Find likely caps without testing every normal against all faces.
-    votes = Counter()
-    normal_sum = defaultdict(lambda: [0., 0., 0.])
-    for n in normals:
-        sign = 1 if max(n, key=abs) > 0 else -1
-        key = tuple(round(sign*v, 3) for v in _unit(n))
-        votes[key] += 1
-        for i, v in enumerate(n):
-            normal_sum[key][i] += sign*v
     body = None
-    for key, count in votes.most_common(3):
-        if count < 4:
-            break
-        body = _round_body(points, faces, _unit(normal_sum[key]), tolerance)
+    for axis in _cap_axes(normals):
+        body = _round_body(points, faces, axis, tolerance)
         if body:
             break
     body = body or _sphere(points, faces, tolerance)

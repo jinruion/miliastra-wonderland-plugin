@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- 3D 场景支持沿路线铺地、按模块搭楼、烘焙联动部件和按玩家距离切换远近景。导出时检查已知物件的外缘与运动范围，修复碰撞代理接缝，加快重复布设。[场景制作](references/editor/native-scene.md#大型场景与远景)
+- `scene fit` 可选表面保色与局部曲面识别。`scene lod` 单独生成精简的远景元件，保留碰撞件并报告各视角的误差。[使用说明](references/editor/scene-lod.md)
+
 - `scene fit` 可以从 OBJ、GLB 和彩色体素生成元件，识别旋转几何体、合并薄板并从贴图取色。可指定碰撞范围、匹配原生装饰和限制零件及预览面数，导出后自动回读 GIA。[用法](references/editor/native-scene.md#将三维模型拟合成元件)
 - 亲手试玩只剩浏览器一套。用了玩法组件的界面游戏，试玩页会列出每次操作的判定；可以调参数马上试一局，满意后直接写回成新版本，也能把一次判定记成回归用例。[用法](references/workflows/playtest-recording.md)
 - 桌面试玩窗口和复盘页去掉了，`simulate play`、`simulate review` 和启动器的 `--review` 一并删除。启动器的 `--play` 改为打开作品的试玩页。

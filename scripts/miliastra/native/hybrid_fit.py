@@ -8,6 +8,7 @@ from .fit_planning import (bounds, check_limits, costs, native_part, project_to_
 from .mesh_direct import detect
 from .mesh_fit import MAX_CELLS, sample_mesh
 from .mesh_source import MAX_BYTES, read_mesh
+from .mesh_surface import paint_surfaces, solid_core
 from .model_gia import MAX_PARTS
 
 
@@ -97,6 +98,33 @@ def _proxy_boxes(mask, step):
     return boxes, inset
 
 
+def _contact_offsets(boxes, mask, inset):
+    """Only inset faces with no adjacent cells. Extending two faces can fill an empty corner."""
+    from itertools import product
+
+    def offset(spans, axis, high):
+        region = list(spans)
+        width = spans[axis]
+        region[axis] = (width.stop if high else width.start-1,)
+        return 0 if any(p in mask for p in product(*region)) else inset
+
+    for part in boxes:
+        spans = [range(round(x-s/2), round(x+s/2)) for x, s in zip(part['position_m'], part['scale'])]
+        yield tuple([offset(spans, i, high) for i in range(3)] for high in (False, True))
+
+
+def _inset_proxy(part, low, high):
+    """Snap each contact plane once. Compute the size from the rounded centre, not vice versa."""
+    from .scene import vector
+    left = vector([x-s/2+a for x, s, a in zip(part['position_m'], part['scale'], low)], 'proxy')
+    right = vector([x+s/2-b for x, s, b in zip(part['position_m'], part['scale'], high)], 'proxy')
+    center = vector([(x+y)/2 for x, y in zip(left, right)], 'proxy')
+    part['position_m'] = center
+    part['scale'] = [2*(c-x) if a == 0 else 2*(y-c) if b == 0 else y-x
+                     for x, c, y, a, b in zip(left, center, right, low, high)]
+    return left, right
+
+
 class _Batch:
     """A grid with one sampling frame, its thin panels, and an optional contact layer."""
 
@@ -127,9 +155,11 @@ class _Batch:
         self.visible_count = len(self.parts)
         self.expected = raster_grid(fixed + decor)
         self.proxy_count = len(proxies)
-        for source in proxies:
+        self.offsets = list(_contact_offsets(proxies, self.mask, self.inset))
+        self.planes = []
+        for source, (low, high) in zip(proxies, self.offsets):
             p = _world(source, origin, step, True)
-            p['scale'] = [v-2*self.inset for v in p['scale']]
+            self.planes.append(_inset_proxy(p, low, high))
             p['name'] = '碰撞代理'
             self.parts.append(p)
         self.parts.extend(panels)
@@ -137,10 +167,15 @@ class _Batch:
     def verify(self, decoded, tolerance):
         visible = [_local(p, self.origin, self.step) for p in decoded[:self.visible_count]]
         contacts = [p for p in visible if p['solid']]
-        for p in decoded[self.visible_count:self.visible_count+self.proxy_count]:
+        proxies = decoded[self.visible_count:self.visible_count+self.proxy_count]
+        for p, (low, high), (left, right) in zip(proxies, self.offsets, self.planes, strict=True):
             if not p['solid']:
                 raise ValueError('碰撞代理的碰撞开关丢失')
-            recovered = dict(p, scale=[s+2*self.inset for s in p['scale']])
+            for c, s, a, b, x, y in zip(p['position_m'], p['scale'], low, high, left, right):
+                if (not a and abs(c-s/2-x) > 5e-7) or (not b and abs(c+s/2-y) > 5e-7):
+                    raise ValueError('碰撞代理接缝超出单精度误差，请将模型移近原点后再布设')
+            recovered = dict(p, scale=[s+a+b for s, a, b in zip(p['scale'], low, high)],
+                             position_m=[v-(a-b)/2 for v, a, b in zip(p['position_m'], low, high)])
             contacts.append(_local(recovered, self.origin, self.step))
         if raster_grid(contacts).keys() != self.mask:
             raise ValueError('拟合结果的碰撞体素与输入不符')
@@ -157,9 +192,10 @@ class _Batch:
         return quality
 
 
-def _sample_group(faces, resolution, budget, tolerance, collision, adaptive, work, limits):
+def _sample_group(faces, resolution, budget, tolerance, collision, adaptive, work, limits,
+                  surface_colors=False):
     """Test alignments at equal or finer pitch and compare on a common grid."""
-    candidates = resolutions(resolution) if adaptive else [resolution]
+    candidates = resolutions(resolution) if adaptive and not surface_colors else [resolution]
     attempts = []
     best = reference = reason = None
     for r in candidates:
@@ -167,7 +203,17 @@ def _sample_group(faces, resolution, budget, tolerance, collision, adaptive, wor
             grid, panels, origin, step, counts = sample_mesh(faces, r, budget, work=work)
             if len(grid) > MAX_CELLS:
                 raise ValueError('采样超过体素上限')
-            batch = _Batch(grid, panels, origin, step, None, collision, tolerance, limits)
+            # Hold coloured grids at the requested pitch and occupancy. Never
+            # expose a recoloured interior by fitting an approximate primitive.
+            locked = surface_colors and len(set(grid.values())) > 1
+            batch = _Batch(grid, panels, origin, step, None, collision, 0 if locked else tolerance, limits)
+            if locked:
+                core, changed = solid_core(grid)
+                if changed:
+                    packed = _Batch(core, panels, origin, step, None, collision, 0, limits)
+                    if packed.expected == core and len(packed.parts) < len(batch.parts):
+                        counts['interior_recolored_cells'] = changed
+                        batch = packed
             usage = costs(batch.parts)
             if reference and reference.grid:
                 projected = project_to_reference(batch.expected, step, reference.step)
@@ -195,22 +241,34 @@ def _sample_group(faces, resolution, budget, tolerance, collision, adaptive, wor
     return batch, counts, {'resolution': r, 'candidates': attempts}
 
 
-def _mesh_plans(faces, resolution, budget, tolerance, collision, adaptive, limits):
+def _mesh_plans(faces, resolution, budget, tolerance, collision, adaptive, limits,
+                surface_colors=False, local_curves=False):
     # Try analytic shapes first. If a hard budget rules them out, keep
     # merged sheets but sample the solids, then try a single grid.
     modes = ['direct', 'sheets', 'grid'] if adaptive else ['grid']
     skipped = []
     reason = None
     work = [12000000 if adaptive else 4000000]
+    original = len(faces)
+    painted, surface = [], {}
+    if surface_colors:
+        painted, faces, surface = paint_surfaces(faces, budget)
+        surface['interior_recolored_cells'] = 0
     for mode in modes:
         residual, direct = faces, []
-        mesh = {'triangles': len(faces), 'volumes': 0, 'panel_faces': 0, 'overlapping_cells': 0,
-                'mode': mode, 'rejected': skipped}
+        mesh = {'triangles': original, 'volumes': 0, 'panel_faces': 0, 'overlapping_cells': 0,
+                'mode': mode, 'rejected': skipped, **surface}
         if mode != 'grid':
             direct, residual, stats = detect(faces, tolerance=tolerance, only_sheets=mode == 'sheets')
             mesh.update(stats)
             if mode == 'sheets' and not direct:
                 continue
+        if mode == 'direct' and local_curves:
+            from .mesh_patches import detect_patches
+            patches, residual, stats = detect_patches(residual, tolerance)
+            direct.extend(patches)
+            mesh.update(stats)
+        direct.extend(painted)
         try:
             check_limits(costs(direct), limits)
             batches, trials = [], []
@@ -225,7 +283,9 @@ def _mesh_plans(faces, resolution, budget, tolerance, collision, adaptive, limit
                     # element count on the final, packed model.
                     available['elements'] = None
                     batch, counts, trial = _sample_group(group, r, available['parts'], tolerance,
-                                                         collision, local, work, available)
+                                                         collision, local, work, available, surface_colors)
+                    if surface_colors:
+                        mesh['interior_recolored_cells'] += counts.get('interior_recolored_cells', 0)
                     total_cells += len(batch.grid)
                     if total_cells > MAX_CELLS:
                         raise ValueError('采样超过体素上限，请降低 --resolution')
@@ -255,7 +315,8 @@ def _elements(name, parts):
 
 def fit(raw, suffix, *, budget=999, tolerance=.04, resolution=48, collision='auto',
         strategy='auto', max_colliders=None, max_triangles=None, max_elements=None,
-        native_match=None, label=None, obj_dir=None, asset_hashes=None):
+        native_match=None, label=None, obj_dir=None, asset_hashes=None,
+        surface_colors=False, local_curves=False):
     """Return a model, report and callback to verify the actual GIA in grid space."""
     if type(budget) is not int or not 1 <= budget <= 5000:
         raise ValueError('--budget 需为 1–5000 的总零件数')
@@ -277,13 +338,19 @@ def fit(raw, suffix, *, budget=999, tolerance=.04, resolution=48, collision='aut
     warnings, batches, direct, trials = [], [], [], []
     adaptive = strategy == 'auto' and tolerance > 0
     voxels = suffix.lower() == '.json'
+    if surface_colors or local_curves:
+        if voxels or collision in ('exact', 'proxy') or native_match is not None:
+            raise ValueError('表层保色和局部曲面仅适用于无碰撞的 OBJ/GLB 装饰，不能与原生模型匹配并用')
+        if local_curves and not adaptive:
+            raise ValueError('局部曲面需要 --strategy auto 且 --tolerance 大于 0')
     if voxels:
         name, grid, mask, step = _voxels(raw)
         box = bounds(grid)
         box = [[(v+i)*step for v in axis] for i, axis in enumerate(box)]
     else:
         name, mask = '网格拟合', None
-        faces, warnings = read_mesh(raw, suffix, obj_dir=obj_dir, asset_hashes=asset_hashes)
+        faces, warnings = read_mesh(raw, suffix, obj_dir=obj_dir, asset_hashes=asset_hashes,
+                                    surface_colors=surface_colors)
         box = bounds(p for face in faces for p in face[:3])
         mesh = {'triangles': len(faces), 'volumes': 0, 'panel_faces': 0, 'overlapping_cells': 0}
     if not isinstance(name, str) or not name.strip() or len(name) > 55:
@@ -302,7 +369,9 @@ def fit(raw, suffix, *, budget=999, tolerance=.04, resolution=48, collision='aut
     elif not direct:
         adaptive = adaptive and collision not in ('exact', 'proxy')
         direct, batches, trials, mesh = _mesh_plans(
-            faces, resolution, budget, tolerance, collision, adaptive, limits)
+            faces, resolution, budget, tolerance, collision, adaptive, limits, surface_colors, local_curves)
+        if mesh.get('interior_recolored_cells'):
+            warnings.append('表层保色已统一部分隐藏格的颜色，体素指标按统一后的网格计算。')
         if batches:
             warnings.append('体素指标仅用于采样区域，不含直接识别的几何体、薄面及网格采样误差。')
             if mesh['overlapping_cells']:
