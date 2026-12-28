@@ -21,6 +21,7 @@ description: "做、改、查原神千星奇域（UGC）作品时用。从一句
 
 - 先找准创作者正在用的版本。用 game resume 或 project_inspect 的 version 范围还原约定、手工修改和上一版差异。没有文件工具时，用 query=sources 读出内容，再交给 create_game 续改。
 - 要改玩法、节点图或物件，先读回成游戏描述（game read 或 miliastra-game-read/v1），只改相关部分，再写回副本（game update 或 miliastra-game-update/v1）。没改的内容保持原样，不重写整张图。[改已有关卡](../../references/workflows/game.md#改已有关卡) · [改节点图](../../references/graph-code/edit-graphs.md)
+- 要用社区分享的 GIA，读回时加 `--asset` 一起放进关卡（只有 GIA 时直接读它），它的元件、信号和复合节点就能在描述里用。要分享关卡里的元件，用 game export 导出 GIA。[用社区资产](../../references/workflows/game.md#用社区资产)
 - 只动局部时，用 native_plan 核对原件校验值、影响和授权范围，再用 native_apply 另存，保留未知字段。超出委托的联动、覆盖、发布和存档风险，先说明并取得同意。[审阅并另存](../../references/gil/native-changes.md)
 - 创作者按效果描述时，用 project_inspect 的 [effects 范围](../../references/editor/project-index.md)查找，分清触发物和受影响的物件，再核对位置和条件。仍分不清才问画面里的区别。
 - 改「局内存档」先自行找到旧版制作清单，用 native_diff 的 scope=storage 比对两版，再带 storage.previous 制作副本。可能读档重置或证据不全时保留原版，只报告哪些进度有风险。离线演练不能证明真实重进。[存档](../../references/workflows/storage-authoring.md)

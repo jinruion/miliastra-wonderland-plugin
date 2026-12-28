@@ -154,6 +154,9 @@ def fit_scene_range(data, *, auto=True, previous=None):
         if (before.get('size_m') == report['size_m'] and before.get('center_m') == report['center_m']
                 and all(prior.get((r['kind'], r['id'])) == geometry(r) for r in outside)):
             return data, report
+        if not _is_preset(report):
+            # A range the creator set in the editor is theirs; how its box lies is not fully read yet, so it is kept and not judged.
+            return data, {**report, 'status': 'custom_kept'}
     target = report['recommended_side_m']
     if auto and target and _is_preset(report):
         data = set_scene_size(data, target)

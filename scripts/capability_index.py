@@ -19,7 +19,7 @@ TASK_ENTRYPOINTS = {
             '在隔离副本中修改 source/game.json，用 game update 写进关卡；接入已有 GIL 时先生成并审阅修改计划',
             '改进已有关卡时，先把它读回成游戏描述，改完再写回',
         ],
-        'cli': ['produce GAME_DESCRIPTION.json --out NEW_DIR', 'game read LEVEL.gil --out NEW_DIR',
+        'cli': ['produce GAME_DESCRIPTION.json --out NEW_DIR', 'game read LEVEL.gil [--asset ASSET.gia] --out NEW_DIR', 'game export LEVEL.gil --element NAME --out ASSET.gia',
                 'game update GAME_DESCRIPTION.json --from READ_OR_BUILD_DIR [--review EXPORT.json] --out NEW_DIR',
                 'game play LEVEL.gil --out REPORT.json', 'game play BUILD_DIR --open',
                 'project components', 'ids plan INPUT SPEC.json --out DIR', 'produce JOB.json --out DIR'],

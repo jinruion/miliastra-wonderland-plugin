@@ -295,6 +295,7 @@ scripts/miliastra/native/fit_geometry.py
 scripts/miliastra/native/fit_planning.py
 scripts/miliastra/native/gameplay.py
 scripts/miliastra/native/gameplay_index.py
+scripts/miliastra/native/gia_assets.py
 scripts/miliastra/native/graph_composite.py
 scripts/miliastra/native/graph_edit.py
 scripts/miliastra/native/graph_file.py
@@ -466,6 +467,7 @@ scripts/test_game_build.py
 scripts/test_game_existing.py
 scripts/test_game_systems.py
 scripts/test_game_versions.py
+scripts/test_gia_assets.py
 scripts/test_gil.mjs
 scripts/test_graph_edit.py
 scripts/test_hybrid_fit.py
