@@ -47,7 +47,7 @@ node scripts/mcp_launcher.cjs --check
 
 ### Claude
 
-在「自定义 → 插件 → 添加市场」里选择从仓库添加，输入 `savormundane/miliastra-wonderland-plugin`，再安装 **Miliastra Wonderland**。组织账号如果限制了可添加的市场，需要管理员在插件设置里放开。 [能调用工具的会话](#安装协议与客户端) · [Claude 插件能力范围](https://claude.com/docs/plugins/platform-support)
+在「自定义 → 插件 → 添加市场」里选择从仓库添加，输入 `jinruion/miliastra-wonderland-plugin`，再安装 **Miliastra Wonderland**。组织账号如果限制了可添加的市场，需要管理员在插件设置里放开。 [能调用工具的会话](#安装协议与客户端) · [Claude 插件能力范围](https://claude.com/docs/plugins/platform-support)
 
 ### DeepSeek Harness
 
@@ -61,7 +61,7 @@ dsh-miliastra-wonderland
 
 ### Agent Plugins
 
-在支持 GitHub 市场的客户端里添加 `savormundane/miliastra-wonderland-plugin`，安装 `miliastra-wonderland`。客户端不支持 GitHub 市场时，改用[导入 ZIP](#本地安装)。
+在支持 GitHub 市场的客户端里添加 `jinruion/miliastra-wonderland-plugin`，安装 `miliastra-wonderland`。客户端不支持 GitHub 市场时，改用[导入 ZIP](#本地安装)。
 
 ## CLI 安装
 
@@ -70,7 +70,7 @@ dsh-miliastra-wonderland
 在终端登记市场并安装。
 
 ```powershell
-codex plugin marketplace add savormundane/miliastra-wonderland-plugin
+codex plugin marketplace add jinruion/miliastra-wonderland-plugin
 codex plugin add miliastra-wonderland@miliastra-wonderland
 ```
 
@@ -81,14 +81,14 @@ codex plugin add miliastra-wonderland@miliastra-wonderland
 在终端登记市场并安装。
 
 ```powershell
-claude plugin marketplace add savormundane/miliastra-wonderland-plugin
+claude plugin marketplace add jinruion/miliastra-wonderland-plugin
 claude plugin install miliastra-wonderland@miliastra-wonderland
 ```
 
 也可以在 Claude Code 会话里运行下面两条命令。
 
 ```text
-/plugin marketplace add savormundane/miliastra-wonderland-plugin
+/plugin marketplace add jinruion/miliastra-wonderland-plugin
 /plugin install miliastra-wonderland@miliastra-wonderland
 ```
 
@@ -98,7 +98,7 @@ claude plugin install miliastra-wonderland@miliastra-wonderland
 
 ### 导入 ZIP 或目录
 
-在[本版发行页](https://github.com/savormundane/miliastra-wonderland-plugin/releases/tag/v1.8.2)下载 **Agent Plugins Windows x64 ZIP**。客户端能导入 ZIP 就直接上传；只能导入目录的话，解压到一个单独的文件夹，选择里面有 `plugin.json` 的那一层。 [Agent Plugins 规范](https://agent-plugins.org/specification)
+在[本版发行页](https://github.com/jinruion/miliastra-wonderland-plugin/releases/tag/v1.8.2)下载 **Agent Plugins Windows x64 ZIP**。客户端能导入 ZIP 就直接上传；只能导入目录的话，解压到一个单独的文件夹，选择里面有 `plugin.json` 的那一层。 [Agent Plugins 规范](https://agent-plugins.org/specification)
 
 ### 用 PowerShell 安装本地 ZIP
 

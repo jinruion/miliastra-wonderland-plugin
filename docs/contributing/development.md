@@ -1,6 +1,6 @@
 # 本地开发与检查
 
-从[工作原理](../how-it-works.md)和[源码索引](../../scripts/README.md)找到负责模块。以 `origin/dev` 为基线，按改动范围运行检查，提交并按分支保护规则推送，查看对应提交的 Actions 结果。 [GitHub Actions](https://github.com/savormundane/miliastra-wonderland-plugin/actions)
+从[工作原理](../how-it-works.md)和[源码索引](../../scripts/README.md)找到负责模块。以 `origin/dev` 为基线，按改动范围运行检查，提交并按分支保护规则推送，查看对应提交的 Actions 结果。 [GitHub Actions](https://github.com/jinruion/miliastra-wonderland-plugin/actions)
 
 普通开发在 CHANGELOG 的 `Unreleased` 记录面向创作者的行为变更。版本同步、标签与分发包归[定版流程](maintenance.md#定版与发行)。临时产物放到源码外，核对验证结果后清理可重建的副本及已合并分支。 [变更记录](../../CHANGELOG.md)
 
@@ -26,7 +26,7 @@ Linux、macOS 等系统可在 `uv sync --locked --no-build` 后运行 `.venv/bin
 
 ## 按改动选检查
 
-读写节点图、信号和结构体的测试要用编辑器存下的关卡。把[资产库仓库](https://github.com/savormundane/miliastra-wonderland-hub)克隆到本地，设 `MILIASTRA_HUB` 为它的路径。没设时这些测试跳过。PR 只在选中依赖这些关卡的测试模块时拉取仓库，每周和发版前的完整回归都会拉取。
+读写节点图、信号和结构体的测试要用编辑器存下的关卡。把[资产库仓库](https://github.com/jinruion/miliastra-wonderland-hub)克隆到本地，设 `MILIASTRA_HUB` 为它的路径。没设时这些测试跳过。PR 只在选中依赖这些关卡的测试模块时拉取仓库，每周和发版前的完整回归都会拉取。
 
 新增模块或样例时，在 [CI 选测规则](../../.github/ci_plan.py) 中关联对应的测试模块或具体用例。改动测试文件时，CI 会运行该模块。发现未匹配的路径时，CI 会提示补充规则，并检查 MCP 工具清单和能力查询。
 

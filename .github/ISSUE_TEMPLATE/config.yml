@@ -1,14 +1,14 @@
 blank_issues_enabled: true
 contact_links:
   - name: 使用交流与玩法讨论
-    url: https://github.com/savormundane/miliastra-wonderland-plugin/discussions
+    url: https://github.com/jinruion/miliastra-wonderland-plugin/discussions
     about: 讨论创作思路、提问或分享可公开的案例
   - name: 新手入门
-    url: https://savormundane.github.io/miliastra-wonderland-plugin/
+    url: https://jinruion.github.io/miliastra-wonderland-plugin/
     about: 第一次用 AI 插件，先看安装步骤、名词解释和常见问题
   - name: 装不上或连不上工具
-    url: https://github.com/savormundane/miliastra-wonderland-plugin/blob/main/docs/troubleshooting.md
+    url: https://github.com/jinruion/miliastra-wonderland-plugin/blob/main/docs/troubleshooting.md
     about: 按现象或报错代码查处理办法，先跑一次安装自检
   - name: 报告安全问题
-    url: https://github.com/savormundane/miliastra-wonderland-plugin/blob/main/.github/SECURITY.md
+    url: https://github.com/jinruion/miliastra-wonderland-plugin/blob/main/.github/SECURITY.md
     about: 获取私密报告渠道

@@ -22,7 +22,7 @@
   "license": "GPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/savormundane/miliastra-wonderland-plugin.git"
+    "url": "git+https://github.com/jinruion/miliastra-wonderland-plugin.git"
   },
   "publishConfig": {
     "access": "public"

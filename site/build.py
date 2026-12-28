@@ -8,9 +8,9 @@ from urllib.parse import urljoin
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(sys.argv[1])
-BASE = 'https://savormundane.github.io/miliastra-wonderland-plugin/'
-GH = 'https://github.com/savormundane/miliastra-wonderland-plugin'
-HUB = 'https://savormundane.github.io/miliastra-wonderland-hub/'
+BASE = 'https://jinruion.github.io/miliastra-wonderland-plugin/'
+GH = 'https://github.com/jinruion/miliastra-wonderland-plugin'
+HUB = 'https://jinruion.github.io/miliastra-wonderland-hub/'
 BLOB = GH + '/blob/main/'
 NPM = 'https://www.npmjs.com/package/dsh-miliastra-wonderland'
 # Google Search Console 验证码（meta 标签 content 的值）；留空则不输出。
@@ -481,7 +481,7 @@ urls = []
 # ---------- 客户端 ----------
 # 「实测」是每次发版都会装一遍的客户端；「兼容」是支持同一插件标准（Agent Plugins）、但没有逐一实测的客户端。
 # 兼容客户端的菜单名称各家会改，这里只写到「去哪类设置里、填什么」，细节链接到它们的官方说明。
-REPO = 'savormundane/miliastra-wonderland-plugin'
+REPO = 'jinruion/miliastra-wonderland-plugin'
 ZIP = GH + '/releases/latest'
 def cmd(t): return '<div class="cmd"><code class="language-shell">' + re.sub(r'(?<=[/@])(?=\w)', '<wbr>', t) + '</code></div>'
 # 主推三家：每次发版都会实际安装、调用一遍。其余兼容 Agent Plugins 标准的客户端统一放进「更多」。
@@ -1278,7 +1278,7 @@ page('404.html', '找不到这个页面 · 千星奇域开发插件', '页面不
 (OUT / 'robots.txt').write_text(f'User-agent: *\nAllow: /\n\nSitemap: {BASE}sitemap.xml\n', encoding='utf-8')
 (OUT / 'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     ''.join(f'  <url><loc>{u}</loc></url>\n' for u in urls) + '</urlset>\n', encoding='utf-8')
-RAW = 'https://raw.githubusercontent.com/savormundane/miliastra-wonderland-plugin/main/'
+RAW = 'https://raw.githubusercontent.com/jinruion/miliastra-wonderland-plugin/main/'
 (OUT / 'llms.txt').write_text(f'''# 千星奇域开发插件（Miliastra Wonderland）
 
 > 也叫千星奇域插件。面向原神「千星奇域」（Miliastra Wonderland）创作者的开源、非官方 AI 开发插件，可在 ChatGPT/Codex、Claude、DeepSeek Harness（DSH）以及其他兼容 Agent Plugins 的客户端中使用。用中文和 AI 对话，就能查节点和 Lua API、写节点图（Graph Code 编译为 GIA）、排查 Lua 报错、审阅并另存关卡 GIL、按控件预算制作界面素材。Windows x64 提供完整安装和发布验收，云端 Linux 已用于日常开发。许可证 GPL-3.0-only，插件本身不收费。
@@ -1289,7 +1289,7 @@ RAW = 'https://raw.githubusercontent.com/savormundane/miliastra-wonderland-plugi
 - 开发需要 Node.js 22+（DSH 需 24.9+）、CPython 3.11–3.14 和适用于当前平台的依赖二进制包。可用 uv 自动准备 Python 和依赖。
 - 无桌面环境可生成预览和回放，运行自动试玩。亲手试玩在本机浏览器里打开。
 - DSH 安装：在 DeepSeek Harness「插件 → 添加插件」输入 npm 包名 dsh-miliastra-wonderland 并启用；DSH 0.3 需要插件 1.4.5 或更新版本。
-- ChatGPT/Codex、Claude：在「插件 → 添加市场」输入 savormundane/miliastra-wonderland-plugin。其他客户端填 GitHub 地址或导入发行页的 ZIP。
+- ChatGPT/Codex、Claude：在「插件 → 添加市场」输入 jinruion/miliastra-wonderland-plugin。其他客户端填 GitHub 地址或导入发行页的 ZIP。
 
 ## 网站
 
