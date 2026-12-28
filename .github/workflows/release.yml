@@ -48,7 +48,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if [[ "$GITHUB_REPOSITORY" != savormundane/miliastra-wonderland-plugin || "$GITHUB_REF" != refs/heads/dev ]]; then
+          if [[ "$GITHUB_REPOSITORY" != jinruion/miliastra-wonderland-plugin || "$GITHUB_REF" != refs/heads/dev ]]; then
             echo "::error::Use dev in the official repository."
             exit 1
           fi

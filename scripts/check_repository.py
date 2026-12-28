@@ -28,7 +28,7 @@ REQUIRED_FILES = (
     "references/README.md",
 )
 SEMVER = r"\d+\.\d+\.\d+"
-REPO = "savormundane/miliastra-wonderland-plugin"
+REPO = "jinruion/miliastra-wonderland-plugin"
 SOURCE_ARCHIVE = f"https://github.com/{REPO}/archive/refs/heads/main.zip"
 INSTALL_TAG = rf"https://raw\.githubusercontent\.com/{REPO}/v({SEMVER})/install\.ps1\b"
 ZIP_VERSION = rf"\bMiliastra-Wonderland-({SEMVER})\.zip\b"

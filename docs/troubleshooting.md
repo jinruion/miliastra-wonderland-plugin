@@ -42,4 +42,4 @@
 
 ## 还是解决不了
 
-附上自检里失败的那一项和完整的原始报错来反馈。 [提交 Bug 反馈](https://github.com/savormundane/miliastra-wonderland-plugin/issues/new?template=bug_report.yml) · [报告问题指引](../.github/CONTRIBUTING.md)
+附上自检里失败的那一项和完整的原始报错来反馈。 [提交 Bug 反馈](https://github.com/jinruion/miliastra-wonderland-plugin/issues/new?template=bug_report.yml) · [报告问题指引](../.github/CONTRIBUTING.md)

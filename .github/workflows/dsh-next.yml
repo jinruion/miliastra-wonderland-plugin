@@ -15,7 +15,7 @@ permissions:
 jobs:
   candidate:
     if: >-
-      github.repository == 'savormundane/miliastra-wonderland-plugin' &&
+      github.repository == 'jinruion/miliastra-wonderland-plugin' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.path == '.github/workflows/ci.yml' &&
       github.event.workflow_run.conclusion == 'success' &&

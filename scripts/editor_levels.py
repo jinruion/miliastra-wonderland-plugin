@@ -1,6 +1,6 @@
 """Levels the editor saved, for tests that need the editor's own bytes (maintainers and CI only).
 
-They are the asset library's official templates. Point MILIASTRA_HUB at a checkout of savormundane/miliastra-wonderland-hub;
+They are the asset library's official templates. Point MILIASTRA_HUB at a checkout of jinruion/miliastra-wonderland-hub;
 without it the tests that need them are skipped.
 """
 from pathlib import Path

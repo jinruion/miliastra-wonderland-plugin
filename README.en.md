@@ -4,22 +4,22 @@
 
 # Miliastra Wonderland Plugin
 
-**An AI-assisted development plugin for creators of Genshin Impact's Miliastra Wonderland** · [Plugin website](https://savormundane.github.io/miliastra-wonderland-plugin/en/)
+**An AI-assisted development plugin for creators of Genshin Impact's Miliastra Wonderland** · [Plugin website](https://jinruion.github.io/miliastra-wonderland-plugin/en/)
 
 Language: **English** | [简体中文](README.md)
 
-[![Latest release](https://img.shields.io/github/v/release/savormundane/miliastra-wonderland-plugin?label=release)](https://github.com/savormundane/miliastra-wonderland-plugin/releases/latest) [![npm](https://img.shields.io/npm/v/dsh-miliastra-wonderland?label=DSH%20package)](https://www.npmjs.com/package/dsh-miliastra-wonderland) [![License](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE) [![Recommended platform](https://img.shields.io/badge/recommended-Windows%20x64-lightgrey)](docs/installation.md#运行要求)
+[![Latest release](https://img.shields.io/github/v/release/jinruion/miliastra-wonderland-plugin?label=release)](https://github.com/jinruion/miliastra-wonderland-plugin/releases/latest) [![npm](https://img.shields.io/npm/v/dsh-miliastra-wonderland?label=DSH%20package)](https://www.npmjs.com/package/dsh-miliastra-wonderland) [![License](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE) [![Recommended platform](https://img.shields.io/badge/recommended-Windows%20x64-lightgrey)](docs/installation.md#运行要求)
 
 </div>
 
 Miliastra Wonderland is an unofficial, open-source and free AI development plugin for creators of Genshin Impact's Miliastra Wonderland. It works in ChatGPT/Codex, Claude, DeepSeek Harness (DSH) and other clients that support Agent Plugins. Describe what your players should experience. AI builds and checks a copy in the authorized project and revises it from your feedback.
 
 > [!TIP]
-> **New here?** The [plugin website](https://savormundane.github.io/miliastra-wonderland-plugin/en/) has step-by-step installation, follow-along tutorials, a [glossary](https://savormundane.github.io/miliastra-wonderland-plugin/en/glossary.html) and a [FAQ](https://savormundane.github.io/miliastra-wonderland-plugin/en/faq.html). No programming background needed.
+> **New here?** The [plugin website](https://jinruion.github.io/miliastra-wonderland-plugin/en/) has step-by-step installation, follow-along tutorials, a [glossary](https://jinruion.github.io/miliastra-wonderland-plugin/en/glossary.html) and a [FAQ](https://jinruion.github.io/miliastra-wonderland-plugin/en/faq.html). No programming background needed.
 >
-> **Made something?** To help improve the plugin and help other creators build, you are welcome to share your levels, assets and node graphs (GIL and GIA files) to the [Community Asset Library](https://savormundane.github.io/miliastra-wonderland-hub/en/share.html).
+> **Made something?** To help improve the plugin and help other creators build, you are welcome to share your levels, assets and node graphs (GIL and GIA files) to the [Community Asset Library](https://jinruion.github.io/miliastra-wonderland-hub/en/share.html).
 
-[Quick start](#quick-start) · [What it can do](#what-it-can-do) · [Install](#install) · [More documentation](#more-documentation) · [Plugin website](https://savormundane.github.io/miliastra-wonderland-plugin/en/)
+[Quick start](#quick-start) · [What it can do](#what-it-can-do) · [Install](#install) · [More documentation](#more-documentation) · [Plugin website](https://jinruion.github.io/miliastra-wonderland-plugin/en/)
 
 ## Quick start
 
@@ -50,22 +50,22 @@ The plugin supports three protocols: **Agent Plugins, Claude and DSH**. [Protoco
 
 | Client | Install from a marketplace |
 | --- | --- |
-| ChatGPT/Codex/Claude | In "Plugins → Add marketplace", enter `savormundane/miliastra-wonderland-plugin` |
+| ChatGPT/Codex/Claude | In "Plugins → Add marketplace", enter `jinruion/miliastra-wonderland-plugin` |
 | DeepSeek Harness | In "Plugins → Add plugin", enter `dsh-miliastra-wonderland` |
-| Agent Plugins | Add `savormundane/miliastra-wonderland-plugin` in a client that supports GitHub marketplaces, or import the [ZIP](https://github.com/savormundane/miliastra-wonderland-plugin/releases/latest) |
+| Agent Plugins | Add `jinruion/miliastra-wonderland-plugin` in a client that supports GitHub marketplaces, or import the [ZIP](https://github.com/jinruion/miliastra-wonderland-plugin/releases/latest) |
 
 **Other ways to install.** [Local install](docs/installation.md#本地安装) · [CLI install](docs/installation.md#cli-安装)
 
 Windows x64 offers the full experience. You can also develop on other platforms, including Linux in the cloud. [Requirements](docs/installation.md#运行要求) · [Installation check](docs/installation.md#安装自检)
 
-**Current version `1.8.2`**. [Release and downloads](https://github.com/savormundane/miliastra-wonderland-plugin/releases/tag/v1.8.2) · [Changelog](CHANGELOG.md)
+**Current version `1.8.2`**. [Release and downloads](https://github.com/jinruion/miliastra-wonderland-plugin/releases/tag/v1.8.2) · [Changelog](CHANGELOG.md)
 
 ## Contributing
 
 What the plugin aims to do, and what it doesn't, is described in the [vision](VISION.md).
 
-- Share techniques, project experience or new ideas. [Discussions](https://github.com/savormundane/miliastra-wonderland-plugin/discussions)
-- For errors, unexpected results or wrong reference material, include the plugin version and steps to reproduce. [Report an issue](https://github.com/savormundane/miliastra-wonderland-plugin/issues/new/choose)
+- Share techniques, project experience or new ideas. [Discussions](https://github.com/jinruion/miliastra-wonderland-plugin/discussions)
+- For errors, unexpected results or wrong reference material, include the plugin version and steps to reproduce. [Report an issue](https://github.com/jinruion/miliastra-wonderland-plugin/issues/new/choose)
 - Platform material, public samples, documentation fixes and code are all welcome. [Contributing guide](.github/CONTRIBUTING.md)
 - Report security issues through the private channel. [Security policy](.github/SECURITY.md)
 
@@ -73,7 +73,7 @@ What the plugin aims to do, and what it doesn't, is described in the [vision](VI
 
 Documentation is in Chinese.
 
-- **Getting started.** Step-by-step installation, follow-along tutorials, a glossary and a FAQ. [Plugin website](https://savormundane.github.io/miliastra-wonderland-plugin/en/) · [FAQ](https://savormundane.github.io/miliastra-wonderland-plugin/en/faq.html)
+- **Getting started.** Step-by-step installation, follow-along tutorials, a glossary and a FAQ. [Plugin website](https://jinruion.github.io/miliastra-wonderland-plugin/en/) · [FAQ](https://jinruion.github.io/miliastra-wonderland-plugin/en/faq.html)
 - **User documentation.** Installation, troubleshooting, project binding, MCP and terminal tools. [Documentation index](docs/README.md)
 - **How it works.** The plugin's parts, how level edits avoid damaging the original file, how far the tools can verify, and the MCP tool list. [How it works](docs/how-it-works.md)
 - **Tutorials and samples.** Moon Chess, level review, Lua debugging and image-to-primitive conversion. [Tutorial index](samples/creator-demos/README.md)

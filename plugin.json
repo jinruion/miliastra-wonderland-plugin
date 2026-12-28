@@ -7,7 +7,7 @@
     "name": "Miliastra Wonderland contributors"
   },
   "license": "GPL-3.0-only",
-  "repository": "https://github.com/savormundane/miliastra-wonderland-plugin",
+  "repository": "https://github.com/jinruion/miliastra-wonderland-plugin",
   "extensions": {
     "com.openai": {
       "interface": {

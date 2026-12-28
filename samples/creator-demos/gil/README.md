@@ -35,4 +35,4 @@
 
 将自己这次另存的 GIL 导入编辑器，检查变量值和实际挂载。复现时使用本次工具返回的标识和校验值，选择一个新的输出目录。 [关卡复核步骤](../../../references/gil/native-changes.md#人工再导出核对) · [工具调用顺序](../../../references/gil/native-changes.md#审阅并另存已有工程)
 
-随附的计划、另存文件和差异报告保留 [v1.0.0](https://github.com/savormundane/miliastra-wonderland-plugin/tree/v1.0.0) 的文件回读与差异检查记录。编辑器导入和游戏内运行按自己的关卡另行验证。
+随附的计划、另存文件和差异报告保留 [v1.0.0](https://github.com/jinruion/miliastra-wonderland-plugin/tree/v1.0.0) 的文件回读与差异检查记录。编辑器导入和游戏内运行按自己的关卡另行验证。

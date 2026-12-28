@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from check_public_scope import check_npm_metadata
 from package_release import agent_plugins_zip_name
 
-REPO = "savormundane/miliastra-wonderland-plugin"
+REPO = "jinruion/miliastra-wonderland-plugin"
 PACKAGE = "dsh-miliastra-wonderland"
 REGISTRY = f"https://registry.npmjs.org/{PACKAGE}"
 CANDIDATE_JOBS = {"Repository and workflows", "Windows and Python 3.12.10", "Build and exercise packages"}

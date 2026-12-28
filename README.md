@@ -4,22 +4,22 @@
 
 # 千星奇域开发插件
 
-**面向原神「千星奇域」创作者的 AI 辅助开发插件工具** · [插件官网](https://savormundane.github.io/miliastra-wonderland-plugin/)
+**面向原神「千星奇域」创作者的 AI 辅助开发插件工具** · [插件官网](https://jinruion.github.io/miliastra-wonderland-plugin/)
 
 语言：**简体中文** | [English](README.en.md)
 
-[![最新版本](https://img.shields.io/github/v/release/savormundane/miliastra-wonderland-plugin?label=版本)](https://github.com/savormundane/miliastra-wonderland-plugin/releases/latest) [![npm](https://img.shields.io/npm/v/dsh-miliastra-wonderland?label=DSH%20包)](https://www.npmjs.com/package/dsh-miliastra-wonderland) [![许可证](https://img.shields.io/badge/许可证-GPL--3.0-blue)](LICENSE) [![推荐平台](https://img.shields.io/badge/推荐平台-Windows%20x64-lightgrey)](docs/installation.md#运行要求)
+[![最新版本](https://img.shields.io/github/v/release/jinruion/miliastra-wonderland-plugin?label=版本)](https://github.com/jinruion/miliastra-wonderland-plugin/releases/latest) [![npm](https://img.shields.io/npm/v/dsh-miliastra-wonderland?label=DSH%20包)](https://www.npmjs.com/package/dsh-miliastra-wonderland) [![许可证](https://img.shields.io/badge/许可证-GPL--3.0-blue)](LICENSE) [![推荐平台](https://img.shields.io/badge/推荐平台-Windows%20x64-lightgrey)](docs/installation.md#运行要求)
 
 </div>
 
 Miliastra Wonderland 是面向原神「千星奇域」创作者的非官方 AI 开发插件工具，开源免费，可在 ChatGPT/Codex、Claude、DeepSeek Harness（DSH）及其他兼容 Agent Plugins 的客户端中使用。告诉 AI 玩家要做什么，后续直接说你想改的地方。AI 在已授权的工程里制作、检查并另存副本。
 
 > [!TIP]
-> **第一次接触？** [插件官网](https://savormundane.github.io/miliastra-wonderland-plugin/)有一步一步的安装说明、跟做教程、[名词解释](https://savormundane.github.io/miliastra-wonderland-plugin/glossary.html)和[常见问题](https://savormundane.github.io/miliastra-wonderland-plugin/faq.html)，不需要编程基础。
+> **第一次接触？** [插件官网](https://jinruion.github.io/miliastra-wonderland-plugin/)有一步一步的安装说明、跟做教程、[名词解释](https://jinruion.github.io/miliastra-wonderland-plugin/glossary.html)和[常见问题](https://jinruion.github.io/miliastra-wonderland-plugin/faq.html)，不需要编程基础。
 >
-> **做好了作品？** 希望帮助插件改进和帮助其他创作者开发，欢迎分享你的关卡、资产和节点图（GIL、GIA文件）到[社区资产库](https://savormundane.github.io/miliastra-wonderland-hub/share.html)。
+> **做好了作品？** 希望帮助插件改进和帮助其他创作者开发，欢迎分享你的关卡、资产和节点图（GIL、GIA文件）到[社区资产库](https://jinruion.github.io/miliastra-wonderland-hub/share.html)。
 
-[快速开始](#快速开始) · [可以做什么](#可以做什么) · [安装](#安装) · [更多文档](#更多文档) · [插件官网](https://savormundane.github.io/miliastra-wonderland-plugin/)
+[快速开始](#快速开始) · [可以做什么](#可以做什么) · [安装](#安装) · [更多文档](#更多文档) · [插件官网](https://jinruion.github.io/miliastra-wonderland-plugin/)
 
 ## 快速开始
 
@@ -48,28 +48,28 @@ Miliastra Wonderland 是面向原神「千星奇域」创作者的非官方 AI �
 
 | 客户端 | 市场安装 |
 | --- | --- |
-| ChatGPT/Codex/Claude | 在「插件 → 添加市场」输入 `savormundane/miliastra-wonderland-plugin` |
+| ChatGPT/Codex/Claude | 在「插件 → 添加市场」输入 `jinruion/miliastra-wonderland-plugin` |
 | DeepSeek Harness | 在「插件 → 添加插件」输入 `dsh-miliastra-wonderland` |
-| Agent Plugins | 在支持 GitHub 市场的客户端添加 `savormundane/miliastra-wonderland-plugin`，或导入 [ZIP](https://github.com/savormundane/miliastra-wonderland-plugin/releases/latest) 安装 |
+| Agent Plugins | 在支持 GitHub 市场的客户端添加 `jinruion/miliastra-wonderland-plugin`，或导入 [ZIP](https://github.com/jinruion/miliastra-wonderland-plugin/releases/latest) 安装 |
 
 **其他安装方式**。[本地安装](docs/installation.md#本地安装) · [CLI 安装](docs/installation.md#cli-安装)
 
 Windows x64 提供最完整的体验。云端 Linux 等环境也可用于开发。 [运行要求](docs/installation.md#运行要求) · [安装自检](docs/installation.md#安装自检)
 
-**当前版本 `1.8.2`**。 [发行与下载](https://github.com/savormundane/miliastra-wonderland-plugin/releases/tag/v1.8.2) · [版本记录](CHANGELOG.md)
+**当前版本 `1.8.2`**。 [发行与下载](https://github.com/jinruion/miliastra-wonderland-plugin/releases/tag/v1.8.2) · [版本记录](CHANGELOG.md)
 
 ## 参与项目
 
 插件想做什么、不做什么，见[构想](VISION.md)。
 
-- 分享做法、交流项目经验或提出新想法。[交流与建议](https://github.com/savormundane/miliastra-wonderland-plugin/discussions)
-- 遇到报错、结果不符或资料有误，附上插件版本和能复现问题的步骤。[反馈问题](https://github.com/savormundane/miliastra-wonderland-plugin/issues/new/choose)
+- 分享做法、交流项目经验或提出新想法。[交流与建议](https://github.com/jinruion/miliastra-wonderland-plugin/discussions)
+- 遇到报错、结果不符或资料有误，附上插件版本和能复现问题的步骤。[反馈问题](https://github.com/jinruion/miliastra-wonderland-plugin/issues/new/choose)
 - 欢迎补充平台资料、制作公开样例、纠正文档或提交代码。[参与贡献](.github/CONTRIBUTING.md)
 - 发现安全问题，可以通过私密渠道报告。[安全问题报告](.github/SECURITY.md)
 
 ## 更多文档
 
-- **新手入门**。一步一步的安装说明、跟做教程、名词解释和常见问题。[插件官网](https://savormundane.github.io/miliastra-wonderland-plugin/) · [常见问题](https://savormundane.github.io/miliastra-wonderland-plugin/faq.html)
+- **新手入门**。一步一步的安装说明、跟做教程、名词解释和常见问题。[插件官网](https://jinruion.github.io/miliastra-wonderland-plugin/) · [常见问题](https://jinruion.github.io/miliastra-wonderland-plugin/faq.html)
 - **使用文档**。安装、排错、工程绑定、MCP 和终端工具。[文档目录](docs/README.md)
 - **工作原理**。插件由哪几部分组成，改关卡时怎样避免写坏原文件，工具能验证到哪一层，MCP 工具一览。[工作原理](docs/how-it-works.md)
 - **教程与样例**。跟做月亮棋、关卡审阅、Lua 排错或图片转图元。[教程目录](samples/creator-demos/README.md)

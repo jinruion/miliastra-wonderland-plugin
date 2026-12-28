@@ -1,6 +1,6 @@
 # 文档目录
 
-[插件首页](../README.md) · [创作者教程](../samples/creator-demos/README.md) · [技术参考](../references/README.md) · [插件官网](https://savormundane.github.io/miliastra-wonderland-plugin/)
+[插件首页](../README.md) · [创作者教程](../samples/creator-demos/README.md) · [技术参考](../references/README.md) · [插件官网](https://jinruion.github.io/miliastra-wonderland-plugin/)
 
 仓库文档默认读者熟悉命令行、JSON 和基本的编程概念。第一次接触 AI 插件，先看插件官网。
 
