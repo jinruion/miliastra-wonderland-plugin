@@ -920,9 +920,16 @@ def main(argv=None):
     change.add_argument('--decide', action='append', help='仅采纳已核对且符合明确意图的本次冲突选择，可重复')
     change.add_argument('--out', required=True)
     reading = sub.add_parser('read', help='把已有关卡读回成游戏描述，之后用 update 写回改动')
-    reading.add_argument('level', help='关卡 GIL，编辑器导出的或其他工具做的都可以')
+    reading.add_argument('level', help='关卡 GIL，编辑器导出的或其他工具做的都可以；也可以是资产 GIA，先放进空关卡再读')
+    reading.add_argument('--asset', action='append', default=[], help='要放进关卡的资产 GIA，可重复')
     reading.add_argument('--name', help='关卡名，默认用文件名')
     reading.add_argument('--out', required=True, help='新目录')
+    sharing = sub.add_parser('export', help='把关卡里的元件和物件连同它们的装饰物、节点图和用到的设置导出成 GIA，可以分享或放进别的关卡')
+    sharing.add_argument('level', help='关卡 GIL，或者 build、update、read 的输出目录')
+    sharing.add_argument('--element', action='append', default=[], help='元件名，可重复')
+    sharing.add_argument('--object', action='append', default=[], help='摆好的物件名，可重复')
+    sharing.add_argument('--name', help='资产名，默认用第一个元件或物件的名字')
+    sharing.add_argument('--out', required=True, help='新的 GIA 文件')
     opening = sub.add_parser('resume', help='读取作品版本、已保留的改动、旧版差异和本地未制作的草稿')
     opening.add_argument('folder')
     opening.add_argument('--sources', action='store_true', help='包含两版描述和自包含的界面脚本')
@@ -958,10 +965,14 @@ def main(argv=None):
     if args.operation == 'resume':
         from game_history import resume
         return resume(args.folder, include_sources=args.sources)
+    if args.operation == 'export':
+        from game_read import export
+
+        return export(args.level, args.out, elements=args.element, objects=args.object, name=args.name)
     if args.operation == 'read':
         from game_read import read
 
-        return read(args.level, args.out, name=args.name)
+        return read(args.level, args.out, name=args.name, assets=args.asset)
     if args.operation == 'build':
         from production_core import produce, produce_summary
 

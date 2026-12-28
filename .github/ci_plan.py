@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # run in core, including unittest's synthetic import-error tests.
 SHARDS = ("host", "game", "core")
 HUB_MODULES = {
-    "test_creator_journeys", "test_game_existing", "test_game_versions", "test_graph_edit",
+    "test_creator_journeys", "test_game_existing", "test_game_versions", "test_gia_assets", "test_graph_edit",
     "test_native_lint", "test_release_behaviors", "test_upstream_tools",
 }
 
@@ -118,6 +118,7 @@ SUITES = {
                               "authoring_io.py", "portable_*", "delivery_verify.py", "miliastra/native/*",
                               "joint_simulator.py", "lua_host.*", "miliastra/play/*"),
     "test_game_existing": ("game_existing.py", "game_read.py", "game_update.py", "game_build.py", "miliastra/native/*"),
+    "test_gia_assets": ("miliastra/native/gia_assets.py",),
     "test_game_systems": ("game_systems.py", "game_rules.py", "game_build.py", "game_changes.py", "game_update.py"),
     "test_playtest test_interfaces": ("qianxing_playtest.py",),
     "test_play_page test_interfaces": ("miliastra/client/observations.py",),

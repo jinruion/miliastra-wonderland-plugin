@@ -175,7 +175,8 @@ def build_gameplay(data, namespace='level', *, record_hashes=None):
                     link(source, 'pickup_template', get(locator, 2, 0), 'loot_template', f'{location}/3')
             slot = {'backpack': 3, 'loot': 4, 'pickup': 7}[family]
             for index, row in enumerate(vals(fields(get(component, slot, default=b'')), 1)):
-                config_link(source, get(row, 1, default=b''), ('item', 'currency') if family == 'backpack' else ('item',),
+                # Editor saves have pickups that hold a currency too.
+                config_link(source, get(row, 1, default=b''), ('item',) if family == 'loot' else ('item', 'currency'),
                             f'{family}_holding', f'{location}/{slot}/1[{index}]/1')
     for source, row in controls:
         for content in vals(fields(row), 505):

@@ -225,8 +225,11 @@ def _readme(name: str, found: dict[str, Any], graphs: list[dict[str, Any]], reco
     return '\n'.join(lines) + '\n'
 
 
-def read(level: str | Path, out: str | Path, *, name: str | None = None) -> dict[str, Any]:
-    """Write OUT/source/game.json, the node graphs as code, and OUT/level (the level and its key bindings)."""
+def read(level: str | Path, out: str | Path, *, name: str | None = None, assets: list[str | Path] = ()) -> dict[str, Any]:
+    """Write OUT/source/game.json, the node graphs as code, and OUT/level (the level and its key bindings).
+
+    A GIA read alone is put into an empty level first. Assets given with a level are put into it, and read back with the rest.
+    """
     from game_build import SCHEMA, expand, keep_baseline
     from game_existing import KNOWN, bind, files, known_keys, opened, unread as unread_settings
     from miliastra.native.bindings import Bindings, bindings_for_gil
@@ -239,6 +242,8 @@ def read(level: str | Path, out: str | Path, *, name: str | None = None) -> dict
     if out.exists():
         raise ValueError('输出目录已存在，请指定新目录：' + str(out))
     raw = level.read_bytes()
+    given = sha(raw)
+    raw, added = with_assets(raw, [level] if _is_asset(raw) else [], [Path(a).resolve() for a in assets])
     found = contents(raw)
     title = name or level.stem
     game: dict[str, Any] = {
@@ -281,7 +286,7 @@ def read(level: str | Path, out: str | Path, *, name: str | None = None) -> dict
         write_json(level_dir / 'bindings.json', bindings_for_gil(raw, bindings))
         write_json(level_dir / KNOWN, known_keys(records))
         signal_resources(raw, level_dir / 'protocol-graph-resources')
-        (staging / 'README.md').write_text(_readme(title, found, graphs, settings, left), encoding='utf-8', newline='\n')
+        (staging / 'README.md').write_text(_readme(title, found, graphs, settings, left) + _assets_note(added), encoding='utf-8', newline='\n')
         (staging / 'settings.md').write_text(outline(settings), encoding='utf-8', newline='\n')
         unread = [{'name': g['name'], 'reason': g['unread']} for g in graphs if 'unread' in g]
         report = {'schema': 1, 'kind': 'miliastra-game-read', 'status': 'passed', 'level': str(level),
@@ -290,16 +295,90 @@ def read(level: str | Path, out: str | Path, *, name: str | None = None) -> dict
                   'player_variables': len(found['variables']), 'graphs_as_code': len(graphs) - len(unread), 'graphs_unread': unread,
                   'records': {name: len(rows) for name, rows in settings.items() if name != 'settings'}, 'unread_settings': left,
                   'kept_unchanged': found['summary'],
-                  'description': 'source/game.json', 'output_directory': str(out)}
+                  'description': 'source/game.json', 'output_directory': str(out), **({'assets': added} if added else {})}
         write_json(level_dir / 'read-report.json', report)
         from game_delivery import seal
         report['version'] = seal(staging, kind=report['kind'])['version']
-        if sha_file(level) != report['level_sha256']:
+        if sha_file(level) != given:
             raise ValueError('读回期间原关卡已更改，请重新读回当前版本')
     return report
 
 
 READ_SCHEMA = 'miliastra-game-read/v1'
+
+
+def _is_asset(raw: bytes) -> bool:
+    from level_inventory import container
+    return container(raw)[0][1:4] == (1, 806, 3)
+
+
+def with_assets(raw: bytes, alone: list[Path], assets: list[Path]) -> tuple[bytes, list[dict[str, Any]]]:
+    """The level with the assets put in: a GIA read alone goes into an empty level."""
+    from level_authoring import compile_spec
+    from miliastra.native.gia_assets import AssetProblem, put
+
+    if alone:
+        raw = compile_spec({'schema': 'miliastra-level-spec/v1'}, '.')[0]
+    added = []
+    for path in alone + assets:
+        data = path.read_bytes()
+        if not _is_asset(data):
+            raise ValueError(f'{path.name} 不是 GIA 资产文件')
+        try:
+            raw, report = put(raw, data, name=path.stem)
+        except AssetProblem as exc:
+            raise ValueError(f'{path.name}：{exc}') from exc
+        added.append({**report, 'file': path.name, 'sha256': sha(data), **({'host': 'empty_level'} if alone else {})})
+    return raw, added
+
+
+def _assets_note(added: list[dict[str, Any]]) -> str:
+    from miliastra.native.gia_assets import WORDS
+    if not added:
+        return ''
+    lines = ['', '## 放进来的资产', '']
+    if added[0].get('host'):
+        lines += [f"`{added[0]['file']}` 是资产文件，先放进一个空关卡再读回。上面列着的就是它带的全部内容，`level/level.gil` 是装着它的关卡，"
+                  '可以直接在编辑器里打开，也可以接着写规则。', '']
+    for row in added:
+        held = '、'.join(f'{WORDS.get(kind, kind)} {count}' for kind, count in row['added'].items() if kind != 'declaration')
+        if row.get('signals'):
+            held += f"、信号 {len(row['signals'])}" if held else f"信号 {len(row['signals'])}"
+        line = f"- {row['file']}：{held or '没有内容'}"
+        if row.get('renumbered'):
+            line += f"，{row['renumbered']} 个编号和关卡里的重复，已换成新编号"
+        if row.get('reused'):
+            line += f"，{row['reused']} 个信号和结构体关卡里已有，直接沿用"
+        if row.get('outside'):
+            line += f"，有 {row['outside']} 处指向资产外的内容（作者导出时没带上），在编辑器里需要重新指定"
+        lines.append(line + '。')
+    return '\n'.join(lines) + '\n'
+
+
+def export(level: str | Path, out: str | Path, *, elements: list[str] = (), objects: list[str] = (), name: str | None = None) -> dict[str, Any]:
+    """Write the named elements and objects of a level, with what they need, to a new GIA."""
+    from miliastra.native.gia_assets import AssetProblem, put, summary, take
+
+    level, out = Path(level).resolve(), Path(out).absolute()
+    if level.is_dir():
+        level = level / 'level' / 'level.gil'
+    if out.exists():
+        raise ValueError('输出文件已存在，请指定新文件：' + str(out))
+    if out.suffix.lower() != '.gia':
+        raise ValueError('导出的文件名要以 .gia 结尾')
+    raw = level.read_bytes()
+    try:
+        data, report = take(raw, list(elements), list(objects), label=name or '')
+        # What is written is what a level gets back: put into an empty level, every element and graph is there again.
+        from level_authoring import compile_spec
+        put(compile_spec({'schema': 'miliastra-level-spec/v1'}, '.')[0], data, name=out.stem)
+    except AssetProblem as exc:
+        raise ValueError(str(exc)) from exc
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(data)
+    return {'schema': 1, 'kind': 'miliastra-game-export', 'status': 'passed', 'level': str(level), 'level_sha256': sha(raw),
+            'asset': str(out), 'asset_sha256': sha(data), **report, 'checked': 'put_into_empty_level',
+            'editor_imported': False}
 
 
 def is_read(value: Any) -> bool:
@@ -312,7 +391,8 @@ def from_job(path: str | Path, out: str | Path) -> dict[str, Any]:
 
     path = Path(path).resolve()
     job = read_json(path)
-    unknown, missing = set(job) - {'schema', 'level', 'name'}, {'level'} - set(job)
-    if unknown or missing:
-        raise ValueError('读回任务写 level（关卡 GIL），可选 name（关卡名）')
-    return read(resolve(path.parent, job['level']), out, name=job.get('name'))
+    unknown, missing = set(job) - {'schema', 'level', 'name', 'assets'}, {'level'} - set(job)
+    if unknown or missing or not isinstance(job.get('assets', []), list):
+        raise ValueError('读回任务写 level（关卡 GIL 或资产 GIA），可选 name（关卡名）和 assets（要放进关卡的 GIA 列表）')
+    return read(resolve(path.parent, job['level']), out, name=job.get('name'),
+                assets=[resolve(path.parent, asset) for asset in job.get('assets', [])])

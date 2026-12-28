@@ -108,7 +108,7 @@ def author_objects(data, op, base):
             raise ValueError('Ordinary object ID range exhausted')
         if instantiating:
             if item[selector] not in templates or any((n,w) not in ((1,0),(2,0),(6,2),(7,2),(8,2),(10,0)) for n,w,_,_ in fields(original)):
-                raise ValueError('Select an ordinary object template with the calibrated component layout')
+                raise ValueError(f"「{item['name']}」用的元件不是普通物件元件（例如投射物），不能直接摆放")
             model=get(original,2,0)
             prop, part_ids=decoration_links(original,4)
             new_ids=[]

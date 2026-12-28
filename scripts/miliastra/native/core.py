@@ -1027,11 +1027,12 @@ def apply(data, spec, base, *, bindings=None, defer_scene_range=False):
         if spec.get('strict_audit', True) is not True:
             raise ValueError(label + ' edits require strict audit')
         baseline = project_index(data, include_scene=False)
-        require_gameplay(baseline, 'baseline')
         # A level made elsewhere may already carry findings the edit does not touch. With
         # existing_issues "keep" they are accepted as found, and the result may add none.
         if spec.get('existing_issues', 'refuse') not in ('refuse', 'keep'):
             raise ValueError('existing_issues must be "refuse" or "keep"')
+        if spec.get('existing_issues') != 'keep':
+            require_gameplay(baseline, 'baseline')
         if spec.get('existing_issues') == 'keep':
             kept_findings = _findings(baseline)
         elif baseline['status'] != 'passed':
@@ -1402,6 +1403,12 @@ def apply(data, spec, base, *, bindings=None, defer_scene_range=False):
         from miliastra.native.scene_settings import fit_scene_range
         fit_scene_range(data, auto=False, previous=input_data)
     report = audit(data, spec.get('strict_audit', True))
+    if report['status'] != 'passed' and spec.get('existing_issues') == 'keep':
+        # What the level was saved with is kept as found; only findings this change brings stop it.
+        was = audit(input_data, spec.get('strict_audit', True))
+        added = _added(report, _findings({'issues': was['issues']}))
+        if not added and not report['unresolved']:
+            report = {**report, 'status': 'passed', 'kept_issues': len(report['issues'])}
     if report['status'] != 'passed':
         failures = report['issues'] + report['unresolved']
         raise write_audit_error(
@@ -1412,7 +1419,7 @@ def apply(data, spec, base, *, bindings=None, defer_scene_range=False):
         )
     if guarded:
         final = project_index(data, include_scene=False, validation=report)
-        require_gameplay(final, 'result')
+        require_gameplay({**final, 'issues': _added(final, kept_findings)} if spec.get('existing_issues') == 'keep' else final, 'result')
         if spec.get('existing_issues') == 'keep':
             final = {**final, 'issues': [], 'unresolved': [], 'status': 'passed'} \
                 if not (_findings(final) - kept_findings) else final
@@ -1441,6 +1448,18 @@ def apply(data, spec, base, *, bindings=None, defer_scene_range=False):
             raise ValueError('Arrangement keys must identify distinct placed instances')
         result['layout_bindings'] = bindings_for_gil(data, layout_bindings)
     return data, result
+
+
+def _added(report, kept):
+    """The issues of a project index the level did not have before."""
+    left, added = kept.copy(), []
+    for item in report.get('issues', []):
+        text = json.dumps(item, sort_keys=True, ensure_ascii=False, default=str)
+        if left[text]:
+            left[text] -= 1
+        else:
+            added.append(item)
+    return added
 
 
 def _findings(report):
