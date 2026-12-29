@@ -13,10 +13,6 @@ GH = 'https://github.com/jinruion/miliastra-wonderland-plugin'
 HUB = 'https://jinruion.github.io/miliastra-wonderland-hub/'
 BLOB = GH + '/blob/main/'
 NPM = 'https://www.npmjs.com/package/dsh-miliastra-wonderland'
-# Google Search Console 验证码（meta 标签 content 的值）；留空则不输出。
-GOOGLE_SITE_VERIFICATION = 'hsC_CDnnFEdUbAC4tRTvli8yMLtsVorJyDsXQHVncFA'
-# Bing Webmaster Tools 验证码（msvalidate.01 的 content 值）；留空则不输出。
-BING_SITE_VERIFICATION = '845B43DC7F872A64A17A115576893AFC'
 # IndexNow 密钥：网站根目录放一份 <密钥>.txt，Pages 部署后用它把网址列表推给 Bing 等搜索引擎。密钥本来就是公开的。
 INDEXNOW_KEY = 'b42d8afc65f7c80473edcf41629c885d'
 CSS = r'''
@@ -430,9 +426,6 @@ def page(path, title, desc, body, *, h1=None, crumbs=None, ld=None, search=None,
         ld.append({"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
             {"@type": "ListItem", "position": i, "name": name, "item": url} for i, (url, name) in enumerate(trail, 1)]})
     lds = ''.join(f'<script type="application/ld+json">{json.dumps(x, ensure_ascii=False)}</script>' for x in ld)
-    verify = f'\n<meta name="google-site-verification" content="{html.escape(GOOGLE_SITE_VERIFICATION)}">' if GOOGLE_SITE_VERIFICATION and full == 'index.html' else ''
-    if BING_SITE_VERIFICATION and full == 'index.html':
-        verify += f'\n<meta name="msvalidate.01" content="{html.escape(BING_SITE_VERIFICATION)}">'
     alternates = '' if path == '404.html' else (f'\n<link rel="alternate" hreflang="zh-CN" href="{alt_zh}"><link rel="alternate" hreflang="en" href="{alt_en}">'
                                                 f'<link rel="alternate" hreflang="x-default" href="{alt_zh}">'
                                                 f'\n<link rel="alternate" type="text/markdown" href="{BASE + md_path(full)}" title="Markdown">'
@@ -457,7 +450,7 @@ def page(path, title, desc, body, *, h1=None, crumbs=None, ld=None, search=None,
 <meta property="og:type" content="website"><meta property="og:title" content="{html.escape(title)}"><meta property="og:description" content="{html.escape(desc)}"><meta property="og:url" content="{canon}"><meta property="og:image" content="{BASE}img/social-card.jpg"><meta property="og:locale" content="{u['locale']}">
 <meta property="og:image:width" content="1280"><meta property="og:image:height" content="640"><meta property="og:image:alt" content="{html.escape(u['og_alt'])}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#181D46">{verify}{'<meta name="robots" content="noindex">' if path == '404.html' else ''}
+<meta name="theme-color" content="#181D46">{'<meta name="robots" content="noindex">' if path == '404.html' else ''}
 <link rel="icon" href="{up}img/favicon.svg" type="image/svg+xml"><link rel="icon" href="{up}img/favicon-48.png" type="image/png" sizes="48x48">
 <link rel="apple-touch-icon" href="{up}img/apple-touch-icon.png"><link rel="manifest" href="{up}site.webmanifest">
 <link rel="stylesheet" href="{up}style.css">{lds}

@@ -432,6 +432,8 @@ def main(argv=None):
     if hasattr(a, 'project'):
         target = arguments(a)
         a.version, a.mode = target['version'], target['mode']
+    if a.operation=='profile' and not a.mode:
+        p.error('profile 需要 --mode classic|beyond，或在工程目录里运行')
     if a.operation=='search':value=search(a.version,a.query,a.limit,source_root=a.source_root)
     elif a.operation=='show':value=show(a.version,a.id,source_root=a.source_root)
     elif a.operation=='diff':value=difference(a.before,a.after,a.id,source_root=a.source_root)
