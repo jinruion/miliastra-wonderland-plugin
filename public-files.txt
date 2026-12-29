@@ -230,6 +230,8 @@ scripts/marketplace_release.py
 scripts/mcp_launcher.cjs
 scripts/mcp_worker.py
 scripts/media-resource-observations.json
+scripts/media-review.json
+scripts/media_review.py
 scripts/miliastra/__init__.py
 scripts/miliastra/assets/__init__.py
 scripts/miliastra/assets/batch.py
@@ -352,6 +354,7 @@ scripts/miliastra/native/rig.py
 scripts/miliastra/native/scanning.py
 scripts/miliastra/native/scene.py
 scripts/miliastra/native/scene_bounds.py
+scripts/miliastra/native/scene_diagnostics.py
 scripts/miliastra/native/scene_edits.py
 scripts/miliastra/native/scene_load.py
 scripts/miliastra/native/scene_settings.py
@@ -384,6 +387,7 @@ scripts/miliastra/play/feedback.py
 scripts/miliastra/play/geometry.mjs
 scripts/miliastra/play/ground.py
 scripts/miliastra/play/index.html
+scripts/miliastra/play/interaction.py
 scripts/miliastra/play/live.py
 scripts/miliastra/play/machine.py
 scripts/miliastra/play/minds.py
@@ -395,6 +399,7 @@ scripts/miliastra/play/screen.py
 scripts/miliastra/play/server_nodes.py
 scripts/miliastra/play/skills.py
 scripts/miliastra/play/space.py
+scripts/miliastra/play/states.py
 scripts/miliastra/play/timers.py
 scripts/miliastra/play/values.py
 scripts/miliastra/play/view.mjs
@@ -425,6 +430,8 @@ scripts/node_contracts.py
 scripts/node_table.py
 scripts/official-guide-digests.json
 scripts/package_release.py
+scripts/person-actions.json
+scripts/person_actions.py
 scripts/pixel-blocks.json
 scripts/pixel_to_lua.py
 scripts/platform-sources.json
@@ -470,6 +477,7 @@ scripts/runtime_storage_v3.lua
 scripts/runtime_text_row_layout.lua
 scripts/runtime_text_rows.lua
 scripts/runtime_ui.lua
+scripts/sample_level73.py
 scripts/scene-model-candidates.json
 scripts/scene-model-looks.json
 scripts/scene_authoring.py
@@ -482,6 +490,7 @@ scripts/test_chinese_lookup.py
 scripts/test_client_types.py
 scripts/test_components.py
 scripts/test_compositions.py
+scripts/test_creation_nodes.py
 scripts/test_creator_journeys.py
 scripts/test_distribution.py
 scripts/test_dsh_host.py
@@ -494,10 +503,12 @@ scripts/test_game_versions.py
 scripts/test_gia_assets.py
 scripts/test_gil.mjs
 scripts/test_graph_edit.py
+scripts/test_graph_versions.py
 scripts/test_hybrid_fit.py
 scripts/test_interfaces.py
 scripts/test_log_diagnostics.py
 scripts/test_mcp_native_workflow.py
+scripts/test_media_review.py
 scripts/test_mesh_direct.py
 scripts/test_mesh_fit.py
 scripts/test_mesh_source.py
@@ -506,10 +517,12 @@ scripts/test_native_entity_transform.py
 scripts/test_native_lint.py
 scripts/test_node_review.py
 scripts/test_node_table.py
+scripts/test_person_actions.py
 scripts/test_platform_consistency.py
 scripts/test_platform_maintenance.py
 scripts/test_platform_resources.py
 scripts/test_play.py
+scripts/test_play73.py
 scripts/test_play_page.py
 scripts/test_player_layout.py
 scripts/test_playtest.py
@@ -519,7 +532,9 @@ scripts/test_region_switch.py
 scripts/test_release.py
 scripts/test_release_behaviors.py
 scripts/test_resource_evidence.py
+scripts/test_sample_level73.py
 scripts/test_scene_contacts.py
+scripts/test_scene_diagnostics.py
 scripts/test_scene_district.py
 scripts/test_scene_lod.py
 scripts/test_scene_motion.py

@@ -21,7 +21,8 @@ from level_inventory import (
     graph_component_field,
     graph_library_ids,
 )
-from level_authoring import msg, integer, pack, set_section
+from level_authoring import msg, integer, pack, set_section, editor_record_from_root
+from platform_version import node_version_error
 from authoring_io import sha, read_json, schema, resolve, write_json
 from node_table import RECEIVE_MIRROR, SIDES, catalogue as node_catalog, fill, nodes, specialisations, type_number
 
@@ -245,6 +246,7 @@ def model_from_container(header, root) -> dict[str, Any]:
     variables = read(root) if header[3] != 3 else {'records': [], 'issues': [], 'unresolved': []}
     return {
         'format': 'gia' if header[3] == 3 else 'gil',
+        'platform_version': editor_record_from_root(root).get('platform_version') if header[3] != 3 else None,
         'graphs': graphs,
         'composite_graphs': composites,
         'definitions': definitions,
@@ -485,8 +487,15 @@ def audited_port_type(graph, n, kind, index, definitions, *, conflicts=None):
         return None
 
 
-def audit(data: bytes, strict: bool = True) -> dict[str, Any]:
+def audit(data: bytes, strict: bool = True, *, platform_version=None) -> dict[str, Any]:
     m = model(data)
+    if platform_version is not None:
+        from platform_profiles import selection
+
+        selection(platform_version)
+        if m['platform_version'] not in (None, platform_version):
+            raise ValueError('指定的 platform_version 与关卡记录的版本不一致。')
+        m['platform_version'] = platform_version
     result = audit_model(m, sha(data), strict)
     # Advisories are reported beside the audit and never change its status.
     try:
@@ -586,6 +595,9 @@ def audit_model(m, digest, strict=True) -> dict[str, Any]:
         for g in m[group]:
             resolved = {}
             for ident, n in g['nodes'].items():
+                error = node_version_error(ref(get(n, 2, default=b'')), m.get('platform_version'))
+                if error:
+                    issues.append({**node_location(g, n), 'code': 'node.platform_version', 'error': error})
                 reference_problem = reference_error(n, m['definitions'])
                 if reference_problem:
                     issues.append({**node_location(g, n), 'error': reference_problem})
@@ -861,6 +873,8 @@ def audit_model(m, digest, strict=True) -> dict[str, Any]:
         'sha256': digest,
         'status': 'failed' if issues or strict and unknown else 'passed',
         'edges': edges,
+        'platform_version': m.get('platform_version'),
+        'node_version_check': 'known_deltas' if m.get('platform_version') in ('7.1', '7.2', '7.3') else 'not_checked',
         'issues': issues,
         'unresolved': unknown,
         'layer': 'static',
@@ -1515,6 +1529,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description='原生改动：对比、生成计划、写入和审计；查看关卡用 inspect')
     s = p.add_subparsers(dest='op', required=True)
     a = s.add_parser('audit')
+    a.add_argument('--platform-version')
     a.add_argument('input')
     a.add_argument('--out')
     a = s.add_parser('diff')
@@ -1562,7 +1577,7 @@ def main(argv=None):
             with Path(a.out).open('x', encoding='utf-8') as f:
                 json.dump(report, f, ensure_ascii=False, indent=2)
     else:
-        report = audit(data)
+        report = audit(data, platform_version=a.platform_version)
         if a.out:
             with Path(a.out).open('x', encoding='utf-8') as f:
                 json.dump(report, f, ensure_ascii=False, indent=2)

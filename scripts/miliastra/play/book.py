@@ -63,10 +63,12 @@ def token_of(kind):
 
 class Book:
     def __init__(self, raw):
+        from level_authoring import editor_record
         from miliastra.play import client_nodes, common, server_nodes  # noqa: F401  they fill the table of nodes
         from miliastra.play.machine import read_plans
 
         self.raw, self.contents, self.records = raw, model(raw), Level(raw)
+        self.version = editor_record(raw).get('platform_version')
         self.words = Words(self.contents)
         self.names, self.records.ctx = self.records.ctx, RAW
         self.numbers = {}                     # (kind, number) -> the key of the record

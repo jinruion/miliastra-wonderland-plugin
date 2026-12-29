@@ -3,6 +3,7 @@ import datetime
 import math
 
 from miliastra.play.combat import ALL, FROM_GRAPH
+from miliastra.play.interaction import Credential
 from miliastra.play.machine import act, value
 from miliastra.play.space import Mover
 from miliastra.play.timers import Sequence
@@ -400,7 +401,7 @@ def _(w, f, site, speed):
 
 # ---- players ----
 
-ask('获取在场玩家实体列表')(lambda w, f, site: list(w.players))
+ask('获取在场玩家实体列表')(lambda w, f, site: [p for p in w.players if p.alive])
 ask('获取指定玩家所有角色实体')(lambda w, f, site, one: [player(one).character])
 ask('获取指定玩家的前台角色')(lambda w, f, site, one: player(one).character)
 ask('获取角色归属的玩家实体')(lambda w, f, site, unit: unit.player if unit is not None and unit.kind == 'character' else unit if unit is not None and unit.kind == 'player' else None)
@@ -943,13 +944,45 @@ on('转发事件')(lambda w, f, site, unit: w.forward(f.inst, need(unit)))
 ask('获取玩家段位信息')(lambda w, f, site, one: [0, 0, 0, 0])
 
 
+# ---- local model settings and asynchronous server requests ----
+
+@on('修改物件模型参数配置')
+def _(w, f, site, unit, enabled, mode, metal, smooth):
+    if need(unit).kind != 'object':
+        raise Fault('模型参数的目标必须是物件')
+    # These are the selected parameters, not a measurement of rendered material.
+    unit.model_parameters = (enabled if given(site, 1) else True, mode if given(site, 2) else 6720, metal, smooth)
+
+
+@ask('获取物件模型参数')
+def _(w, f, site, unit):
+    if need(unit).kind != 'object':
+        raise Fault('模型参数的目标必须是物件')
+    return getattr(unit, 'model_parameters', (False, 6720, 0.0, 0.0))
+
+
+ask('获取目标玩家凭证')(lambda w, f, site, one: Credential(player(one).number))
+ask('查询玩家奇域游玩存档使用权限')(lambda w, f, site, one: w.interaction.allowed(player(one)))
+on('请求玩家昵称')(lambda w, f, site, keys, name: w.interaction.nicknames(f.inst.unit, keys, name))
+on('请求拥有存档数据的好友的玩家凭证')(lambda w, f, site, one, name: w.interaction.friends(f.inst.unit, player(one), name))
+on('请求玩家通知')(lambda w, f, site, one, config, name: w.interaction.receive(f.inst.unit, player(one), config, name))
+on('请求随机镜像存档')(lambda w, f, site, count, name: w.interaction.mirrors(f.inst.unit, name, count))
+on('请求对应主键范围的随机镜像存档')(lambda w, f, site, lo, hi, count, name: w.interaction.mirrors(f.inst.unit, name, count, bounds=(lo, hi)))
+on('请求指定玩家镜像存档')(lambda w, f, site, keys, name: w.interaction.mirrors(f.inst.unit, name, len(keys), keys=keys))
+
+
+@on('请求向玩家发送通知')
+def _(w, f, site, key, sender, content, name, config):
+    w.interaction.send(f.inst.unit, key, player(sender), content, name, config, site.node.pin_type('in', 2))
+
+
 # ---- what only shows, sounds or belongs to the platform: it is taken note of and nothing else happens ----
 
 @on('播放限时特效', '清除循环特效', '根据特效资产清除特效', '激活/关闭原生碰撞可攀爬性', '激活/关闭额外碰撞', '激活/关闭额外碰撞可攀爬性', '激活/关闭原生推挤碰撞', '激活/关闭额外推挤碰撞',
     '激活/关闭寻路阻挡功能', '激活/关闭寻路阻挡', '激活/关闭光标碰撞盒', '切换主镜头模板', '激活实体镜头', '停用实体镜头', '激活注目镜头', '停止注目镜头', '激活屏幕震动', '设置玩家镜头跟随实体', '重置玩家镜头跟随实体',
     '关闭指定音效播放器', '启动/暂停指定音效播放器', '调整指定音效播放器', '启动/暂停玩家背景音乐', '调整玩家背景音乐音量', '设置玩家背景音乐', '玩家播放单次2D音效', '添加实体生效铭牌', '删除实体生效铭牌', '设置实体生效铭牌',
     '切换生效的文本气泡', '设置小地图缩放', '设置小地图标识生效状态', '设置可见小地图标识的玩家列表', '设置追踪小地图标识的玩家列表', '设置小地图标识的玩家标记', '切换自定义地图', '设置环境配置', '开关实体光源', '播放界面动效控件',
-    '修改模型颜色和材质', '修改物件模型参数配置', '更新消息队列', '切换战斗文字提示过滤模板', '设置角色扰动装置', '激活/关闭角色扰动装置', '设置造物扰动装置', '设置扫描标签的规则', '设置扫描组件的生效扫描标签序号',
+    '修改模型颜色和材质', '更新消息队列', '切换战斗文字提示过滤模板', '设置角色扰动装置', '激活/关闭角色扰动装置', '设置造物扰动装置', '设置扫描标签的规则', '设置扫描组件的生效扫描标签序号',
     '设置聊天频道开关', '设置玩家频道权限', '设置玩家当前频道', '设置玩家聊天语音范围', '设置玩家聊天文字权限', '设置玩家聊天语音权限', '设置玩家光标是否常驻', '设置玩家光标点击可选取目标', '设置玩家光标是否穿透UI控件',
     '打开礼盒界面', '设置玩家段位变化分数', '切换玩家竞技段位生效的计分组', '设置角色元素能量', '增加角色元素能量')
 def _(w, f, site, first, *_):

@@ -324,9 +324,11 @@ IMPACT = {
     'model_observations': ('knowledge', 'scene', 'asset_fit'),
     'node_review': ('knowledge', 'native', 'platform'),
     'official_guide': ('knowledge', 'platform'),
+    'person_actions': ('knowledge', 'scene', 'platform'),
     'resource_evidence': ('knowledge', 'ui', 'native_assets'),
     'model_bounds': ('knowledge', 'scene', 'asset_fit'),
     'media': ('knowledge', 'ui', 'native_assets'),
+    'media_review': ('knowledge', 'ui', 'native_assets'),
     'images': ('knowledge', 'ui', 'native_assets'),
     'sounds': ('knowledge', 'ui', 'native_assets'),
     'native_format': ('native', 'native_changes', 'production', 'scene'),
@@ -375,6 +377,17 @@ def fingerprints(sources):
                 records = doc['rows'] if name == 'node_review' else doc['documents'] if name == 'official_guide' else doc
                 for ident, row in records.items():
                     add(ident, row)
+            elif name == 'media_review':
+                for start, end, *attrs in doc['image_spans']:
+                    for ident in range(start, end + 1):
+                        add(f'image/{ident}', attrs)
+                for key in ('summary', 'sources', 'baseline_sha256'):
+                    for name_key, details in doc[key].items():
+                        add(f'{key}/{name_key}', details)
+            elif name == 'person_actions':
+                for group, action, state, seconds, line in doc['rows']:
+                    for body in group.split('、'):
+                        add(f'{body}/{state}/{action}', [seconds, line])
             elif name == 'resource_evidence':
                 # A field icon and an interface image may have the same ID but different meanings.
                 for kind in ('icon', 'image', 'sound', 'ui_effect'):

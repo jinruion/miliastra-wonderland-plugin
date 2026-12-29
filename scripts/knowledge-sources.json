@@ -41,7 +41,7 @@
     "platform_catalogue": {
       "path": "scripts/platform-sources.json",
       "kind": "maintainer_platform_index",
-      "sha256": "89b17431e83b1450d6d2255a2e5a40015f5aab8f115a2316adc5a94748f48bf6",
+      "sha256": "4566200a099646956b2f83d73734e65b0e9b0fec1b3363788f207a93f62c5661",
       "version": null,
       "updated_at": null,
       "original_url": null,
@@ -123,7 +123,7 @@
     "node_review": {
       "path": "scripts/node-review.json",
       "kind": "node_review",
-      "sha256": "66ace01814461b9b27ef12b745aaff971c7ea2584b4bf112efeb3fbfd1fc0fdc",
+      "sha256": "0464be10aa085a35a717119e82b69bf74438b2641fc0240cd5b1ba871227d04a",
       "version": "7.3",
       "scope": "native node and guide comparison by type ID",
       "official_origin_verified": false
@@ -151,6 +151,22 @@
       "version": "7.3",
       "scope": "official website index and article digests",
       "official_origin_verified": true
+    },
+    "person_actions": {
+      "path": "scripts/person-actions.json",
+      "kind": "character_presets",
+      "sha256": "d8c6a2f59b46a7b4be7abd6481147c510608a476dbd9707d9ee873562b1a8dee",
+      "version": "7.3",
+      "scope": "character body, action, preset state and cycle duration from the official guide",
+      "official_origin_verified": true
+    },
+    "media_review": {
+      "path": "scripts/media-review.json",
+      "kind": "third_party_catalogue_comparison",
+      "sha256": "62d23f3fc8f0b219ffca0c21d314aec6af85aa3155cc0dadea9f12d5993f06f1",
+      "version": "7.3",
+      "scope": "image IDs and dimensions, historical scene effects and unversioned UI effects",
+      "official_origin_verified": false
     }
   },
   "conflicts": [

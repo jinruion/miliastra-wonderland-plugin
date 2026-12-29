@@ -56,6 +56,30 @@ class NativeWorkflowTests(unittest.TestCase):
                   "--project", str(self.project), "--output-root", str(self.outputs)],
         )
 
+    def test_73_platform_checks_and_simulated_player_data(self):
+        from sample_level73 import sample
+        raw = sample()
+        path = self.project / 'seats.gil'
+        path.write_bytes(raw)
+
+        async def run():
+            async with Client(self.server) as client:
+                data = {'input': path.name, 'sha256': sha(raw)}
+                audited = await self.call(client, 'native_audit', dict(data, platform_version='7.3'))
+                self.assertEqual(audited['result']['node_version_check'], 'known_deltas')
+                scene = await self.call(client, 'level_inspect', dict(data, scene_evidence={
+                    'schema': 1, 'input_sha256': sha(raw),
+                    'loads': [{'kind': 'client', 'metric': '内存', 'value': 124, 'limit': 110, 'unit': 'MB'}]}))
+                self.assertEqual(len(scene['result']['scene_diagnostics']['loads']['over_limit']), 1)
+                result = await self.call(client, 'simulate', {
+                    'spec': path.name, 'sha256': sha(raw), 'output': 'simulated',
+                    'simulation': {'schema': 1, 'players': {'1': {'nickname': 'Test'}}}})
+                self.assertEqual(result['result']['level_sha256'], sha(raw))
+                self.assertEqual(result['result']['kind'], 'game_play')
+                self.assertEqual(path.read_bytes(), raw)
+
+        asyncio.run(run())
+
     def test_task_plans_assemble_and_check_the_delivered_lua(self):
         def cli(folder, *args):
             raw = subprocess.check_output(

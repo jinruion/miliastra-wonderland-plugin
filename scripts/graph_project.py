@@ -114,7 +114,7 @@ def declare_signals(data, root, names):
     return add_signals(data, fresh)
 
 
-def declare_composites(data, paths, names, change=lambda code, path: code):
+def declare_composites(data, paths, names, change=lambda code, path: code, *, platform_version=None):
     """The composites in these files: first their nodes, so that they can use each other, then what is inside."""
     found = []
     for path in paths:
@@ -154,7 +154,7 @@ def declare_composites(data, paths, names, change=lambda code, path: code):
         record = next(item for item in contents['composite_graphs'] if item['id'] == graph)
         empty = {**record, 'raw': msg(1, get(record['raw'], 1)), 'nodes': {}}
         try:
-            raw, _ = edit(empty, code, Words(contents, names), new=one.tree)
+            raw, _ = edit(empty, code, Words(contents, names), new=one.tree, platform_version=platform_version)
         except SourceError as exc:
             raise GraphBuildError(f'{path.name} {exc}', rows_of(exc, path)) from exc
         section = get(data[20:-4], 10, default=b'')
@@ -191,14 +191,15 @@ def used_composites(paths, codes):
     return [path for path in paths if path in used]
 
 
-def declare(data, root, codes, change=lambda code, path: code):
+def declare(data, root, codes, change=lambda code, path: code, *, platform_version=None):
     """(level, what the project's code calls things, composite ID -> its file). codes: the graphs to compile."""
     names = Names()
     if root is None:
         return data, names, {}
     root = Path(root)
     data = declare_signals(declare_structures(data, root, names), root, names)
-    data, composites = declare_composites(data, used_composites(python_files(root / '复合节点库'), codes), names, change)
+    data, composites = declare_composites(data, used_composites(python_files(root / '复合节点库'), codes), names, change,
+                                         platform_version=platform_version)
     return data, names, composites
 
 

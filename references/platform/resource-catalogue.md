@@ -43,6 +43,10 @@ python scripts/qianxing.py resources search 金币 --type image --version 7.3
 | `image` | 用 [HarukaTea 的图标索引](https://github.com/HarukaTea/miliastra-2d-lua-skill/blob/e91ff63d3bea163c175f858c6bb6395c2f39483d/assets/asset-index.jsonl.gz)（MIT）核对 1543 个编号，补充 `subject` 和布局建议 `layout_advice`。 | 来源仍为 7.1，其中 22 项标有 `review_required`。 |
 | `ui_effect` | [duduk233 的界面动效数据](https://github.com/duduk233/miliastra-beyond-simulator/blob/eb1cf19bbcaaae6a20fafa8bb6e274f9c3a9a5d8/studio/assets/ui-vfx-data.json)（GPL-3.0-only）含 159 个界面动效和 37 个全屏动效，可查像素尺寸、循环和标注时长。 | `ct-v1` 只标记上游目录修订，游戏版本未知。42 个编号与场景特效重叠。例如 10001003 在 `effect` 中是黄色反馈，在 `ui_effect` 中是草能量满值1。 |
 
+用 `python scripts/qianxing.py resources search "孩童 跑动" --type person_action` 或 `resources_lookup` 的 `resource_type="person_action"` 按体型查动作。九种体型共 632 条结果，含状态值和单次循环秒数。同一数字可出现在不同体型甚至同一体型的多个预设中，`ambiguous_state` 为真时请核对编辑器选项。状态值不充当资源编号。人物动作本身不产生位移。[人物模型](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhbfkcr7jrp2) · [循环时长表](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhtz0294z98y)
+
+7.3 图片目录共 1,730 个编号，包含上述 1,543 项和 187 个补录项。后者按类别和编号显示。旧描述与布局建议保留原来源，`identity_evidence` 和 `dimensions_source` 分别标识编号与尺寸依据。场景特效只找到 7.2 对照目录，405 项同名，25 项仅前缀与属性相合，10013136 缺少对照。196 条界面动效经逐项复核，只有 10002015 另有第三方 7.3 可见性记录。核对结果不代表本机播放或写入验证。
+
 ## 使用合同
 
 ```json

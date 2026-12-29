@@ -8,13 +8,15 @@ import json
 from authoring_io import PLUGIN, sha
 from graph_language import identifier, library, table_line, type_text, visible
 from node_table import TABLE, nodes, table
-from platform_version import DEFAULT_VERSION, SERVER_ADDED_73
+from platform_version import DEFAULT_VERSION, SERVER_ADDED_73, node_version_error
 from prepare_node_review import REVIEW, coverage
 
 
 REGISTRY = PLUGIN / 'scripts/node-contracts.json'
 # The graph kinds Graph Code writes, by the name the editor gives them.
-GRAPH_KINDS = {'server': '服务器节点图', 'filter': '过滤器节点图', 'skill': '技能节点图'}
+GRAPH_KINDS = {'server': '服务器节点图', 'filter': '过滤器节点图', 'skill': '技能节点图',
+               'control_skill': '操控技能节点图', 'creation_skill': '造物技能节点图',
+               'creation_decision': '造物状态决策节点图', 'creation_status': '造物状态节点图'}
 
 @lru_cache(maxsize=1)
 def node_contracts():
@@ -105,9 +107,18 @@ def reviewed_ports(ident, records):
     return result
 
 
-@lru_cache(maxsize=1)
-def graph_calls():
-    return {(row['scope'], row['call']): row['id'] for row in library()}
+@lru_cache(maxsize=None)
+def graph_calls(category):
+    from miliastra.native.graph_words import KINDS, PALETTES
+    from miliastra.native.new_graph import CATEGORIES, EDITOR_NAMES
+
+    category = EDITOR_NAMES.get(category, category)
+    if category not in CATEGORIES:
+        return {}
+    kind = KINDS[CATEGORIES[category][0]]
+    palette = PALETTES.get(kind, {kind})
+    return {(row['scope'], row['call']): row['id'] for row in library()
+            if palette.intersection(nodes()[row['id']]['graphs'])}
 
 
 def graph_reviews(calls, inputs):
@@ -149,6 +160,7 @@ def _node_index(scope):
         entry = {
             'scope': scope, 'call': call, 'signature': signature(row), 'type_id': row['id'],
             'graphs': [GRAPH_KINDS[kind] for kind in table_row['graphs'] if kind in GRAPH_KINDS],
+            'graph_categories': list(dict.fromkeys('skill' if k == 'control_skill' else k for k in table_row['graphs'])),
             **{key: meta[key] for key in fields if key in meta},
             **({'aliases': row['other_names']} if row['other_names'] else {}),
             'implementation': path, 'implementation_line': table_line(row['id']),
@@ -186,7 +198,7 @@ def _matches(query, scope, version):
     direct, embedded = [], []
     for folder in ('client', 'server') if scope == 'all' else (scope,):
         for entry, digest, text, names, labels, chinese_labels in _node_index(folder):
-            if version in ('7.1', '7.2') and entry['type_id'] in SERVER_ADDED_73:
+            if node_version_error(entry['type_id'], version):
                 continue
             if all(term in text for term in terms):
                 if normalized in names or normalized == str(entry['type_id']):
@@ -227,7 +239,12 @@ def catalog(query='', scope='all', limit=20, *, version=None):
         node['graph_code'] = node['call'] is not None
         node['actions'] = ['query', 'generate'] if node['graph_code'] else ['query']
         if not node['graph_code']:
-            node['reason'] = '仅有原生节点定义，未注册可调用的编译签名'
+            if not node['graphs']:
+                node['reason'] = '原生表没有标明适用图类型，保留查询。'
+            elif node['type_id'] == 833:
+                node['reason'] = '消息队列的数据绑定缺少可复核样本。'
+            else:
+                node['reason'] = '端口依赖工程信号或结构体声明，不能直接调用原生编号。'
         if node['type_id'] in SERVER_ADDED_73:
             node['introduced_in'] = '7.3'
         key = node['scope'], node['call']

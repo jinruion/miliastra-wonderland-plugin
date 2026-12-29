@@ -222,7 +222,7 @@ class Space:
     def move(self, unit, pos, rot=None):
         unit = unit.here()
         pos = tuple(map(float, pos))
-        if pos != unit.pos:
+        if pos != unit.pos and not self.world.states.locked(unit):
             self.stirred.add(unit)
             unit.pos = pos
         if rot is not None:
@@ -245,6 +245,8 @@ class Space:
 
     def walk(self, unit, goal, speed=RUN, near=.05, then=None):
         """Send a unit straight to a place."""
+        if unit in self.world.states.active:
+            return
         self.walkers[unit] = [tuple(map(float, goal)), speed, near, then]
 
     def stand(self, unit):
@@ -312,6 +314,7 @@ class Space:
         for unit in sorted(self.hitters, key=lambda u: u.id):
             if unit.alive:
                 self._fly(unit, dt)
+        self.world.states.step(dt)
         self._look()
         self._lost()
 

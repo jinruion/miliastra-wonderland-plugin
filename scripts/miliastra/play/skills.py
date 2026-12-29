@@ -134,6 +134,7 @@ class Skills:
         w, row = self.world, self.world.config('skill', held.config)
         if not self.ready(unit, held):
             return False
+        w.states.interrupt(unit.here(), seated_only=True)
         if row.get('costs'):
             w.bags.add_resource(unit, row.get('resource'), -row.get('cost', 0))
         held.uses += 1

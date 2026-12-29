@@ -256,6 +256,10 @@ def _matching_build(label, version):
 def editor_record(data):
     """Read the saved version even when the level uses an older, non-generatable build."""
     _, root = container(data)
+    return editor_record_from_root(root)
+
+
+def editor_record_from_root(root):
     try:
         build = fields(unique(root, 29, default=b''))
         label = unique(build, 1, default=b'').decode('ascii')

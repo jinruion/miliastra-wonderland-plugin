@@ -12,7 +12,7 @@ from miliastra.play.ground import SPEED, STRIDE, Ground
 from miliastra.play.space import ENTERED, LEFT, boxes
 from miliastra.play.values import NOWHERE
 
-ACTIONS = ('to', 'walk', 'wait', 'press', 'reconnect')
+ACTIONS = ('to', 'walk', 'wait', 'press', 'reconnect', 'leave')
 WHY = {'obstacle': '挡住去路', 'gap': '脚下没有足够的支撑', 'step': '地面高差超出可迈范围', 'missed': '到了地方却没有进入区域',
        'unknown': '无法确定碰撞或地形，需在编辑器中检查',
        'teleported': '途中被传送走了', 'settled': '途中关卡已经结算'}
@@ -49,8 +49,9 @@ def checked(routes):
                 raise ValueError(f'{label}第 {number} 步的 player 超出了人数')
             if 'wait' in step and (type(step['wait']) not in (int, float) or not 0 <= step['wait'] <= 3600):
                 raise ValueError(f'{label}第 {number} 步等 0 到 3600 秒')
-            if 'reconnect' in step and step['reconnect'] is not True:
-                raise ValueError(f'{label}第 {number} 步的 reconnect 写 true')
+            for action in ('reconnect', 'leave'):
+                if action in step and step[action] is not True:
+                    raise ValueError(f'{label}第 {number} 步的 {action} 写 true')
             if 'press' in step and (not isinstance(step['press'], str) or not step['press'].strip()):
                 raise ValueError(f'{label}第 {number} 步的 press 写按钮上的字或控件名')
             if not isinstance(step.get('expect', {}), dict):
@@ -96,7 +97,7 @@ def compare(expected, state, prefix=''):
 class Run:
     """One route: a new game of the level and the players in it."""
 
-    def __init__(self, book, players=1, faults=()):
+    def __init__(self, book, players=1, faults=(), simulation=None):
         from miliastra.play.screen import plain
         from miliastra.play.world import World
 
@@ -119,7 +120,7 @@ class Run:
                     run.log('enter' if number == ENTERED else 'exit', player=outs[0].player.number, area=unit.name)
                 return World.emit(world, unit, number, *outs, token=token)
 
-        self.world = w = Played(book, players=players, seed=1)
+        self.world = w = Played(book, players=players, seed=1, simulation=simulation)
         self.ground, self.footing, self.carried, self.blocked = Ground(w), {}, set(), {}
         w.space._look()
         w.settle_queue()
@@ -337,6 +338,11 @@ class Run:
                  'result': 'playing' if w.ended is None else RESULTS.get(w.outcome(player), 'unspecified')}
         if objects:
             found['objects'] = self.objects(objects)
+        if w.interaction.events:
+            found['replies'] = {name: code for (seat, name), code in w.interaction.replies.items() if not seat}
+            found['replies'].update({name: code for (seat, name), code in w.interaction.replies.items() if seat == player.number})
+        if w.interaction.left:
+            found['left'] = player in w.interaction.left
         return found
 
     def close(self):
@@ -344,13 +350,13 @@ class Run:
             screen.close()
 
 
-def run(book, name, route):
+def run(book, name, route, simulation=None):
     """Play one route. The report says how far it got and what differed."""
     players = route.get('players', 1)
     report = {'name': name, 'players': players, 'status': 'passed', 'checked': 0, 'steps': []}
     game = None
     try:
-        game = Run(book, players, route.get('faults', ()))
+        game = Run(book, players, route.get('faults', ()), simulation=simulation)
         w = game.world
         for number, step in enumerate(route['steps'], 1):
             player = w.players[step.get('player', 1) - 1]
@@ -358,6 +364,8 @@ def run(book, name, route):
             report['steps'].append(row)
             if w.ended is not None and set(step) & set(ACTIONS) - {'wait'}:
                 raise Stop('关卡已经结算，后面的事要另起一条路线')
+            if player in w.interaction.left and set(step) & set(ACTIONS) - {'wait'}:
+                raise Stop('玩家已离场')
             movement = None
             if 'to' in step:
                 game.to(player, step['to'])
@@ -369,6 +377,10 @@ def run(book, name, route):
                 game.press(player, step['press'])
             elif 'reconnect' in step:
                 game.reconnect(player)
+            elif 'leave' in step:
+                w.interaction.depart(player)
+                w.settle_queue()
+                game.log('leave', player=player.number)
             expect = step.get('expect', {})
             row.update(at=round(w.now, 3), state=game.state(player, expect.get('objects', ())))
             if movement:
@@ -397,6 +409,8 @@ def run(book, name, route):
     finally:
         if game:
             game.close()
+            if game.world.interaction.events:
+                report['simulated_replies'] = game.world.interaction.events
             report.update(time=round(game.world.now, 3), events=game.events, faults=game.faults,
                           problems=[text for (_, _, text) in game.world.problems][:20])
     if report['status'] == 'failed' and report['steps']:
@@ -404,8 +418,8 @@ def run(book, name, route):
     return report
 
 
-def play(book, routes):
-    return [run(book, name, route) for name, route in routes.items()]
+def play(book, routes, simulation=None):
+    return [run(book, name, route, simulation=simulation) for name, route in routes.items()]
 
 
 __all__ = ['checked', 'play', 'run']

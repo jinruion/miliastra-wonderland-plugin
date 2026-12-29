@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+- 构建和审计会拦截误用在旧版关卡中的 7.3 节点。新增 132 个造物及操控节点的[调用签名](references/graph-code/graph-authoring.md)，查询可区分同名节点的适用图。
+- [离线试玩](references/workflows/game-systems.md#模拟玩家请求)可测试昵称、好友、通知、镜像存档与离场结算。客户端会检查玩家凭证的使用方向和描边文案长度。
+- [场景诊断](references/editor/native-scene.md#核对步行路线和负载)可定位桥缝、窄墙和移动平台风险，支持导入实测碰撞盒和负载记录。资源查询新增九种人物体型的动作时长、7.3 图片编号和特效比对结果。
+
 - 7.3 超限关卡可配置 16 人、30 个阵营及各 30 个出生点和复苏点。默认仍为 8 人。[多人设置](references/workflows/game-systems.md#玩家和对局)
 - 节点查询显示 832 种节点与资料的核对结果。可使用启用的镜像存档模板编译事件，玩家通知须复用同一关卡已有的结构体绑定。[动态端口](references/gil/dynamic-nodes.md)
 - [资源目录](references/platform/resource-catalogue.md) 可对照模型测量尺寸与目录值，核实 7.3 音效编号，区分界面特效与场景特效。

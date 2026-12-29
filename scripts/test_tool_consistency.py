@@ -126,7 +126,7 @@ class ToolConsistency(unittest.TestCase):
             self.assertEqual('generate' in current['actions'], ident in compiled)
             for old in ('7.1', '7.2'):
                 self.assertNotIn(ident, {n['type_id'] for n in catalog(title, version=old)['nodes']})
-        for ident in (833, 200302):
+        for ident in (833, 200236):
             node = catalog(str(ident))['nodes'][0]
             self.assertEqual(node['actions'], ['query'])
             self.assertIsNone(node['signature'])

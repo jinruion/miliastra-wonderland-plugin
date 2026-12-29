@@ -3,6 +3,7 @@ from level_inventory import fields, vals
 from miliastra.native.core import get
 from miliastra.native.readback import CONTROL
 from miliastra.play.book import RAW, numbers
+from miliastra.play.interaction import Credential
 from miliastra.play.values import Fault
 
 CLOSED, OPEN, HIDDEN = 1900, 1901, 1902
@@ -312,7 +313,8 @@ class Screen:
                 value = 0 if value is None and unit.tokens.get(name) == 'Ety' else plain(value)
                 if value is not None and self.shown.get((scope, name), '\0') != value:
                     self.shown[scope, name] = value
-                    found.append({'scope': scope, 'name': name, 'value': value})
+                    token = unit.tokens.get(name)
+                    found.append({'scope': scope, 'name': name, 'value': value, **({'type': token} if token in ('Cred', 'L<Cred>') else {})})
         return found
 
     def receive(self, name, given):
@@ -395,6 +397,8 @@ class Screen:
 
 def kind_of(value):
     """The kinds of numbers a script would otherwise take for whole ones."""
+    if isinstance(value, Credential):
+        return 'PlayerCredential'
     if isinstance(value, list):
         return kind_of(value[0]) + 'List' if value else ''
     return 'Float' if isinstance(value, float) else 'Vector3' if isinstance(value, tuple) else ''
@@ -402,6 +406,8 @@ def kind_of(value):
 
 def plain(value):
     """A value a script can take; nothing for entities and structures of them."""
+    if isinstance(value, Credential):
+        return str(value)
     if isinstance(value, tuple):
         return {'x': value[0], 'y': value[1], 'z': value[2]}
     if isinstance(value, (bool, int, float, str)):

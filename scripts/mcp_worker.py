@@ -417,9 +417,12 @@ def main():
                 if op=='level_inspect':
                     from level_report import report
                     result=report(path, args.get('terrain_id'))
+                    if 'scene_evidence' in args:
+                        from miliastra.native.scene_diagnostics import diagnose
+                        result['scene_diagnostics'] = diagnose(path, args['scene_evidence'] or None)
                 else:
                     from miliastra.native import core as native_core
-                    result=native_core.audit(path.read_bytes())
+                    result=native_core.audit(path.read_bytes(),platform_version=args.get('platform_version'))
         elif op=='client_check':
             from miliastra.client.check import inspect
             result = inspect(
@@ -537,7 +540,7 @@ def main():
             if Path(args['spec']).suffix.lower() == '.gil' and not args.get('mapping'):
                 from game_play import play
 
-                result = play(args['spec'], routes=args.get('routes'))
+                result = play(args['spec'], routes=args.get('routes'), simulation=args.get('simulation'))
             else:
                 result = check_startup(args['spec'], args.get('mapping'))
             if result['status'] == 'passed' or result.get('kind') == 'game_play':

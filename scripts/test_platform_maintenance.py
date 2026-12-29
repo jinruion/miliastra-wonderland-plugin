@@ -26,6 +26,9 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual(result['client_api']['declared_signature'], 155)
         counts = result['nodes']['by_status']
         self.assertEqual(result['nodes']['total'], 832)
+        self.assertEqual((result['nodes']['graph_code'], len(result['nodes']['query_only'])), (808, 24))
+        self.assertEqual(result['media_review']['image']['ids'], 1730)
+        self.assertEqual(result['person_actions'], 632)
         self.assertEqual(sum(map(len, result['pending']['nodes'].values())), 832 - counts['matched'])
         self.assertEqual(result['editor']['CNRELWin7.3.0'], 0)
         for row in read_json(maintenance.OFFICIAL_INDEX)['documents'].values():
@@ -40,6 +43,8 @@ class MaintenanceTests(unittest.TestCase):
         keys = {'official_guide': 'mhtakr07vej4', 'node_review': '4553', 'resource_evidence': 'icon/10001',
                 'model_observations': '7.3/20001028/solid', 'native_format': '7.3/section/54',
                 'model_bounds': '10005010'}
+        self.assertIn('老人/8/点头', records['person_actions'])
+        self.assertEqual(len([k for k in records['media_review'] if k.startswith('image/')]), 1730)
         self.assertIn('sound/51097', records['resource_evidence'])
         self.assertIn('ui_effect/10001001', records['resource_evidence'])
         with TemporaryDirectory() as tmp:

@@ -77,13 +77,15 @@ class Tick:
 
 
 class World:
-    def __init__(self, raw, players=None, seed=1, strict=False, scripts=True, ran=None, saved=None):
+    def __init__(self, raw, players=None, seed=1, strict=False, scripts=True, ran=None, saved=None, simulation=None):
         from miliastra.play.combat import Combat
         from miliastra.play.minds import Minds
         from miliastra.play.bags import Bags
         from miliastra.play.screen import Screen
         from miliastra.play.skills import Skills
         from miliastra.play.space import Space
+        from miliastra.play.interaction import Interaction, checked
+        from miliastra.play.states import States
 
         self.book = book = raw if isinstance(raw, Book) else Book(raw)
         self.strict, self.seed, self.rng = strict, seed, random.Random(seed)
@@ -100,6 +102,8 @@ class World:
         self.daytime, self.day_speed = float(self.settings.get('start_hour', 12)), self.settings.get('minutes_per_second', 0) / 60
         self.machine = Machine(book, self, ran)
         self.combat, self.space, self.bags, self.skills, self.minds = Combat(self), Space(self), Bags(self), Skills(self), Minds(self)
+        fixture = checked(simulation) if simulation is not None else {}
+        self.interaction, self.states = Interaction(self, fixture), States(self, fixture.get('statuses', {}))
         self.kept = saved
         self._place(players)
         self.screens = {player: Screen(self, player, scripts) for player in self.players}
@@ -138,9 +142,14 @@ class World:
         player = self._unit(1000 + number, 'player', own, self.parts_of(own), *spot, name=f'玩家{number}', guid=1000 + number, section=4)
         character = self._unit(1100 + number, 'character', hero, self.parts_of(hero), *spot, name=f'玩家{number}的角色', guid=1100 + number, section=4)
         self.book.saved(player)
+        profile = self.interaction.data.get('players', {}).get(str(number), {})
+        player.name = profile.get('nickname', player.name)
         if self.kept and number in self.kept:          # what a player had when the last session ended
             from copy import deepcopy
             player.vars.update(deepcopy(self.kept[number]))
+        if self.interaction.archive:
+            player.tokens['2_mirror_1'] = self.interaction.archive
+            player.vars.pop('2_mirror_1', None)
         player.character, character.player, character.owner, player.number, character.number = character, player, player, number, number
         side = next((row['id'] for row in self.settings.get('factions', ()) if number in row.get('players', ())), self.usual_faction('player'))
         player.faction = character.faction = side
@@ -250,6 +259,12 @@ class World:
         if destroyed:
             self.emit(self.level, DESTROYED, unit, unit.guid, unit.pos, unit.rot, OF_KIND[unit.kind], unit.faction, by, unit.owner, dict(unit.vars))
         self.emit(self.level, GONE, unit.guid)
+        self.detach(unit)
+
+    def detach(self, unit):
+        """Stop its graphs and timers; keep the seat number for the route's final assertions."""
+        unit.alive = False
+        self.states.active.pop(unit, None)
         self.space.gone(unit)
         self.combat.gone(unit)
         self.minds.gone(unit)
@@ -395,6 +410,9 @@ class World:
             self.problem('unheard_signal', None, f'脚本发出的信号「{name}」没有节点图监听')
             return
         tokens = [token for token in listeners[0][1].outs[3:]]
+        if any(token and 'Cred' in token for token in tokens):
+            self.problem('script', None, '脚本不能向服务端发送玩家凭证')
+            return
         self.signal(name, player, [self._from_script(token, one) for token, one in zip(tokens, list(given) + [None] * len(tokens))])
 
     def _from_script(self, token, one):
@@ -422,6 +440,12 @@ class World:
 
     def change(self, unit, name, value, tells):
         """A custom variable of a unit gets a new value. Only a declared one can."""
+        if unit.kind == 'player' and name == '2_mirror_1' and self.interaction.archive:
+            try:
+                self.interaction.snapshot(value)
+            except ValueError as exc:
+                raise Fault(str(exc)) from exc
+            unit.vars.setdefault(name, None)
         if name not in unit.vars:
             raise Fault(f"{'关卡' if unit.kind == 'level' else dict(player='玩家', character='角色').get(unit.kind, unit.name or '实体')}上没有自定义变量「{name}」")
         if unit.tokens.get(name) == 'Ety' and value.__class__ is int:

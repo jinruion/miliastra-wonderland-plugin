@@ -85,7 +85,8 @@
         "level_capacity": true,
         "text_outline": true,
         "player_notification": true,
-        "mirror_archive": true
+        "mirror_archive": true,
+        "person_model": true
       },
       "limits": {
         "graph_nodes": 3000,
@@ -9723,7 +9724,8 @@
           },
           "notes": [
             "按体型列出人物模型各预设状态值对应的动作及单次循环时长，用于在单次动作结束时切换状态。"
-          ]
+          ],
+          "actions_sha256": "d8c6a2f59b46a7b4be7abd6481147c510608a476dbd9707d9ee873562b1a8dee"
         }
       }
     }

@@ -129,7 +129,7 @@ SUITES = {
     ),
     "test_play_page test_components test_compositions": ("miliastra/client/component_review.py",),
     "test_play_page test_game_build test_interfaces": ("miliastra/client/regressions.py",),
-    "test_client_types test_chinese_lookup": ("miliastra/client/luals.py", "miliastra/client/check.py"),
+    "test_client_types test_chinese_lookup": ("miliastra/client/luals.py", "miliastra/client/check.py", "miliastra/client/api.py"),
     "test_chinese_lookup": ("knowledge*", "platform-sources.json", "capabilit*"),
     "test_platform_maintenance": (
         "platform_maintenance.py", "official-guide-digests.json", "platform_schema.py", "knowledge-sources.json", "platform-sources.json", "editor_comparison.py",
@@ -144,6 +144,15 @@ SUITES = {
         "miliastra/native/gameplay.py", "miliastra/native/level_rules.py", "miliastra/native/readback.py",
         "check_editor_samples.py",
     ),
+    "test_creation_nodes test_graph_versions": (
+        "node_build.py", "node_contracts.py", "graph*.py", "platform_version.py", "native-nodes.json",
+        "miliastra/native/graph*.py", "miliastra/native/client_nodes.py", "miliastra/native/core.py",
+    ),
+    "test_person_actions": ("person*", "platform_rules73.py", "platform-sources.json", "resource_catalogue.py"),
+    "test_media_review": ("media*", "resource_catalogue.py", "resource-evidence.json"),
+    "test_scene_diagnostics": ("scene_authoring.py", "miliastra/native/scene*.py", "miliastra/play/ground.py"),
+    "test_play73": ("game_play.py", "game_update.py", "miliastra/play/*", "joint_simulator.py"),
+    "test_sample_level73": ("sample_level73.py", "level_authoring.py", "miliastra/native/level_rules.py"),
     "test_dynamic_nodes": (
         "miliastra/native/dynamic_nodes.py", "miliastra/native/graph*.py", "miliastra/native/variables.py",
         "node_table.py", "node_build.py", "graph_language.py", "graph_variables.py", "graph_validation.py",
@@ -179,7 +188,7 @@ SUITES = {
     ),
     "test_playtest test_release_behaviors test_client_types": (
         "client_preview.py", "client_worker.mjs", "miliastra/client/runtime/*", "miliastra/client/draw.py",
-        "miliastra/client/ui_tree.py", "client_simulator.*", "lua_host.*", "joint_simulator.py",
+        "miliastra/client/ui_tree.py", "miliastra/client/api.py", "client_simulator.*", "lua_host.*", "joint_simulator.py",
     ),
     "test_creator_journeys.CreatorJourneys.test_offline_game_and_marker_cannot_switch_version_or_supply_code test_play_page": (
         "miliastra/client/browser*", "miliastra/client/offline_loader.mjs", "miliastra/client/feedback.py",

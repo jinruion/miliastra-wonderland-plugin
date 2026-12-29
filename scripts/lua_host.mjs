@@ -28,9 +28,10 @@ function plain(value, depth = 0) {
 }
 
 function failures() {
+  rt.checkOutlines();
   const fresh = rt.logs.slice(logged);
   logged = rt.logs.length;
-  const errors = fresh.filter(row => row.level === 'lua-error').map(row => row.text);
+  const errors = fresh.filter(row => row.level === 'lua-error' || row.code === 'text_outline.length').map(row => row.text);
   if (rt.mountErrors.length) errors.unshift(...rt.mountErrors.splice(0));
   return errors.filter((e, i) => errors.indexOf(e) === i);
 }
@@ -79,7 +80,8 @@ const commands = {
   },
   async setup({ width, height, templates, params, variables, mapping, source, project, root_guid }) {
     rt = await runtime(width, height);
-    for (const [key, value] of Object.entries(variables || {})) {
+    if (Array.isArray(variables)) commands.variables({ rows: variables, notify: false });
+    else for (const [key, value] of Object.entries(variables || {})) {
       const [scope, ...rest] = key.split(':');
       (rt.serverVars[scope] ??= {})[rest.join(':')] = value;
     }
@@ -133,7 +135,7 @@ const commands = {
   async open({ width, height, templates, files, variables, now }) {
     clock = now;
     rt = await runtime(width, height, { now: () => Math.round(clock), clock: () => (clock - now) / 1000 });
-    for (const row of variables) (rt.serverVars[row.scope] ??= {})[row.name] = row.value;
+    commands.variables({ rows: variables, notify: false });
     for (const [guid, spec] of Object.entries(templates)) rt.registerTemplate(Number(guid), spec);
     for (const [path, source] of Object.entries(files)) rt.registerScriptFile(path, source);
     return {};
@@ -190,7 +192,7 @@ const commands = {
   key({ name }) { rt.injectKey(name); return {}; },
   receive({ name, params, types }) { rt.sendClientSignal(name, params, types); return {}; },
   variables({ rows, notify }) {
-    for (const row of rows) (rt.serverVars[row.scope] ??= {})[row.name] = row.value;
+    for (const row of rows) (rt.serverVars[row.scope] ??= {})[row.name] = rt.serverValue(row.value, row.type);
     if (notify) for (const row of rows) rt.notifyVarHandlers(row.scope, row.name);
     return {};
   },

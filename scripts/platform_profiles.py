@@ -313,7 +313,9 @@ def check(spec):
         checks.append({'object':obj['id'],'rule':rule,'status':'passed'if passed else'failed','detail':detail})
     for obj in objects:
         if not isinstance(obj,dict)or obj.get('kind')not in fields:raise ValueError('Unsupported platform object kind')
-        kind=obj['kind'];schema(obj,('id','kind',*fields[kind]),('id','kind',*fields[kind]))
+        kind=obj['kind']
+        required = ('control', 'outline', 'text' if 'text' in obj else 'characters') if kind == 'text_outline' else fields[kind]
+        schema(obj,('id','kind',*fields[kind]),('id','kind',*required))
         if not isinstance(obj['id'],str)or not obj['id'].strip()or obj['id']in seen:raise ValueError('Unique nonempty platform object IDs required')
         seen.add(obj['id'])
         object_kinds[obj['id']] = kind

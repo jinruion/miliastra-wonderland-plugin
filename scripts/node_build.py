@@ -22,7 +22,7 @@ from node_table import nodes
 
 PLUGIN = Path(__file__).resolve().parents[1]
 JOB = {'schema', 'graphs', 'formats', 'base_gil', 'project_resources', 'bindings', 'mounts', 'required_mounts', 'replace_graphs',
-       'graph_ids', 'max_stored_nodes'}
+       'graph_ids', 'max_stored_nodes', 'platform_version'}
 # Keys of earlier versions that say nothing any more: a build only ever writes what its graphs need.
 RETIRED = {'allowed_top_level_fields', 'include_sections', 'struct_bindings', 'export_epoch', 'strict_audit'}
 # Graphs live in these parts of a level: templates, placed objects, the library and the graphs themselves.
@@ -30,7 +30,7 @@ TOUCHED = {4, 5, 6, 10}
 EMPTY = pack(msg(10, b''))
 
 
-def metadata(path, code=None, *, inputs=None, allow_composite=False):
+def metadata(path, code=None, *, inputs=None, allow_composite=False, category=None):
     try:
         tree=ast.parse(path.read_text(encoding='utf-8-sig') if code is None else code,filename=str(path))
     except SyntaxError as exc:
@@ -56,11 +56,11 @@ def metadata(path, code=None, *, inputs=None, allow_composite=False):
     if scope not in ('server','client'):
         message='graph_type 应为 server（服务端）或 client（客户端）。'
         raise GraphBuildError(message+': '+str(path),[{'code':'graph_scope','severity':'error','message':message,'source':str(path)}])
-    result.update(check_node_calls(tree, path, scope, inputs))
+    result.update(check_node_calls(tree, path, scope, inputs, category or result.get('graph_category')))
     return result
 
 
-def check_node_calls(tree, path, scope, inputs):
+def check_node_calls(tree, path, scope, inputs, category=None):
     result = {}
     if scope == 'server':
         timer_checks = check_timer_calls(tree, path, inputs)
@@ -69,6 +69,7 @@ def check_node_calls(tree, path, scope, inputs):
     contracts = node_contracts()
     verified = {}
     calls = {}
+    category = category or ('skill' if scope == 'client' else 'server')
     parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
     for item in ast.walk(tree):
         if isinstance(item, ast.Call) and isinstance(item.func, ast.Name):
@@ -78,7 +79,7 @@ def check_node_calls(tree, path, scope, inputs):
         else:
             continue
         key = scope, name
-        ident = graph_calls().get(key)
+        ident = graph_calls(category).get(key)
         if ident is not None and (nodes()[ident]['class'] == 'Trigger') == isinstance(item, ast.FunctionDef):
             calls[key] = ident
         contract = contracts.get(key)
@@ -159,11 +160,22 @@ class Build:
         self.path, self.base, self.job = path, path.parent, job
         self.inputs = ProductionInputs({str(path): digest})
         self.original = EMPTY
+        self.target = job.get('platform_version')
+        if 'platform_version' in job:
+            from platform_profiles import selection
+            selection(self.target)
         if job.get('base_gil'):
             baseline = resolve_input(job['base_gil'], self.base)
             if not baseline.is_file():
                 raise ValueError(f'没有找到关卡文件 {baseline}。')
             self.original = baseline.read_bytes()
+            from level_authoring import editor_record
+            saved = editor_record(self.original).get('platform_version')
+            if saved and self.target and saved != self.target:
+                raise ValueError('指定的 platform_version 与 base_gil 记录的版本不一致。')
+            # Unrecognised historical builds remain readable. Only explicit targets require a profile.
+            if saved in ('7.1', '7.2', '7.3'):
+                self.target = saved
             self.inputs[str(baseline)] = sha(self.original)
         self.bindings = resolved_bindings or Bindings()
         if job.get('bindings'):
@@ -179,7 +191,8 @@ class Build:
             root = resolve_input(self.job['project_resources'], self.base)
             self.inputs.merge(merge_resources([root]), 'graph_resources')
         self.data, self.names, composites = declare(self.data, root, [code for _, _, code, _, _ in self.sources],
-                                                    lambda code, path: expand_graph(code, path, self.bindings))
+                                                    lambda code, path: expand_graph(code, path, self.bindings),
+                                                    platform_version=self.target)
         for ident, path in composites.items():
             head = metadata(path, path.read_text(encoding='utf-8-sig'), inputs=self.inputs, allow_composite=True)
             place = path.relative_to(Path(root)).as_posix()
@@ -198,7 +211,7 @@ class Build:
             raw = source.read_bytes()
             self.inputs[str(source)] = sha(raw)
             code = raw.decode('utf-8-sig')
-            head = metadata(source, code, inputs=self.inputs)
+            head = metadata(source, code, inputs=self.inputs, category=row.get('category'))
             if row.get('scope', head['graph_type']) != head['graph_type']:
                 raise ValueError(f'{source.name}：构建配置的 scope 与文件开头的 graph_type 不一致。')
             if seen & {('id', head['graph_id']), ('name', head['graph_name'])}:
@@ -215,7 +228,8 @@ class Build:
         replaced = {row['graph_name']: row['graph_id'] for row in self.job.get('replace_graphs', ())}
         name = head['graph_name']
         try:
-            self.data, made = add_graph(self.data, expand_graph(code, source, self.bindings), replaced.get(name), self.names, category, self.job.get('graph_ids', {}).get(name))
+            self.data, made = add_graph(self.data, expand_graph(code, source, self.bindings), replaced.get(name), self.names, category, self.job.get('graph_ids', {}).get(name),
+                                        platform_version=self.target)
         except SourceError as exc:
             raise GraphBuildError(f'{source.name} {exc}', rows_of(exc, source)) from exc
         except Problem as exc:
@@ -260,9 +274,9 @@ class Build:
         made = {graph['graph_id'] for graph in self.graphs}
         if any(after.get(ident) != raw for ident, raw in before.items() if ident not in made):
             raise ValueError('写入节点图时改动了关卡里原有的节点图，未保存结果。')
-        checked = audit(self.data)
+        checked = audit(self.data, platform_version=self.target)
         if checked['status'] != 'passed':
-            old = audit(self.original)
+            old = audit(self.original, platform_version=self.target)
             known = [json.dumps(row, ensure_ascii=False, sort_keys=True, default=str) for row in (*old['issues'], *old['unresolved'])]
             fresh = [row for row in (*checked['issues'], *checked['unresolved'])
                      if json.dumps(row, ensure_ascii=False, sort_keys=True, default=str) not in known]
@@ -308,7 +322,7 @@ def build(spec_path, out_dir, *, resolved_bindings=None, gia_only=False):
         artifacts, composites = [], {}
         for index, graph in enumerate(work.graphs if 'gia' in job['formats'] else ()):
             data, inside = package(contents, words, graph['graph_id'])
-            result = audit(data)
+            result = audit(data, platform_version=work.target)
             if result['status'] != 'passed':
                 raise ValueError('导出的节点图没有通过审计：' + json.dumps((result['issues'] + result['unresolved'])[:20], ensure_ascii=False, default=str))
             file = stage / 'gia' / f"{index}_{file_title(graph['name'])}.gia"

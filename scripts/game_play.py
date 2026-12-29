@@ -71,12 +71,12 @@ def trial(level: Path, goals: Any = None, routes: Any = None, *, base: Path | No
     return brief(report)
 
 
-def walked(report: dict[str, Any], raw: bytes, routes: dict[str, Any]) -> None:
+def walked(report: dict[str, Any], raw: bytes, routes: dict[str, Any], simulation: dict | None = None) -> None:
     """Go along the routes and count a route that does not end as written as an error of the level."""
     from miliastra.play.book import Book
     from miliastra.play.routes import play
 
-    report['routes'] = play(Book(raw), routes)
+    report['routes'] = play(Book(raw), routes, simulation=simulation)
     failed = [{'level': 'error', 'kind': 'route', 'where': f"路线「{row['name']}」", 'text': row['message']} for row in report['routes'] if row['status'] != 'passed']
     report['problems'] = failed + report['problems']
 
@@ -127,13 +127,16 @@ def brief(report: dict[str, Any]) -> dict[str, Any]:
 
 
 def play(path: str | Path, out: str | Path | None = None, *, goals: str | Path | None = None, routes: str | Path | dict | None = None,
-         seconds: float = 900, budget: float = 45, players: int | None = None) -> dict[str, Any]:
+         seconds: float = 900, budget: float = 45, players: int | None = None, simulation: str | Path | dict | None = None) -> dict[str, Any]:
     """Play a level file, or the level of a `game build` with the goals and routes of its description."""
     from miliastra.play.report import examine, told
     from miliastra.play.routes import checked
 
     path = Path(path).resolve()
-    inputs = [Path(one) for one in (goals, routes) if one and not isinstance(one, dict)]
+    inputs = [Path(one) for one in (goals, routes, simulation) if one and not isinstance(one, dict)]
+    if simulation is not None and not isinstance(simulation, dict):
+        from miliastra.play.interaction import checked as checked_simulation
+        simulation = checked_simulation(read_json(simulation))
     given = read_json(goals) if goals else None
     ways = routes if isinstance(routes, dict) else read_json(routes) if routes else None
     if path.is_dir():
@@ -152,9 +155,11 @@ def play(path: str | Path, out: str | Path | None = None, *, goals: str | Path |
             if target == source.resolve() or (target.exists() and source.exists() and target.samefile(source)):
                 raise ValueError(f'试玩报告不能覆盖输入文件：{source}')
     raw, ways = path.read_bytes(), checked(ways) if ways else None
-    report = examine(raw, goals=checked_goals(given) if given else None, seconds=seconds, budget=budget, players=players)
+    report = examine(raw, goals=checked_goals(given) if given else None, seconds=seconds, budget=budget, players=players, simulation=simulation)
+    if simulation is not None:
+        report['simulation'] = {'source': 'offline_fixture', 'schema': simulation['schema']}
     if ways:
-        walked(report, raw, ways)
+        walked(report, raw, ways, simulation)
     errors = [row['text'] for row in report['problems'] if row['level'] == 'error']
     from verification import validation
     report = {'kind': 'game_play', 'status': 'failed' if errors else 'passed', 'level': str(path), 'found': told(report), **report}

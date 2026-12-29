@@ -13,7 +13,7 @@ from miliastra.client.signal_binding import bind_replies
 from miliastra.native import core
 from miliastra.native.graph_file import write
 from miliastra.native.graph_words import Words
-from node_build import build
+from node_build import EMPTY, build
 from node_contracts import catalog, node_contracts, port_evidence
 from node_table import enum_values, nodes, options, specialisations
 
@@ -133,7 +133,12 @@ class NodeTableTests(unittest.TestCase):
 
     def test_graph_code_offers_each_node_once_with_its_table_ports(self):
         rows = library()
-        self.assertEqual(len({(row['scope'], row['call']) for row in rows}), len(rows))
+        self.assertEqual(len({row['id'] for row in rows}), len(rows))
+        words = Words.read(EMPTY)
+        for row in rows:
+            for kind in nodes()[row['id']]['graphs']:
+                palette = 'skill' if kind == 'control_skill' else kind
+                self.assertEqual(words.vocabulary(palette)[0][row['call']], row['id'], (palette, row['call']))
         for ident, row in nodes().items():
             names = port_names(row, 'in')
             self.assertEqual(len(set(names.values())), len(names), row['zh'])
@@ -173,7 +178,8 @@ class NodeTableTests(unittest.TestCase):
         for query, name in (('取余运算', '取余运算'), ('请求玩家昵称', '请求玩家昵称')):
             node, = catalog(query, 'server', 1)['nodes']
             self.assertEqual(node['name'], name)
-        self.assertEqual(catalog('特定位置打球形攻击盒', 'client', 1)['nodes'][0]['graphs'], ['技能节点图'])
+        self.assertEqual(catalog('特定位置打球形攻击盒', 'client', 1)['nodes'][0]['graphs'],
+                         ['技能节点图', '造物技能节点图', '操控技能节点图'])
 
 
 class AuditTests(unittest.TestCase):
@@ -236,8 +242,10 @@ class WritingTests(unittest.TestCase):
                            ('技能', source('技能', 'client', SKILL, '技能节点图')),
                            ('过滤', source('过滤', 'client', FILTER, '布尔过滤器节点图'))):
             (cls.root / f'{name}.py').write_text(code, encoding='utf-8')
+        from level_authoring import initial_level
+        (cls.root / 'base.gil').write_bytes(initial_level('palette-test', platform_version='7.3'))
         write_json(cls.root / 'job.json', {
-            'schema': 1, 'formats': ['gia', 'gil'], 'base_gil': str(BASE),
+            'schema': 1, 'formats': ['gia', 'gil'], 'base_gil': 'base.gil',
             'graphs': [{'source': f'{name}.py'} for name in ('服务', '技能', '过滤')]})
         build(cls.root / 'job.json', cls.root / 'out')
         cls.level = (cls.root / 'out/level.gil').read_bytes()

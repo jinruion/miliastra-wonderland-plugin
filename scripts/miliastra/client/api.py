@@ -3,6 +3,7 @@ from pathlib import Path
 import base64,json,re,subprocess,shutil
 from knowledge import REGISTRY,client_catalogue,official_api_usage
 from authoring_io import PLUGIN,sha,schema,read_json
+from platform_limits import OUTLINE_CHARACTERS
 
 API_PATH=PLUGIN/read_json(REGISTRY)['sources']['client_api']['path']
 PARSER=PLUGIN/'vendor/luaparse'
@@ -102,6 +103,42 @@ class Analysis:
                         expected=self.member(target,True);pos=node['variables'].index(target)
                         value=self.expression(node['init'][pos])if pos<len(node['init'])else None
                         if expected:self.check_type(value,expected['type'],target,'field_value')
+        for parent in [tree, *self.nodes]:
+            if isinstance(parent.get('body'), list):
+                self.check_outline(parent['body'])
+
+    def check_outline(self, block):
+        """Only pair literal writes to the same control in a straight-line sequence."""
+        controls = {}
+
+        def finish():
+            for fields in controls.values():
+                text, target = fields.get('text', (None, None))
+                if (fields.get('enableOutline', (None,))[0] is True
+                        and isinstance(text, str) and len(text) > OUTLINE_CHARACTERS):
+                    self.diagnostic(self.errors, target, 'text_outline.length', actual=len(text),
+                                    maximum=OUTLINE_CHARACTERS,
+                                    hint=f'开启描边时文本有 {len(text)} 个字，超过 {OUTLINE_CHARACTERS}。请关闭描边或拆分文本。')
+            controls.clear()
+
+        for statement in block:
+            if statement['type'] != 'AssignmentStatement':
+                finish()
+                continue
+            for i, target in enumerate(statement['variables']):
+                if target['type'] != 'MemberExpression' or target['base']['type'] != 'Identifier':
+                    finish()
+                    continue
+                field = target['identifier']['name']
+                if field not in ('text', 'enableOutline'):
+                    continue
+                base = target['base']
+                owner = self.expression(base)
+                if not owner or owner['type'] not in ('ClientUITextBoxControl', 'ClientUITextWindowControl', 'ClientUIBaseControl'):
+                    continue
+                value = self.expression(statement['init'][i]) if i < len(statement['init']) else None
+                controls.setdefault(self.refs[id(base)], {})[field] = ((value or {}).get('value'), target)
+        finish()
 
     def symbol(self,name,initial=None):
         index=len(self.symbols);self.symbols.append({'name':name,'values':[]if initial is None else[initial]});return index
@@ -375,6 +412,11 @@ class Analysis:
                 values+=tail
                 if len(values)<required or not variable and len(values)>len(signature['parameters']):
                     self.diagnostic(self.errors,node,'argument_count',owner=owner,name=name,actual=len(values),required=required)
+            if owner == 'ServerSignal' and name == 'AddParam' and values:
+                arg = values[0] or {}
+                if arg.get('enum') == 'Enum.ParamType' and arg.get('value') in ('PlayerCredential', 'PlayerCredentialList'):
+                    self.diagnostic(self.errors, node, 'credential_client_send', actual=arg['value'],
+                                    hint='玩家凭证及其列表只能由服务端提供，客户端不能通过信号发送。')
             for index,parameter in enumerate(signature['parameters']):
                 if parameter.startswith('...'):break
                 if index>=len(values):break

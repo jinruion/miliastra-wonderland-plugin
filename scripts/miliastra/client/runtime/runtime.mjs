@@ -20,6 +20,8 @@ const FLOAT32 = new Set(['anchoredPositionX', 'anchoredPositionY', 'sizeDeltaX',
   'anchorMaxX', 'anchorMaxY', 'pivotX', 'pivotY', 'localScaleX', 'localScaleY', 'localScaleZ', 'localRotationX',
   'localRotationY', 'localRotationZ', 'fillAmount', 'softEdgeWidthX', 'softEdgeWidthY', 'horizontalSoftRange', 'verticalSoftRange']);
 const FONT = new Set(['fontSize', 'minimumFontSize']);
+// Guide mhnltrr3g966 / mhv38jig94kk. Keep in sync with platform_limits.OUTLINE_CHARACTERS.
+const OUTLINE_CHARACTERS = 2166;
 const BASE = {
   name: '', active: true, visible: true, anchoredPositionX: 0, anchoredPositionY: 0, sizeDeltaX: 0, sizeDeltaY: 0,
   anchorMinX: .5, anchorMinY: .5, anchorMaxX: .5, anchorMaxY: .5, pivotX: .5, pivotY: .5, localScaleX: 1, localScaleY: 1,
@@ -85,6 +87,7 @@ export class Control {
     this.v.active = spec.active !== false;
     this.v.visible = spec.visible !== false;
     rt.byId.set(this.id, this);
+    if (this.v.enableOutline) rt.trackOutline(this);
     // A level lists children from the bottom of the screen up, the order Lua counts siblings in.
     for (const child of spec.children || []) this.adopt(new Control(rt, child, prefabIndex));
   }
@@ -179,6 +182,8 @@ class Runtime {
     this.scripts = []; this.logs = []; this.mountErrors = []; this.tweens = new Set();
     this.nextId = 1; this.nextScript = 1; this.time = 0; this.frame = 0; this.paused = false;
     this.serverVars = { Level: {}, PlayerSelf: {}, AvatarSelf: {} };
+    this.credentials = new Map();
+    this.longLabels = new Map();
     this.outbound = []; this.inbound = [];
     this.serverBridge = null; this.focus = null; this.pointer = { x: 0, y: 0 };
     this.audio = new Map(); this.nextAudio = 1; this.enumItems = new Map();
@@ -187,6 +192,30 @@ class Runtime {
   // ---- logs and errors ----
   log(level, text) { this.logs.push({ level, text: String(text), time: this.time, frame: this.frame }); }
   fault(error) { this.log('lua-error', error?.message ?? String(error)); }
+  trackOutline(c) {
+    // Only count Unicode code points for candidates. Do not count surrogate pairs twice.
+    const text = c.v.enableOutline ? String(c.v.text ?? '') : '';
+    if (!c.reportedOutline && text.length > OUTLINE_CHARACTERS) {
+      let count = 0;
+      for (const _ of text) count++;
+      if (count > OUTLINE_CHARACTERS) {
+        this.longLabels.set(c, count);
+        return;
+      }
+    }
+    this.longLabels.delete(c);
+  }
+  checkOutlines() {
+    // Lua may assign text before turning the outline off in the same callback.
+    for (const [c, actual] of this.longLabels) {
+      if (!c.shown()) continue;
+      this.longLabels.delete(c);
+      c.reportedOutline = true;
+      this.logs.push({ level: 'error', code: 'text_outline.length', time: this.time, frame: this.frame,
+        target: c.v.name, control: c.id, actual, maximum: OUTLINE_CHARACTERS,
+        text: `控件 ${c.v.name}#${c.id} 开启描边时有 ${actual} 个字，超过 ${OUTLINE_CHARACTERS}。请关闭描边或拆分文本。` });
+    }
+  }
   callback(fn, ...args) {
     if (!fn) return [];
     try { return this.vm.call(fn, args); } catch (error) { if (error instanceof WebAssembly.Exception) throw error; this.fault(error); return []; }
@@ -204,7 +233,7 @@ class Runtime {
     vm.kind('Enums', (vm, L) => { vm.pushFunction(enumsIndex, L); vm.setField(-2, '__index', L); readonly(vm, L, 'Enum'); });
     vm.kind('Enum', (vm, L) => { vm.pushFunction(enumIndex, L); vm.setField(-2, '__index', L); readonly(vm, L, 'Enum'); stringify(vm, L); });
     vm.kind('EnumItem', (vm, L) => { vm.pushFunction(itemIndex, L); vm.setField(-2, '__index', L); readonly(vm, L, 'EnumItem'); stringify(vm, L); });
-    for (const c of [...Object.values(CLASSES), 'Script', 'Tween', 'TweenSequence', 'ServerSignal', 'CursorEventData']) {
+    for (const c of [...Object.values(CLASSES), 'Script', 'Tween', 'TweenSequence', 'ServerSignal', 'CursorEventData', 'PlayerCredential']) {
       vm.kind(c, (vm, L) => {
         vm.pushFunction(objectIndex, L); vm.setField(-2, '__index', L);
         vm.pushFunction(objectWrite, L); vm.setField(-2, '__newindex', L);
@@ -448,6 +477,7 @@ class Runtime {
       if (FLOAT32.has(key)) value = Math.fround(value);
     }
     o.v[key] = value;
+    if (key === 'text' || key === 'enableOutline') this.trackOutline(o);
   }
 
   method(owner, name) {
@@ -522,7 +552,7 @@ class Runtime {
     this.scripts = this.scripts.filter(s => s.alive);
     const list = control.parent ? control.parent.children : this.roots;
     if (list.includes(control)) list.splice(list.indexOf(control), 1);
-    control.walk(one => { this.byId.delete(one.id); for (const tween of this.tweens) if (tween.control === one) this.tweens.delete(tween); });
+    control.walk(one => { this.byId.delete(one.id); this.longLabels.delete(one); for (const tween of this.tweens) if (tween.control === one) this.tweens.delete(tween); });
     if (this.focus && !this.focus.alive) this.focus = null;
   }
 
@@ -655,11 +685,26 @@ class Runtime {
   }
 
   // ---- the server ----
+  serverValue(value, type) {
+    // The server simulator supplies opaque handles. Never expose the handle as a Lua string.
+    const kind = type?.type ?? type;
+    if (kind === 'PlayerCredential' || kind === 'Cred') {
+      if (typeof value !== 'string' || !value) throw new Error('玩家凭证需要服务端提供的非空模拟标识');
+      if (!this.credentials.has(value)) this.credentials.set(value, { __kind: 'PlayerCredential' });
+      return this.credentials.get(value);
+    }
+    if (kind === 'PlayerCredentialList' || kind === 'L<Cred>') {
+      if (!Array.isArray(value)) throw new Error('玩家凭证列表需要数组');
+      return value.map(v => this.serverValue(v, 'PlayerCredential'));
+    }
+    return value;
+  }
   sendClientSignal(name, params, types = []) {
-    this.inbound.push({ name, values: params });
+    const values = params.map((p, i) => this.serverValue(p, types[i]));
+    this.inbound.push({ name, values });
     for (const s of [...this.scripts]) {
       const handler = s.signals.get(name);
-      if (handler && s.alive) this.callback(handler, name, params.map((p, i) => /Float/.test(types[i] || '') && Number.isInteger(p) ? F(p) : p));
+      if (handler && s.alive) this.callback(handler, name, values.map((p, i) => /Float/.test(types[i]?.type ?? types[i] ?? '') && Number.isInteger(p) ? F(p) : p));
     }
   }
   notifyVarHandlers(scope, name) {
@@ -886,9 +931,11 @@ const CONTROL_METHODS = {
 
 const SIGNAL_TYPES = {
   Bool: 'boolean', Int: 'integer', Float: 'number', String: 'string', Entity: 'integer', Guid: 'integer', ConfigId: 'integer',
-  PrefabId: 'integer', Vector3: 'vector', PlayerCredential: 'any',
+  PrefabId: 'integer', Vector3: 'vector',
 };
 function signalValue(kind, value) {
+  if (value?.__kind === 'PlayerCredential' || (Array.isArray(value) && value.some(v => v?.__kind === 'PlayerCredential')))
+    throw new LuaError('客户端不能通过信号发送玩家凭证');
   if (kind === 'integer') return Number.isInteger(Number(value)) ? Number(value) : 0;
   if (kind === 'number') return Number(value) || 0;
   if (kind === 'boolean') return !!value;
@@ -898,6 +945,7 @@ function signalValue(kind, value) {
 }
 // A Lua table read back as an array; an empty table reads as an empty object.
 function listOf(values) {
+  if (values?.__kind === 'PlayerCredential') throw new LuaError('客户端不能通过信号发送玩家凭证');
   if (values == null) return [];
   if (Array.isArray(values)) return values;
   if (typeof values === 'object') return Object.keys(values).sort((a, b) => a - b).map(k => values[k]);
@@ -908,7 +956,12 @@ for (const [type, kind] of Object.entries(SIGNAL_TYPES)) {
   signalMethods['Add' + type] = (rt, s, [value]) => { s.params.push({ type, value: signalValue(kind, value instanceof Float ? value.value : value) }); return s; };
   signalMethods['Add' + type + 'List'] = (rt, s, [values]) => { s.params.push({ type: type + 'List', value: listOf(values).map(v => signalValue(kind, v instanceof Float ? v.value : v)) }); return s; };
 }
-signalMethods.AddParam = (rt, s, [type, value]) => (signalMethods['Add' + type] || (() => { throw new LuaError('unknown parameter type ' + type); }))(rt, s, [value]);
+signalMethods.AddParam = (rt, s, [type, value]) => {
+  if (type === 'PlayerCredential' || type === 'PlayerCredentialList') throw new LuaError('客户端不能通过信号发送玩家凭证及其列表');
+  const add = signalMethods['Add' + type];
+  if (!add) throw new LuaError('unknown parameter type ' + type);
+  return add(rt, s, [value]);
+};
 signalMethods.SendSignal = (rt, s) => {
   rt.outbound.push({ name: s.name, values: s.params.map(p => p.value) });
   rt.serverBridge?.receiveFromClient?.(s.name, s.params);

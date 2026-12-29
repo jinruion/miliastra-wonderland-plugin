@@ -293,13 +293,13 @@ class Hand:
 class Play:
     """One play of a level from the start to its end or until SECONDS are over."""
 
-    def __init__(self, raw, memory, manner='plays', seed=1, players=None, seconds=300.0, scripts=True, strict=False, goals=None, wall=None):
+    def __init__(self, raw, memory, manner='plays', seed=1, players=None, seconds=300.0, scripts=True, strict=False, goals=None, wall=None, simulation=None):
         import random
 
         from miliastra.play.world import World
 
         self.manner, self.seed, self.wall = manner, seed, wall
-        self.world = w = World(raw, players=players, seed=seed, strict=strict, scripts=scripts, ran=memory.ran)
+        self.world = w = World(raw, players=players, seed=seed, strict=strict, scripts=scripts, ran=memory.ran, simulation=simulation)
         rng = random.Random(seed * 7919 + 13)
         self.hands = [Hand(w, player, memory, manner if player is w.players[0] or manner != 'waits' else 'plays', rng) for player in w.players]
         self.goals, self.reached, self.seconds, self.usual = goals or {}, {}, seconds, set()      # USUAL: goals that already hold when the level opens

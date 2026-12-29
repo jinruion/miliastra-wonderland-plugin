@@ -141,7 +141,8 @@ python scripts/qianxing.py capabilities --platform 7.2 --mode classic --evidence
 | kind | 必需字段与语义 |
 | --- | --- |
 | level_capacity | players、factions、spawn_points、revive_points 均为非负整数或 null，null 表示不检查该项。超限模式进关人数最多 16，阵营、出生点、复苏点各最多 30。资料没有给出经典模式的对应上限，经典模式返回 not_checked。 |
-| text_outline | control（text_box/popup/text_view）、outline 布尔、characters 非负整数。开启描边时超过 2166 个字失败，关闭描边时不受这项限制。 |
+| text_outline | control（text_box/popup/text_view）、outline 布尔，提供实际文案 text 或非负整数 characters，同时提供时字数须一致。开启描边时超过 2166 个字失败，关闭描边时不受这项限制。 |
+| person_model | body 为体型，action 为动作名，settings 为编辑设置对象。可带 state 消除同名歧义，outfit_body 核对外观体型。scale_change、material_change、object_recolor、decoration、placement_outfit_change 设为 true 时报告不支持的操作。需要位移或转向时设 requires_motion 并注明 has_mover。 |
 | player_notification | members 每项包含唯一 name、type 和布尔 list。type 可用 guid、int、bool、float、string、faction、vector3、component_id、config_id；entity、player_credential、struct、dict 不支持，出现即失败。单条通知数据量上限为 1000，需按实际发送内容试玩确认，返回 not_checked。 |
 | mirror_archive | enabled_templates 非负整数、initializes_on_enter 布尔、published_change（none/additive/destructive）。同时启用的模板最多一个。镜像存档变量进关时不会自动声明，initializes_on_enter 为 false 时失败。已发布关卡只建议纯增量升级，声明 destructive 时失败。 |
 
@@ -182,3 +183,7 @@ python scripts/qianxing.py platform profile --project my-game --usage counts.jso
 `capabilities` 的 `actions` 表按模块区分查询、生成、修改、模拟、预览和实机能力。具体覆盖范围见 CLI 的 `layers`。能力表只说明工具提供什么操作。交付时查看清单的 `validation`，分别核对生成、完整性、Lua 模拟、原生玩法模拟、浏览器、编辑器、实机和用户验收。旧字段保留供兼容，未经核实的成功声明列在 `unverified_claims`。
 
 按名称点击时，界面测试、网页演示和原生玩法模拟都要找到画布内可命中的位置。测试固定坐标时使用 `tap`。界面用例和脚本挂载会与本次 GIL 绑定，生成试玩页后仍需在浏览器中自测。
+
+## 7.3 凭证与描边
+
+服务端发来的 `PlayerCredential` 在本地联测中作为不透明值传给客户端。客户端不能自行创建或通过信号发回凭证及其列表。开启描边时文本上限为 2166 字，静态检查覆盖能确定的控件文案，回放检查实际执行到的动态文本框和文本视窗。弹窗可在平台配置里用 `text_outline` 核对。

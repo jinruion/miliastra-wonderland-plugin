@@ -85,7 +85,7 @@ class Server:
         from miliastra.play.book import Book
         from miliastra.play.world import World
 
-        from miliastra.play.screen import plain
+        from miliastra.play.screen import plain, kind_of
 
         # The opening graphs run inside World.__init__. Connect the transport
         # before the first player joins so that their initial messages survive.
@@ -93,7 +93,8 @@ class Server:
             def to_script(world, name, player, given):
                 body = getattr(player, 'player', None) or player
                 if body in world.players:
-                    self.sent.append((body.number, name, [0 if one is None else plain(one) for one in given]))
+                    self.sent.append((body.number, name, [0 if one is None else plain(one) for one in given],
+                                      [kind_of(one) for one in given]))
 
         self.sent, self.saved = [], None
         self.book, self.seats, self.seed, self.made = raw if isinstance(raw, Book) else Book(raw), players, seed, SceneWorld
@@ -344,7 +345,7 @@ def _execute(spec,base,trace,expected_inputs,clients,capture):
                                       pointer_scope='default_layout_subtree')
         launches[item['id']] = source, bindings, mapping, canvas, item.get('params'), pointer
         clients[item['id']] = start_client(item['id'])
-    def enqueue(source,target,name,params):
+    def enqueue(source,target,name,params,types=()):
         nonlocal serial
         key=(source,str(target),name);occurrences[key]=occurrences.get(key,0)+1;delay=0;copies=1
         timing_rule=copy_rule=None
@@ -362,29 +363,29 @@ def _execute(spec,base,trace,expected_inputs,clients,capture):
         for index in applied:fault_counts[index]['scheduled']+=copies
         for _ in range(copies):
             serial+=1
-            heapq.heappush(queue,(clock+delay,serial,source,target,name,params,applied))
+            heapq.heappush(queue,(clock+delay,serial,source,target,name,params,applied,types))
     def collect():
         for ident,c in clients.items():
             for p in c.packets():enqueue(ident,'server',p['name'],p['params']if isinstance(p['params'],list)else [])
         if play is not None:
-            for number,name,params in play.packets():
-                if number in client_of:enqueue('server',client_of[number],name,params)
+            for number,name,params,types in play.packets():
+                if number in client_of:enqueue('server',client_of[number],name,params,types)
             for ident,c in clients.items():
                 rows=variables_of(play,seats[ident],shown[ident])
-                if rows:c.host.sync_variables([{'scope':key.partition(':')[0],'name':key.partition(':')[2],'value':value} for key,value in rows.items()],True)
+                if rows:c.host.sync_variables(rows,True)
     def drain():
         work=0
         while queue and queue[0][0]<=clock+1e-9:
             work+=1
             if work>10000:raise ValueError('Transport budget exceeded')
-            time,order,source,target,name,params,applied=heapq.heappop(queue);journal.append({'time':time,'source':source,'target':target,'name':name,'params':params})
+            time,order,source,target,name,params,applied,types=heapq.heappop(queue);journal.append({'time':time,'source':source,'target':target,'name':name,'params':params})
             if target=='server':
                 if not play:
                     raise ValueError('No level configured')
                 play.request(seats.get(source, 1), name, params)
             else:
                 if target not in clients:raise ValueError('Unknown signal target')
-                clients[target].host.receive(name,params)
+                clients[target].host.receive(name,params,types)
             for index in applied:fault_counts[index]['delivered']+=1
             collect()
     from miliastra.client.frames import Screens
@@ -556,15 +557,18 @@ def _execute(spec,base,trace,expected_inputs,clients,capture):
 
 def variables_of(server,number,shown):
     """The variables the script of a player can read, those that differ from SHOWN, which then has them."""
-    if server is None:return {}
-    from miliastra.play.screen import plain
+    if server is None:return []
+    from miliastra.play.screen import plain, kind_of
 
-    player=server.player(number);found={}
+    player=server.player(number);found=[]
     for scope,unit in(('Level',server.world.level),('PlayerSelf',player),('AvatarSelf',player.character)):
         for name,value in unit.vars.items():
+            kind=kind_of(value)
             value=0 if value is None and unit.tokens.get(name)=='Ety'else plain(value)
             key=scope+':'+name
-            if value is not None and(key not in shown or shown[key]!=value):found[key]=shown[key]=value
+            if value is not None and shown.get(key) != (kind, value):
+                shown[key] = (kind, value)
+                found.append({'scope': scope, 'name': name, 'value': value, 'type': kind})
     return found
 
 
