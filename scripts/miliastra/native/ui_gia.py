@@ -143,7 +143,7 @@ def main(argv=None):
     check.add_argument('source')
     check.add_argument('--to', choices=tuple(FORMATS.values()))
     check.add_argument('--after', help='已转换的 GIA，提供时核对前后顺序和遮罩开关')
-    exchange = sub.add_parser('ui-convert', help='转换静态图文素材组与服务端、客户端模板')
+    exchange = sub.add_parser('ui-convert', help='转换多组图文、动画和两端控件模板')
     exchange.add_argument('source')
     exchange.add_argument('--to', choices=tuple(FORMATS.values()), required=True)
     exchange.add_argument('--out', required=True)

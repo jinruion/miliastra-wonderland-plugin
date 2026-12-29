@@ -94,6 +94,35 @@ class NavigationTests(unittest.TestCase):
         self.assertNotIn(actor, self.space.walkers)
         self.assertEqual(actor.navigation_status, 'obstacle')
 
+    def test_elevations_and_bounded_tiles(self):
+        from miliastra.play.navigation import Navigation
+        from miliastra.play.ground import Ground
+
+        class Decks(Ground):
+            def __init__(self, radius, heights):
+                self.land, self.unbounded = {}, set()
+                self.parts = [((-radius, h-.5, -radius), (radius, h, radius), (0, h-.25, 0),
+                               [(1, 0, radius), (0, 1, radius)], i, None, False) for i, h in enumerate(heights)]
+
+            def _parts(self):
+                return self.parts
+
+        start = (0, 0, 0)
+        nav = Navigation(Decks(4, [0, 5]))
+        _, grid = nav.survey(start, .5, tiles=[(1, 5, 0)])
+        pos = 8 * grid['width'] + 10
+        lower, upper = grid['layers']
+        self.assertIn(pos, lower['reachable'])
+        self.assertIn(pos, upper['other'])
+        self.assertNotIn(pos, upper['reachable'])
+        self.assertNotIn('reachable', grid['tiles'][0]['counts'])
+        _, grid = Navigation(Decks(500, [0])).survey(start, .5, goals=[(450, 0, 0)])
+        self.assertTrue(grid['overview'])
+        self.assertLess(grid['width'] * grid['depth'], 180000)
+        self.assertEqual(grid['tiles'][1]['cell_m'], .5)
+        self.assertEqual(grid['tiles'][1]['counts']['reachable'], 625)
+        self.assertNotIn('isolated', grid['counts'])
+
     def test_report_from_gil(self):
         output = self.root / 'survey'
         report = analyse(self.level, output, goals=[self.goal, (7, 4, 0)])

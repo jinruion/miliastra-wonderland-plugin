@@ -2,7 +2,9 @@
 import json
 import math
 from pathlib import Path
+import shutil
 import struct
+import subprocess
 import tempfile
 import unittest
 
@@ -23,6 +25,82 @@ def sample():
 
 
 class StudioTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'Node.js required')
+    def test_pick_nearest_visible_mesh_and_inside_after_nonuniform_scale(self):
+        from model_web import RUNTIME
+        script = """
+const fs=require('node:fs'),vm=require('node:vm');
+const T=vm.runInThisContext(fs.readFileSync(process.argv[1],'utf8')+'\\nMiliastraViewer');
+const page=fs.readFileSync(process.argv[2],'utf8');
+const pick=page.slice(page.indexOf('function pick(event)'),page.indexOf('let down;'));
+const camera=new T.PerspectiveCamera(45,1,.01,100);
+const renderer={domElement:{getBoundingClientRect:()=>({left:0,top:0,width:100,height:100})}};
+const data=fs.readFileSync(0);
+new T.GLTFLoader().parse(data.buffer.slice(data.byteOffset,data.byteOffset+data.length),'',g=>{
+  const objects=[g.scene.children[0].children], [far,near]=objects[0];
+  far.position.set(0,0,-4);near.position.set(0,0,0);near.scale.set(2,.5,1.25);
+  near.rotation.set(.1,.6,-.2);g.scene.updateMatrixWorld(true);
+  const select=new Function('T','camera','renderer','objects','group','form','el',
+      'let index;'+pick+';return e=>{index=-1;pick(e);return index}')(T,camera,renderer,objects,0,()=>{},()=>({}));
+  function center(z){camera.position.z=z;camera.updateMatrixWorld();return select({clientX:50,clientY:50})}
+  const hits=[center(6),center(0)];near.visible=false;hits.push(center(6));
+  far.position.x=25;g.scene.updateMatrixWorld(true);hits.push(center(6));
+  console.log(JSON.stringify(hits));
+},err=>{throw err});
+"""
+        result = subprocess.run([shutil.which('node'), '-e', script, str(RUNTIME / 'viewer.min.js'),
+                                 str(Path(__file__).parent / 'miliastra/native/studio.html')],
+                                input=layered_glb(sample(), {}), stdout=subprocess.PIPE, timeout=20, check=True)
+        self.assertEqual(json.loads(result.stdout), [1, 1, 0, -1])
+
+    def test_bound_edits_preserve_unselected_records_and_refuse_stale_input(self):
+        from level_inventory import container, fields, unique, vals
+        from miliastra.native.changes import protected_bytes
+        from miliastra.native.studio_gil import binding, save
+        from scene_authoring import _gil_elements
+
+        raw, ids = add_elements_to_gil(initial_level('测试'), sample())
+        original = _gil_elements(raw, ids['one'])
+        request = dict(binding(raw, original, ids['one']), model=editable_spec(original))
+        group = request['model']['elements'][0]
+        group['template'] = ids['one']
+        for part, ident in zip(group['parts'], request['ids'][0]['parts']):
+            part['decoration'] = ident
+        group['host_solid'] = False
+        clear, tint = group['parts']
+        for field in ('color', 'blend', 'opacity'):
+            clear.pop(field)
+        clear.update(solid=True, rotation_deg=[0, 10, 0], scale=[2, 1, 3])
+        tint.update(position_m=[1.5, 0, 3], color='#000000', opacity=0, blend='multiply', solid=False)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, edits, out = root/'a.gil', root/'changes.json', root/'out'
+            source.write_bytes(raw)
+            edits.write_text(json.dumps(request))
+            save(source, edits, out)
+            saved = (out/'level.gil').read_bytes()
+            self.assertTrue(protected_bytes(raw, saved, [4, 27])['unchanged'])
+            for section in (4, 27):
+                def last(data):
+                    return vals(fields(unique(container(data)[1], section)), 1)[-1]
+                self.assertEqual(last(raw), last(saved))
+            self.assertEqual(source.read_bytes(), raw)
+            after = _gil_elements(saved, ids['one'])[0]
+            self.assertFalse(after['host_solid'])
+            self.assertEqual(after['parts'][1]['colour'], dict(rgb=0, opacity=0, blend='multiply'))
+            self.assertIsNone(after['parts'][0]['colour'])
+            with self.assertRaisesRegex(ValueError, '指纹'):
+                save(out/'level.gil', edits, root/'stale')
+            group['parts'].reverse()
+            edits.write_text(json.dumps(request))
+            with self.assertRaisesRegex(ValueError, '绑定'):
+                save(source, edits, root/'reordered')
+            request['ids'][0]['parts'].reverse()
+            edits.write_text(json.dumps(request))
+            with self.assertRaisesRegex(ValueError, '编号'):
+                save(source, edits, root/'wrong')
+            self.assertFalse((root/'wrong').exists())
+
     def test_geometry_sharing(self):
         elements = sample()
         data = layered_glb(elements, {})

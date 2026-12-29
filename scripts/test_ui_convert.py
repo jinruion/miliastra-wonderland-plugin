@@ -37,6 +37,48 @@ def values(data):
 
 
 class UiConversionTest(unittest.TestCase):
+    def test_multi_group_order_mode_and_duplicate_ids(self):
+        rows = [dict(type='rectangle', size=[24, 24], name='图标')]
+        groups = [picture_gia('图层', read(dict(elements=rows)), first=i) for i in (1073742500, 1073742600)]
+
+        def bundle(items):
+            records = [raw for data in items for k, _, _, raw in container(data)[1] if k in (1, 2)]
+            return pack(b''.join(records) + integer(4, 1), (1, 806, 3))
+        data = bundle(groups)
+        self.assertEqual(convert(data, ASSET)[0], data)
+        converted, report = convert(data, CLIENT)
+        self.assertEqual((report['verified_groups'], report['verified_controls']), (2, 2))
+        self.assertEqual(inspect(converted)['mode'], 'classic')
+        back, _ = convert(converted, ASSET)
+        self.assertEqual(inspect(data), inspect(back))
+        with self.assertRaisesRegex(ValueError, '重复'):
+            convert(bundle([groups[0]]*2), CLIENT)
+
+    def test_animation_bundle(self):
+        from level_authoring import component, locator, self_meta
+        from miliastra.native.pictures import frame, shown, titled
+        from miliastra.native.ui_check import split_groups
+
+        def animation(i, full, extra=b''):
+            if full:
+                pose = msg(505, component(i, 1, 11, 11, msg(11)+integer(501, 1), 4, 13,
+                                          msg(11, integer(501, 1))+integer(501, 1)))
+                effect = component(i, 39, 57, 48, b'', 41, 49, integer(501, 10002001)+extra)
+            else:
+                pose = frame(i, [10, 20], [200, 76], 0, 10)
+                effect = component(i, 22, 39, 32, b'', 23, 32, integer(502, 10001001)+integer(503, 1)+extra)
+            obj = integer(501, i)+msg(502, self_meta(i))+titled('动画')+shown(i)+pose+msg(505, effect)
+            return msg(1, msg(1, locator(i))+integer(5, 21)+msg(19, msg(1, obj)))
+        data = pack(animation(1073742511, False)+animation(1073742512, True), (1, 806, 3))
+        client, report = convert(data, CLIENT)
+        self.assertEqual(report['verified_controls'], 2)
+        self.assertEqual(len(split_groups(client)), 2)
+        self.assertEqual(convert(client, SERVER)[0], data)
+        with self.assertRaisesRegex(ValueError, '未验证'):
+            convert(pack(animation(1073742511, False, integer(900, 5)), (1, 806, 3)), CLIENT)
+        with self.assertRaises(ValueError):
+            convert(client, ASSET)
+
     def test_six_directions(self):
         for mode in ['classic', 'beyond']:
             first = convert_mode(original(), mode)

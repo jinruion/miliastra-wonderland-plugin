@@ -13,6 +13,27 @@ python scripts/qianxing.py scene model model.edited.json --split --out rebuilt
 
 GIL 仅提取空模型宿主的装饰物，`--template-id` 取自当前关卡。脚本、动作和原关卡中的实例关系不随模型导出。网页使用 WebGL，官方模型按已有轮廓和边界近似。染色强度用于混色，正片叠底以每段近似底色计算。碰撞视图仅筛选已启用宿主与零件碰撞的项。实际形状、颜色与通行性仍需在编辑器或实机确认。
 
+从 GIL 打开时，点“导出关卡修改”得到 `level.edits.json`。用下面的命令核对原文件指纹、元件和零件编号，生成 `saved/plan.json` 和新副本 `saved/level.gil`。修改的是元件模板，引用它的实例也可能受影响。仅支持已有组件的染色、碰撞和变换。宿主带缩放时拒绝变换回写。改名、换模型、增删或重排请走模型 JSON 路径。
+
+```text
+python scripts/qianxing.py scene studio-apply level.gil --edits level.edits.json --out saved
+```
+
+## 重组和单独提取零件
+
+在工作台中展开“拆分与合并”，选入零件或筛选结果，可以切换元件继续选。点“完成分组”后分别导出分组清单与模型 JSON。用配套的两个文件重组，输出新的 `model.json`、`model.gia` 和来源对照 `mapping.json`。
+
+```text
+python scripts/qianxing.py scene regroup model.edited.json --groups groups.json --out grouped
+python scripts/qianxing.py scene regroup model.gia --merge --out merged
+python scripts/qianxing.py scene regroup model.gia --separate --out split
+python scripts/qianxing.py scene regroup level.gil --entity-id 1077936131 --objects --out loose
+```
+
+清单如 `{"schema":1,"groups":[{"name":"门框","parts":[[1,2],[2,1]]}]}`，每对数字为从 1 开始的元件序号与零件序号。未选部分各自留在原组。重复选择、混合宿主碰撞开关和超过单元件容量时停止。合并按同一局部原点对齐，拆分也保留局部坐标。单独提取可再用 `scene model grouped/model.json --split` 导出每个元件的独立文件。
+
+`--objects` 把基础形体展开为 `scene.gia` 中可独立选择的静态物件，保留位姿、颜色和有效碰撞。GIL 默认取元件库，指定可重复的 `--entity-id` 后取对应空模型摆放的初始世界坐标。示例编号请换为当前文件的实例编号。遇到非均匀缩放的摆放、额外材质或无法确认的引用时停止。导出的静态物件不携带脚本或动作，原关卡内的零件不会被移除。
+
 ## 检查出生点到目标的地面路线
 
 打开输出目录的 `navigation.html` 可离线切换路线近景和全场景，移动指针或轻点地图查看每格对应的世界坐标和判断结果。
@@ -24,9 +45,9 @@ python scripts/qianxing.py scene model models.json --split --out separate
 
 第一条从玩家一的初始位置出发。可用 `--from X Y Z` 指定起点，省略 `--to` 时检查其他预设点。坐标单位为米，Y 向上。地图向右为 +X，向下为 +Z。白点标起点，浅蓝线标路线，绿色表示从起点连通，灰色表示未连通的候选落脚点，紫色表示缺少几何依据。红、橙、黄提示障碍、头顶净空或侧向空间不足和高差。颜色定义、网格原点、采样间距、各目标的路径与原因见 `navigation.json`，通行图见 `navigation.png`。
 
-算法沿每段路线最多每 0.1 米采样一次，按半径 0.35 米、身高 1.8 米、最大步高 0.45 米估算。只考虑静止水平白盒、平面和已知平地承重。水面、斜坡、原生模型实际碰撞、空主体枢轴均需在编辑器中复查。报告列出开启碰撞的空主体供排查隐形台阶。搜索超出预算或遇到未知几何时 `reachable` 为 `null`。通行图为初始场景的水平投影，无法表示重叠楼层的每一处细节。网格超过 18 万格时需增大 `--cell`，粗网格可能漏掉窄路。离线造物地面寻路使用同一几何检查，空中战术和玩家指定走测路线仍独立处理。
+算法沿每段路线最多每 0.1 米采样一次，按半径 0.35 米、身高 1.8 米、最大步高 0.45 米估算。只考虑静止水平白盒、平面和已知平地承重。水面、斜坡、原生模型实际碰撞、空主体枢轴均需在编辑器中复查。报告列出开启碰撞的空主体供排查隐形台阶。搜索超出预算或遇到未知几何时 `reachable` 为 `null`。PNG 为水平投影。HTML 可切换落脚高度，区分上下层。超过 18 万格或单边超过 4096 格时，自动生成粗略概览和起点、目标附近的 25 × 25 格局部地图。可重复添加 `--tile X Y Z` 优先查看指定位置，最多指定 11 个。概览最多展开 12 个局部，其余数量见 `omitted_tiles`。局部地图使用指定的 `--cell`，仅从已找到路线的位置扩展。概览和局部图中未确认连通的落脚点标为未检查。离线造物地面寻路使用同一几何检查，空中战术和玩家指定走测路线仍独立处理。
 
-程序可读取 `cells_zx[j][i]` 并用 `cell_codes` 查类别。世界坐标为 `grid.min_xz_m` 加上 `[i, j] × grid.cell_m`，可以据此定位门洞、台阶或净空问题。
+程序可读取 `cells_zx[j][i]` 并用 `cell_codes` 查类别。世界坐标为 `grid.min_xz_m` 加上 `[i, j] × grid.cell_m`，可以据此定位门洞、台阶或净空问题。 `grid.layers` 逐高度记录 `reachable` 和 `other` 的格子序号 `j × width + i`。`grid.tiles` 各自使用本地原点、层和网格。`truncated` 表示采样达到预算。
 
 第二条适用于多个元件的建模配置，也支持已有的建模脚本。保留合并的 `model.gia`，额外在 `prefabs/` 按序号独立导出每个元件并单独回读。元件键、名称和文件对应关系见 `manifest.json` 的 `prefabs`。局部原点和零件坐标不变。
 

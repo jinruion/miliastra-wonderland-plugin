@@ -65,8 +65,12 @@ def build(path, out, template_id=None):
     if template_id is not None and ext != '.gil':
         raise ValueError('--template-id 只用于 .gil')
     raw = path.read_bytes()
+    bound = None
     if ext == '.gil':
-        elements = normalize(editable_spec(_gil_elements(raw, template_id)))
+        from miliastra.native.studio_gil import binding
+        original = _gil_elements(raw, template_id)
+        bound = binding(raw, original, template_id)
+        elements = normalize(editable_spec(original))
     elif ext == '.gia':
         elements = normalize(editable_spec(decode(raw)))
     elif ext == '.json':
@@ -79,7 +83,7 @@ def build(path, out, template_id=None):
     notes = _official_note(parts, sizes)
     data = layered_glb(elements, sizes)
     page = Path(__file__).with_suffix('.html').read_text(encoding='utf-8')
-    payload = json.dumps(dict(spec=spec, notes=notes), separators=(',', ':'), allow_nan=False)
+    payload = json.dumps(dict(spec=spec, notes=notes, bound=bound), separators=(',', ':'), allow_nan=False)
     page = (page.replace('__LICENSE__', (RUNTIME / 'LICENSE').read_text(encoding='utf-8').replace('*/', '* /'))
             .replace('__RUNTIME__', (RUNTIME / 'viewer.min.js').read_text(encoding='utf-8'))
             .replace('__BINARY__', base64.b64encode(data).decode('ascii'))

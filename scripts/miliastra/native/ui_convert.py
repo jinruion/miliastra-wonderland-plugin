@@ -8,7 +8,7 @@ from level_authoring import component, control, flt, integer, locator, msg, pack
 from level_inventory import container, fields, unique, vals
 from miliastra.native import pictures
 from miliastra.native.scene_edits import patch_fields
-from miliastra.native.ui_check import FORMATS, inspect, message, number, preflight
+from miliastra.native.ui_check import FORMATS, inspect, message, number, preflight, split_groups
 
 CLIENT = 'client-control'
 ASSET = 'asset-group'
@@ -153,7 +153,54 @@ def _client_parts(ident, name, kind, frame, value, mask=False):
     return b''.join(msg(505, v) for v in pieces.values())
 
 
-def _read(record, client, root=False):
+# (client, fullscreen) -> component property, type, base tag, value property, value tag, asset field.
+ANIMATION = {(False, False): (22, 39, 32, 23, 32, 502), (False, True): (39, 57, 48, 41, 49, 501),
+             (True, False): (75, 98, 85, 77, 86, 501), (True, True): (76, 99, 86, 78, 87, 501)}
+
+
+def _animation_payload(ident, client, full, value):
+    prop, kind, base, ref, tag, key = ANIMATION[client, full]
+    asset, playback = value
+    data = integer(key, asset) if asset is not None else b''
+    if playback is not None:
+        data += integer(key+1, playback)
+    return component(ident, prop, kind, base, b'', ref, tag, data)
+
+
+def _fullscreen(ident, client):
+    if not client:
+        return component(ident, 1, 11, 11, msg(11)+integer(501, 1), 4, 13,
+                         msg(11, integer(501, 1))+integer(501, 1))
+    # Four stretched layouts with no margins or fixed dimensions.
+    body = (msg(501, flt(1, 1)+flt(2, 1)+flt(3, 1)) + msg(502) + msg(503, flt(501, 1)+flt(502, 1))
+            + msg(504) + msg(505) + msg(506, flt(501, .5)+flt(502, .5)) + msg(508))
+    states = b''.join(msg(501, (integer(501, n) if n else b'') + msg(502, body)) for n in range(4))
+    rect = states + integer(502, 30) + integer(504, 1)
+    return component(ident, 1, 12, 11, msg(12)+integer(501, 2), 4, 13, msg(12, rect)+integer(501, 2))
+
+
+def _animation(ident, name, pieces, client, to_client, full, delta):
+    _, kind, _, _, tag, key = ANIMATION[client, full]
+    data = _payload(pieces[kind], tag)
+    _known(data, (key,) if full else (key, key+1))
+    value = number(data, key), number(data, key+1)
+    _check(pieces[kind] == _animation_payload(ident, client, full, value), '动画包含未验证的设置')
+    if full:
+        _check(pieces[12 if client else 11] == _fullscreen(ident, client), '非标准全屏动画布局')
+        frame, states = _fullscreen(ident, to_client), {}
+    else:
+        frame, states = _frame(pieces[12], 29 if to_client else 10, delta)
+    payload = _animation_payload(ident, to_client, full, value)
+    result = pictures.titled(name)
+    if to_client:
+        defaults = _components(control(ident, name, 'image'))
+        result += b''.join(msg(505, p) for p in (defaults[86], frame, defaults[83], payload, defaults[90]))
+    else:
+        result += pictures.shown(ident) + msg(505, frame) + msg(505, payload)
+    return result, value, states
+
+
+def _read(record, client, root=False, standalone=False):
     _known(record, (5,), (1, 2, 3, 19), repeated=(2,))
     _known(message(record, 19), nested=(1,))
     obj = message(message(record, 19), 1)
@@ -171,6 +218,18 @@ def _read(record, client, root=False):
     if root and 15 not in pieces:
         name = message(record, 3).decode()
     kind = 'text' if (84 if client else 25) in pieces else 'image'
+    full = (99 if client else 57) in pieces
+    if full or (98 if client else 39) in pieces:
+        _check(not root or standalone, '动画不能作为父容器')
+        tag = ANIMATION[client, full][1]
+        if client:
+            _check(set(pieces) == {15, 86, 12, 83, tag, 90}, '动画包含附加组件')
+            defaults = _components(control(ident, name, 'image'))
+            _check(all(pieces[t] == defaults[t] for t in (86, 83, 90)), '动画包含脚本、事件或显隐设置')
+        else:
+            _check(set(pieces) == {15, 23, 11 if full else 12, tag} and msg(505, pieces[23]) == pictures.shown(ident),
+                   '动画包含附加组件或非默认显隐设置')
+        return obj, ident, name, pieces, 'fullscreen' if full else 'animation'
     if client:
         if root and 91 in pieces:
             kind = 'container'
@@ -268,8 +327,13 @@ def _parent(ident, name, target, ids, mask, size):
     return _client_parts(ident, name, 'image', frame, (ref, 0xffffff, 0), bool(mask))
 
 
-def _child(record, client, to_client, delta):
-    obj, ident, name, pieces, kind = _read(record, client)
+def _child(record, client, to_client, delta, *, standalone=False, asset=False):
+    obj, ident, name, pieces, kind = _read(record, client, standalone, standalone)
+    if kind in ('animation', 'fullscreen'):
+        _check(not (asset and kind == 'fullscreen'), '全屏动画不能无损转为素材组')
+        components, value, states = _animation(ident, name, pieces, client, to_client, kind == 'fullscreen', delta)
+        return _record(record, obj, components), (ident, name, kind, value), states
+    _check(not standalone, '仅支持独立动画模板')
     is_text = kind == 'text'
     if is_text:
         value = _text(_payload(pieces[84], 75) if client else _payload(pieces[25], 19), client)
@@ -288,6 +352,32 @@ def _child(record, client, to_client, delta):
 
 
 def convert(data, target, *, drop_mask=False):
+    groups = split_groups(data)
+    if len(groups) == 1:
+        return _single(data, target, drop_mask=drop_mask)
+    source = inspect(data)
+    _check(not drop_mask or (source['mask'] and target == SERVER), '当前转换无需 --drop-mask')
+    if source['format'] == target:
+        return data, preflight(data, target, data)
+    converted = [_single(part, target, drop_mask=drop_mask and info['mask'])
+                 for part, info in zip(groups, source['groups'])]
+    header, rows = container(data)
+    # Preserve file-level metadata exactly once, even if interleaved with root records.
+    roots, children = [], []
+    for part, _ in converted:
+        for n, _, _, raw in container(part)[1]:
+            if n in (1, 2):
+                (roots if n == 1 else children).append(raw)
+    stream = {1: iter(roots), 2: iter(children)}
+    after = pack(b''.join(next(stream[n]) if n in stream else raw for n, _, _, raw in rows), header[1:4])
+    report = preflight(data, target, after)
+    _check(set(report['issues']) == ({'mask_loss', 'mask_changed'} if drop_mask else set()), '多组回读不符')
+    report.update(status='passed', verified_groups=len(groups), dropped_mask=drop_mask, verified_platforms=4,
+                  verified_controls=sum(r.get('verified_controls', 0) for _, r in converted))
+    return after, report
+
+
+def _single(data, target, *, drop_mask=False):
     source = inspect(data)
     _check(target in FORMATS.values(), '目标类别无效')
     dropping = source['mask'] and target == SERVER
@@ -298,6 +388,16 @@ def convert(data, target, *, drop_mask=False):
     header, entries = container(data)
     root = unique(entries, 1)
     client, to_client = source['format'] == CLIENT, target == CLIENT
+    if source['standalone']:
+        _check(target != ASSET, '独立控件没有素材组父级')
+        child, value, states = _child(root, client, to_client, (0, 0), standalone=True)
+        child = patch_fields(child, {5: (0, 70 if to_client else 21)})
+        after = pack(b''.join(msg(1, child) if n == 1 else raw for n, _, _, raw in entries), header[1:4])
+        report = preflight(data, target, after)
+        _, actual, frames = _child(unique(container(after)[1], 1), to_client, client, (0, 0), standalone=True)
+        _check(not report['issues'] and (value, states) == (actual, frames), '独立动画回读不符')
+        report.update(verified_controls=1, verified_platforms=4, dropped_mask=False)
+        return after, report
     obj, ident, name, pieces, _ = _read(root, client, True)
     offset, mask = _mask(pieces, client, source['mask'])
     child_ids = source['children'][::-1] if client != to_client else source['children']
@@ -307,7 +407,7 @@ def convert(data, target, *, drop_mask=False):
     expected, rewritten = {}, {}
     extent = [1, 1]
     for row in vals(entries, 2):
-        output, value, frames = _child(row, client, to_client, delta)
+        output, value, frames = _child(row, client, to_client, delta, asset=target == ASSET)
         expected[value[0]] = (value, frames)
         rewritten[value[0]] = output
         for slot, (pos, size, scale, rot) in frames.items():
@@ -328,12 +428,12 @@ def convert(data, target, *, drop_mask=False):
     for row in vals(check, 2):
         _, value, frames = _child(row, to_client, client, (0, 0))
         old, previous = expected[value[0]]
-        _check(value == old, '图片或文本回读不符')
+        _check(value == old, '控件内容回读不符')
         for key, (pos, *other) in frames.items():
             prev, *rest = previous[key]
             _check(other == rest and all(math.isclose(x+a, y+b, abs_tol=.0001, rel_tol=1e-7)
                    for x, a, y, b in zip(prev, offset[key], pos, actual_offset[key])), '设备布局回读不符')
-    report.update(status='passed', scope='flat_ui_static_readback', dropped_mask=bool(dropping),
+    report.update(status='passed', scope='flat_ui_readback', dropped_mask=bool(dropping),
                   flatten_parent=source['parent_transform'] and not to_client,
                   verified_platforms=4, verified_controls=len(expected),
                   parent_offset_delta={str(k): v for k, v in delta.items()})

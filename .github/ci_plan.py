@@ -28,13 +28,30 @@ def shard(module):
     return "core"
 
 
+# Approximate Windows seconds, for scheduling only. Never use costs to select tests.
+PR_SECONDS = {"test_game_existing": 366, "test_game_versions": 125, "test_play": 129,
+              "test_creator_journeys": 95, "test_mcp_native_workflow": 300}
+
+
 def matrix(tests):
     """Only start runners that have work. Keep full discovery for release and weekly runs."""
     if tests == "all":
         return [{"group": group, "tests": "all", "hub": True} for group in SHARDS]
     groups = {group: [] for group in SHARDS}
+    modules = {}
     for selector in tests.split():
-        groups[shard(selector.partition(".")[0])].append(selector)
+        modules.setdefault(selector.partition(".")[0], []).append(selector)
+    # Only rebalance when several long suites coincide. Keep module fixtures together.
+    costs = {name: PR_SECONDS.get(name, 5) if name in selectors else 5
+             for name, selectors in modules.items()}
+    balance = sum(cost >= 90 for cost in costs.values()) >= 2
+    loads = dict.fromkeys(SHARDS, 0)
+    for name in sorted(modules, key=costs.get, reverse=True) if balance else modules:
+        group = shard(name)
+        if balance:
+            group = min(SHARDS, key=lambda item: (loads[item], item != group))
+        groups[group].extend(modules[name])
+        loads[group] += costs[name]
     return [
         {"group": group, "tests": " ".join(selectors),
          "hub": any(name.partition(".")[0] in HUB_MODULES for name in selectors)}
@@ -191,7 +208,10 @@ SUITES = {
                                     "miliastra/assets/pipeline.py", "level_authoring.py"),
     "test_prefab_tabs": ("miliastra/native/scene_edits.py", "miliastra/native/core.py",
                          "miliastra/native/model_gia.py"),
-    "test_studio": ("miliastra/native/studio.*", "scene_authoring.py", "model_web.py",
+    "test_regroup": ("miliastra/native/regroup.py", "miliastra/native/world.py", "miliastra/native/model_gia.py",
+                     "miliastra/native/scene.py", "scene_authoring.py"),
+    "test_studio": ("miliastra/native/studio*", "miliastra/native/scene_edits.py",
+                    "miliastra/native/changes.py", "scene_authoring.py", "model_web.py",
                     "model_preview.py", "miliastra/native/model_gia.py"),
     "test_gallery": ("miliastra/assets/gallery.*", "resource_catalogue.py", "resource-preview-73.json",
                      "scene-model-looks.json", "miliastra/assets/pipeline.py", "scene_authoring.py",

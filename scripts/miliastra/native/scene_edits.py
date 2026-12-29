@@ -1076,8 +1076,13 @@ def set_linear_motion(data, op):
     }
 
 
+def edit_element_parts(data, op):
+    from miliastra.native.studio_gil import edit_element_parts as edit
+    return edit(data, op)
+
+
 SCENE_EDITS = {fn.__name__: fn for fn in (
-    prefab_tab,
+    prefab_tab, edit_element_parts,
     duplicate_entities, set_object_look, set_object_transform, set_entity_transform, set_decoration, append_decorations,
     add_box_trigger, set_box_trigger, add_native_movers, retime_path_mover, set_linear_motion, set_native_preset_state,
 )}

@@ -573,17 +573,23 @@ def _part_spec(part):
     return spec
 
 
-def _gil_elements(raw, template_id=None):
+def _gil_elements(raw, template_id=None, *, require_uniform=False):
     """Empty-model elements of a level with their decorations, as normalized element dicts."""
     from level_inventory import container, fields, unique, vals
     from miliastra.native.core import get
     from miliastra.native.model_gia import HOST, apply_host_scale, read_colour, read_host_solid
     from miliastra.native.scene import read_templates, typed_record
-    from miliastra.native.scene_edits import decoration_links, describe_decoration, select_record
+    from miliastra.native.scene_edits import decoration_links, describe_decoration
 
     _, root = container(raw)
     templates = read_templates(root)
     section = unique(root, 27, default=b'')
+    records = {}
+    for row in vals(fields(section), 1):
+        key = get(row, 1, 0)
+        if key in records:
+            raise ValueError('元件零件编号重复')
+        records[key] = row
     found = []
     for record in vals(fields(unique(root, 4, default=b'')), 1):
         ident = get(record, 1, 0)
@@ -594,14 +600,24 @@ def _gil_elements(raw, template_id=None):
         _, links = decoration_links(record, 4)
         if not links:
             continue
+        if require_uniform:
+            if ident not in templates:
+                raise ValueError('无法核实元件的宿主变换')
+            scale = templates[ident]['transform']['scale']
+            if min(scale) <= 0 or len(set(scale)) != 1:
+                raise ValueError('无法无损展开非均匀缩放的元件')
         parts = []
         for link in links:
-            part = select_record(section, 1, link, 'Element decoration')
+            if link not in records:
+                raise ValueError('缺少元件零件')
+            part = records[link]
             detail = describe_decoration(part)
+            if detail['owner_id'] != ident:
+                raise ValueError('元件零件归属不一致')
             comp = typed_record(part, 5, 22)
             hit = typed_record(part, 5, 5)
             hit_fields = fields(get(hit, 15, default=b'')) if hit is not None else []
-            parts.append({'name': detail['name'], 'template_id': detail['model_id'],
+            parts.append({'record_id': link, 'name': detail['name'], 'template_id': detail['model_id'],
                           'position_m': detail['position_m'], 'rotation_deg': detail['rotation_deg'],
                           'scale': detail['scale'],
                           'colour': read_colour(fields(get(comp, 32, default=b''))) if comp is not None else None,
@@ -731,6 +747,7 @@ def main(argv=None):
     navigation.add_argument('--from', dest='start', nargs=3, type=float, metavar=('X', 'Y', 'Z'))
     navigation.add_argument('--to', dest='goals', action='append', nargs=3, type=float, metavar=('X', 'Y', 'Z'))
     navigation.add_argument('--cell', type=float, default=.5)
+    navigation.add_argument('--tile', dest='tiles', action='append', nargs=3, type=float, metavar=('X', 'Y', 'Z'))
     navigation.add_argument('--out', required=True)
     build_command = commands.add_parser('build')
     build_command.add_argument('spec')
@@ -763,6 +780,18 @@ def main(argv=None):
     studio_command.add_argument('input')
     studio_command.add_argument('--out', required=True)
     studio_command.add_argument('--template-id', type=int)
+    apply_command = commands.add_parser('studio-apply', help='核对工作台修改并另存关卡副本')
+    apply_command.add_argument('input')
+    apply_command.add_argument('--edits', required=True)
+    apply_command.add_argument('--out', required=True)
+    regroup = commands.add_parser('regroup', help='拆分、合并元件或将零件导出为独立静态物件')
+    regroup.add_argument('input')
+    regroup.add_argument('--out', required=True)
+    regroup.add_argument('--entity-id', dest='entities', type=int, action='append', help='按摆放的世界坐标展开，可重复')
+    grouping = regroup.add_mutually_exclusive_group(required=True)
+    grouping.add_argument('--groups', help='按元件和零件序号选择')
+    for option, help_text in [('merge', '合为一个元件'), ('separate', '每个零件一个元件'), ('objects', '输出独立静态物件')]:
+        grouping.add_argument('--' + option, action='store_const', const=option, dest='grouping', help=help_text)
     model_command = commands.add_parser('model')
     model_command.add_argument('spec')
     model_command.add_argument('--split', action='store_true', help='在合并文件之外，按元件分别导出并回读每份 GIA')
@@ -803,7 +832,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.operation == 'navigation':
         from miliastra.play.navigation import analyse
-        result = analyse(args.input, args.out, args.start, args.goals, args.cell)
+        result = analyse(args.input, args.out, args.start, args.goals, args.cell, args.tiles)
     elif args.operation == 'build':
         result = build(args.spec, args.out)
     elif args.operation == 'pixel-art':
@@ -811,6 +840,12 @@ def main(argv=None):
         result = pixel_art(args.image, args.out, width=args.width, height=args.height, scale=args.scale,
                            plane=args.plane, alpha_threshold=args.alpha_threshold, origin=args.origin,
                            blocks_kind=args.blocks, colors=args.colors)
+    elif args.operation == 'regroup':
+        from miliastra.native.regroup import run as regroup_elements
+        result = regroup_elements(args.input, args.out, groups=args.groups, mode=args.grouping, ids=args.entities)
+    elif args.operation == 'studio-apply':
+        from miliastra.native.studio_gil import save
+        result = save(args.input, args.edits, args.out)
     elif args.operation == 'studio':
         from miliastra.native.studio import build as studio
         result = studio(args.input, args.out, args.template_id)

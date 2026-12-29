@@ -343,7 +343,7 @@ def apply_host_scale(parts, scale):
     return sized
 
 
-def decode(data):
+def decode(data, *, require_uniform=False):
     """Read elements and their decorations back into the normalized form."""
     header, root = container(data)
     if header[1:4] != STATIC_GIA_HEADER:
@@ -375,6 +375,8 @@ def decode(data):
         transform = fields(unique(_typed(comps, 1), 11))
         hit = fields(unique(_typed(comps, 5), 15, default=b''))
         ident = unique(body, 1, 0)
+        if not ident or ident in decorations:
+            raise ValueError('回读：装饰物编号缺失或重复')
         decorations[ident] = {
             'record_id': ident, 'owner': unique(fields(unique(_typed(props, 40), 50)), 502, 0),
             'name': unique(fields(unique(_typed(props, 1), 11)), 1).decode('utf-8'),
@@ -386,8 +388,14 @@ def decode(data):
             'solid': unique(hit, 1, 0) == 1 and unique(hit, 2, 0) == 1,
         }
     result = []
+    seen = set()
     for host in hosts:
         parts, scale = [], host.pop('scale')
+        if not host['record_id'] or host['record_id'] in seen:
+            raise ValueError('回读：元件编号缺失或重复')
+        seen.add(host['record_id'])
+        if require_uniform and (min(scale) <= 0 or len(set(scale)) != 1):
+            raise ValueError('无法无损展开非均匀缩放的元件')
         for child in host.pop('children'):
             part = decorations.pop(child, None)
             if part is None or part.pop('owner') != host['record_id']:

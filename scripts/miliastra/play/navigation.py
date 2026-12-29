@@ -130,21 +130,49 @@ class Navigation:
             zs.extend((z * CELL_METRES, (z + 1) * CELL_METRES))
         return min(xs), min(zs), max(xs), max(zs)
 
-    def survey(self, origin, cell):
-        """Flood from the spawn; project reachable floors and isolated landing candidates onto XZ."""
+    def survey(self, origin, cell, goals=(), tiles=()):
+        """Preserve the requested spacing around points of interest on very large maps."""
         left, bottom, right, top = self.bounds(origin)
-        ox, oz = ceil((origin[0] - left) / cell), ceil((origin[2] - bottom) / cell)
-        width = ox + 1 + ceil((right - origin[0]) / cell)
-        depth = oz + 1 + ceil((top - origin[2]) / cell)
-        if width * depth > 180000:
-            raise ValueError('导航分析超过 180000 个采样点，请调大 --cell 的米数')
+
+        def extent(step):
+            ox, oz = ceil((origin[0] - left) / step), ceil((origin[2] - bottom) / step)
+            return ox, oz, ox + 1 + ceil((right - origin[0]) / step), oz + 1 + ceil((top - origin[2]) / step)
+
+        ox, oz, width, depth = extent(cell)
+        large = width * depth > 180000 or max(width, depth) > 4096
+        if not large:
+            cells, grid = self._grid(origin, cell, (ox, oz, width, depth))
+        else:
+            step = cell * ceil(max(width, depth) / 128)
+            cells, grid = self._grid(origin, step, extent(step), overview=True)
+        grid.update(requested_cell_m=cell, overview=large, tiles=[], omitted_tiles=0)
+        centers = [origin, *tiles, *goals] if large else list(tiles)
+        codes = {name: i for i, name in enumerate(COLORS)}
+        for center in dict.fromkeys(map(tuple, centers)):
+            if len(grid['tiles']) >= 12:
+                grid['omitted_tiles'] += 1
+                continue
+            route, why = self.path(origin, center, cell=cell) if center != origin else ([origin], 'start')
+            # A detached tile must never seed its own independent reachable area.
+            local, info = self._grid(route[-1] if route else center, cell, (12, 12, 25, 25),
+                                     partial=True, seed=bool(route))
+            info.update(center_m=center, connection=why,
+                        cells_zx=[[codes[local[i, j]] for i in range(25)] for j in range(25)])
+            grid['tiles'].append(info)
+        return cells, grid
+
+    def _grid(self, origin, cell, extent, *, overview=False, partial=False, seed=True):
+        ox, oz, width, depth = extent
         x0, z0 = origin[0] - ox * cell, origin[2] - oz * cell
         y, initial, _ = self.probe(origin[0], origin[2], origin[1], True)
-        queue = deque([(ox, oz, y)]) if y is not None else deque()
-        visited, reached, failures = set(queue), set(), {}
+        queue = deque([(ox, oz, y)]) if y is not None and seed else deque()
+        visited, reached, failures = set(queue), defaultdict(set), {}
+        truncated = False
         while queue:
             i, j, h = queue.popleft()
-            reached.add((i, j))
+            reached[i, j].add(h)
+            if overview:
+                continue  # Sample supports only. Coarse connectivity would hide narrow paths.
             for dx, dz in DIRECTIONS:
                 a, b = i + dx, j + dz
                 if not 0 <= a < width or not 0 <= b < depth or (a, b, h) in visited:
@@ -153,35 +181,56 @@ class Navigation:
                 if dest is None:
                     failures[a, b] = reason
                 elif (a, b, dest[1]) not in visited:
+                    if len(visited) >= 240000:
+                        truncated = True
+                        continue
                     node = (a, b, dest[1])
                     visited.add(node)
-                    if len(visited) > 240000:
-                        raise ValueError('导航楼层过多，请调大 --cell 的米数')
                     queue.append(node)
-        cells = {}
+        cells, layers = {}, defaultdict(lambda: {'reachable': [], 'other': []})
+        other = 'unexplored' if partial or overview or y is None or truncated else 'isolated'
+        remaining = 240000
         for j in range(depth):
             for i in range(width):
-                if (i, j) in reached:
-                    cells[i, j] = 'reachable'
-                    continue
                 x, z = x0 + i * cell, z0 + j * cell
-                # Check the reference floor first. A wall top must not hide a blocked doorway.
-                other, why, _ = self.probe(x, z, y if y is not None else origin[1])
-                if why == 'gap':
-                    levels = {p[1][1] for p in self.candidates(x, z) if p[3] and not p[6]}
-                    land = self.ground.land.get((floor(x / CELL_METRES), floor(z / CELL_METRES)))
-                    if land:
-                        levels.add(land['top_m'])
-                    for level in sorted(levels):
-                        other, why, _ = self.probe(x, z, level)
-                        if other is not None or why == 'unknown':
-                            break
-                cells[i, j] = ('isolated' if y is not None else 'unexplored') if other is not None else failures.get((i, j), why)
+                known = reached.get((i, j), set())
+                pos = j * width + i
+                for h in known:
+                    layers[h]['reachable'].append(pos)
+                # Keep the reference-height diagnostics even if a wall has a walkable top.
+                ref = y if y is not None else origin[1]
+                level, why = (None, 'clear') if known else self.probe(x, z, ref)[:2]
+                levels = {p[1][1] for p in self.candidates(x, z) if p[3] and not p[6]
+                          and p[0][0] <= x <= p[1][0] and p[0][2] <= z <= p[1][2]}
+                land = self.ground.land.get((floor(x / CELL_METRES), floor(z / CELL_METRES)))
+                if land:
+                    levels.add(land['top_m'])
+                found = set() if level is None else {level}
+                for h in sorted(levels - known - found):
+                    if remaining <= 0:
+                        truncated = True
+                        break
+                    remaining -= 1
+                    floor_y, reason, _ = self.probe(x, z, h)
+                    if floor_y is not None:
+                        found.add(floor_y)
+                    elif reason == 'unknown' and why == 'gap':
+                        why = reason
+                for h in found - known:
+                    layers[h]['other'].append(pos)
+                if known:
+                    cells[i, j] = 'reachable'
+                elif level is not None or (why == 'gap' and found):
+                    cells[i, j] = other
+                else:
+                    cells[i, j] = failures.get((i, j), why)
         return cells, dict(width=width, depth=depth, cell_m=cell, min_xz_m=[x0, z0], start=initial,
-                           sampled_floors=len(visited), counts=dict(Counter(cells.values())), colors=COLORS)
+                           sampled_floors=len(visited), counts=dict(Counter(cells.values())), colors=COLORS,
+                           truncated=truncated, other=other,
+                           layers=[dict(y_m=h, **layers[h]) for h in sorted(layers)])
 
 
-def analyse(source, out, start=None, goals=None, cell=.5):
+def analyse(source, out, start=None, goals=None, cell=.5, tiles=None):
     """Check the initial world state with client scripts disabled, without editing the GIL."""
     from PIL import Image, ImageDraw
     from miliastra.play.world import World
@@ -196,8 +245,10 @@ def analyse(source, out, start=None, goals=None, cell=.5):
         (p['name'], p['pos']) for p in world.points.values() if tuple(p['pos']) != origin]
     if not all(len(p) == 3 and all(map(isfinite, p)) for p in [origin, *(pt for _, pt in points)]):
         raise ValueError('导航位置需要三个有限数值')
+    if tiles and (len(tiles) > 11 or not all(len(p) == 3 and all(map(isfinite, p)) for p in tiles)):
+        raise ValueError('--tile 最多指定 11 组有限的 X Y Z 坐标')
     nav = Navigation(Ground(world))
-    cells, grid = nav.survey(origin, cell)
+    cells, grid = nav.survey(origin, cell, [p for _, p in points], tiles or ())
     w, d = grid['width'], grid['depth']
     x0, z0 = grid['min_xz_m']
     scale = max(1, min(12, 1400 // max(w, d)))
@@ -207,7 +258,7 @@ def analyse(source, out, start=None, goals=None, cell=.5):
         draw.rectangle((i * scale, j * scale, (i + 1) * scale - 1, (j + 1) * scale - 1), COLORS[color])
 
     def pixel(point):
-        return ((point[0] - x0) / cell + .5) * scale, ((point[2] - z0) / cell + .5) * scale
+        return ((point[0] - x0) / grid['cell_m'] + .5) * scale, ((point[2] - z0) / grid['cell_m'] + .5) * scale
 
     targets = []
     for label, point in points:
@@ -236,5 +287,7 @@ def analyse(source, out, start=None, goals=None, cell=.5):
         data = json.dumps(report, ensure_ascii=False, separators=(',', ':')).replace('<', r'\u003c')
         (stage / 'navigation.html').write_text(view.decode('utf-8').replace('__NAVIGATION_DATA__', data),
                                                encoding='utf-8', newline='\n')
-        return finish(stage, {str(path): sha(raw), str(template): sha(view)}, kind='scene-navigation', grid=grid,
+        return finish(stage, {str(path): sha(raw), str(template): sha(view)}, kind='scene-navigation',
+                      grid={k: v for k, v in grid.items() if k not in ('tiles', 'layers')},
+                      tiles=len(grid['tiles']), layers=len(grid['layers']),
                       targets=[{k: v for k, v in t.items() if k != 'path_m'} for t in targets])
