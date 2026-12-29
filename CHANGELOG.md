@@ -8,6 +8,8 @@
 - 节点查询显示 832 种节点与资料的核对结果。可使用启用的镜像存档模板编译事件，玩家通知须复用同一关卡已有的结构体绑定。[动态端口](references/gil/dynamic-nodes.md)
 - [资源目录](references/platform/resource-catalogue.md) 可对照模型测量尺寸与目录值，核实 7.3 音效编号，区分界面特效与场景特效。
 - 搜索电梯等玩法可联查规则与[可运行示例](samples/worked-examples/README.md)。预检会对接线、资源引用、运动器和容量问题给出修改建议。[资料核对](docs/contributing/platform-maintenance.md)
+- 查询沿用工程版本、模式和资源目录。CLI 和 MCP 支持跨类型搜索，节点会标明是否有编译签名。平台限制、插件预算和验证结果可分别查看。[工程设置](references/platform/platform-profiles.md)
+- 离线测试、网页试玩和原生玩法模拟共用点击命中规则。交付时核对试玩用例和最终关卡，避免遮挡按钮或旧用例造成误判。
 
 - 平台文档、Lua、节点和资源默认查 7.3。补齐 182 篇离线说明，按 7.3 资料核对旧条目、角色编号和节点容量。指定旧版仍可回查，旧资源注明实际来源。[版本与依据](references/platform/platform-profiles.md)
 - 新建关卡默认使用 7.3 国际服 Windows 样本的版本字段，续改已有存档保留原字段。[核对范围](references/gil/native-authoring.md)

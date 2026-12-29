@@ -428,6 +428,7 @@ scripts/package_release.py
 scripts/pixel-blocks.json
 scripts/pixel_to_lua.py
 scripts/platform-sources.json
+scripts/platform_limits.py
 scripts/platform_maintenance.py
 scripts/platform_native.py
 scripts/platform_profiles.py
@@ -447,6 +448,7 @@ scripts/production_core.py
 scripts/production_runtime.lua
 scripts/project_diagnosis.py
 scripts/project_index.py
+scripts/project_target.py
 scripts/protocol_codegen.py
 scripts/protocol_types.py
 scripts/qianxing.py
@@ -525,11 +527,13 @@ scripts/test_scene_target.py
 scripts/test_scene_terrain.py
 scripts/test_storage_history.py
 scripts/test_task_search.py
+scripts/test_tool_consistency.py
 scripts/test_ui_gia.py
 scripts/test_upstream_tools.py
 scripts/test_worked_examples.py
 scripts/validation-contract.json
 scripts/validation_evidence.py
+scripts/verification.py
 site/build.py
 site/icons/apple-touch-icon.png
 site/icons/favicon-48.png

@@ -11,7 +11,7 @@ SOURCES={'level_capacity':['mhn9vpia00qc'],
  'player_notification':['mhb4giryqciu'],'mirror_archive':['mhsqkq95pkk2']}
 CAPACITY={'players':'level_players','factions':'level_factions',
           'spawn_points':'level_spawn_points','revive_points':'level_revive_points'}
-OUTLINE_CHARACTERS=2166
+from platform_limits import OUTLINE_CHARACTERS
 NOTIFICATION_TYPES={'guid','int','bool','float','string','faction','vector3','component_id','config_id'}
 NOTIFICATION_BLOCKED={'entity','player_credential','struct','dict'}
 

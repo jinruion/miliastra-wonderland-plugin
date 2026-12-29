@@ -132,7 +132,7 @@ SUITES = {
     "test_client_types test_chinese_lookup": ("miliastra/client/luals.py", "miliastra/client/check.py"),
     "test_chinese_lookup": ("knowledge*", "platform-sources.json", "capabilit*"),
     "test_platform_maintenance": (
-        "platform_maintenance.py", "official-guide-digests.json", "platform-sources.json", "editor_comparison.py",
+        "platform_maintenance.py", "official-guide-digests.json", "platform_schema.py", "knowledge-sources.json", "platform-sources.json", "editor_comparison.py",
         "check_editor_samples.py", "check_*_sources.py", "knowledge*.py", "node-review.json", "native-nodes.json",
     ),
     "test_resource_evidence test_platform_maintenance": (
@@ -157,6 +157,13 @@ SUITES = {
         "resource_catalogue.py", "miliastra/native/lint.py", "miliastra/native/core.py",
     ),
     "test_task_search": ("task_search.py", "platform_profiles.py", "platform-sources.json"),
+    "test_tool_consistency": (
+        "project_target.py", "verification.py", "platform_limits.py", "capability_layers.py",
+        "knowledge*", "node_contracts.py", "resource_catalogue.py", "lua_host.mjs",
+        "resource-evidence.json", "node-review.json", "official-guide-digests.json", "platform_schema.py",
+        "miliastra/client/runtime/session.mjs", "miliastra/client/runtime/layout.mjs",
+        "miliastra/client/browser_worker.mjs",
+    ),
     "test_platform_consistency": (
         "platform*.py", "platform-sources.json", "knowledge*", "capabilit*", "node_contracts.py",
         "node-contracts.json", "native-nodes.json", "resource_catalogue.py", "qianxing.py",

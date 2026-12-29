@@ -12,7 +12,6 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, Stri
 from authoring_io import DiagnosticError, PLUGIN, read_json
 from miliastra.mcp.bridge import BUILTIN_OPERATIONS
 from runtime_policy import REQUIREMENTS
-from platform_version import DEFAULT_VERSION
 
 
 READ_ONLY = types.ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
@@ -27,6 +26,7 @@ OptionalInputChecksum = Annotated[
 SpecChecksum = Annotated[str, Field(description='spec 文件的 SHA-256 校验值，用 64 个小写十六进制字符。')]
 OptionalSpecChecksum = Annotated[str | None, Field(description='spec 文件的 SHA-256 校验值。')]
 TargetVersion = Annotated[str, Field(description='要查阅或面向的千星奇域版本。')]
+LookupVersion = Annotated[str | None, Field(description='省略时沿用已绑定的工程版本，无工程时采用随包默认版本。')]
 TargetMode = Annotated[str, Field(description='目标模式，可用 classic 或 beyond。')]
 OutputDirectory = Annotated[str, Field(description='已授权输出目录下的新目录名或绝对路径。')]
 AssetRender = Annotated[bool, Field(description='运行本次生成的挂载 Lua，把素材实际绘制的画面直接返回对话。')]
@@ -84,15 +84,14 @@ def server(bridge):
             args = {k: v for k, v in args.items() if v is not None}
             roots = ()
             roots_error = None
-            needs_workspace = operation == 'doctor' or operation not in BUILTIN_OPERATIONS or 'catalogue' in args
-            if needs_workspace and not bridge.project and ctx.session.check_client_capability(
+            if not bridge.project and ctx.session.check_client_capability(
                     types.ClientCapabilities(roots=types.RootsCapability())):
                 try:
                     listed = await asyncio.wait_for(ctx.session.list_roots(), 5)
                     roots = tuple(str(root.uri) for root in listed.roots)
                 except (MCPError, TimeoutError) as exc:
                     unsupported = isinstance(exc, MCPError) and exc.code == types.METHOD_NOT_FOUND
-                    if operation != 'doctor' and not unsupported:
+                    if operation not in BUILTIN_OPERATIONS and not unsupported:
                         raise DiagnosticError('mcp.roots_unavailable', '无法读取客户端的工程目录。请重新打开并授权实际工程目录后重试。',
                                               phase=operation, detail=str(exc) or 'Roots request timed out') from exc
                     roots_error = str(exc) or 'Roots request timed out'
@@ -109,7 +108,7 @@ def server(bridge):
     async def api_lookup(
         symbol: Annotated[str, Field(description='API 正式名称、英文片段或中文用途。')],
         ctx: Context,
-        version: TargetVersion = DEFAULT_VERSION,
+        version: LookupVersion = None,
     ) -> dict[str, Any]:
         """查客户端 Lua API 签名。已核对的成员给出官方用法、章节和来源版本。"""
         return await call('api_lookup',ctx,symbol=symbol,version=version)
@@ -137,14 +136,14 @@ def server(bridge):
     async def docs_search(
         query: Annotated[str, Field(description='中文提问、术语、文档 ID 或奇匠学院文章链接。')],
         ctx: Context,
-        version: TargetVersion = DEFAULT_VERSION,
+        version: LookupVersion = None,
     ) -> dict[str, Any]:
         """查询规则要点及官方链接。电梯等任务还会返回关联章节和示例。index_only 表示需核对原文，无法访问时说明未查到规则依据。"""
         return await call('docs_search',ctx,version=version,query=query)
     @app.tool(structured_output=True, annotations=READ_ONLY)
     async def nodes_lookup(
         ctx: Context,
-        version: TargetVersion = DEFAULT_VERSION,
+        version: LookupVersion = None,
         query: Annotated[str, Field(description='节点名称、调用名称或端口关键词。留空列出节点。')] = '',
         scope: Annotated[str, Field(description='节点作用域，all 为全部，client 为客户端，server 为服务端。')] = 'all',
         limit: Annotated[StrictInt, Field(description='最多返回的节点数，范围 1 到 100。')] = 20,
@@ -181,15 +180,15 @@ def server(bridge):
     @app.tool(structured_output=True, annotations=READ_ONLY)
     async def resources_lookup(
         ctx: Context,
-        version: TargetVersion = DEFAULT_VERSION,
+        version: LookupVersion = None,
         query: Annotated[str, Field(description='资源名称、编号或分类关键词。')] = '',
-        mode: Annotated[Literal['classic', 'beyond'] | None, Field(description='按经典或超限模式筛选，默认查两种模式。')] = None,
+        mode: Annotated[Literal['classic', 'beyond'] | None, Field(description='按经典或超限模式筛选，默认沿用工程模式，无工程时查两种模式。')] = None,
         limit: Annotated[int, Field(description='最多返回的资源数，范围 1 到 100。')] = 20,
         catalogue: Annotated[str | None, Field(description='补充查询的本地资源目录 JSON 路径。')] = None,
         catalogue_sha256: Annotated[str | None, Field(description='catalogue 文件的 SHA-256 校验值。')] = None,
         resource_type: Annotated[str | None, Field(description='资源类型，例如 model、sound、effect、ui_effect、icon 或 image。')] = None,
     ) -> dict[str, Any]:
-        """按目标版本查询模型、角色、模板、音效或特效。默认查模型，省略模式时不筛选经典或超限。"""
+        """按目标版本查询模型、角色、模板、音效或特效。不指定类型时跨类别检索，省略模式时沿用工程设置。"""
         return await call('resources_lookup',ctx,version=version,query=query,mode=mode,limit=limit,
                           catalogue=catalogue,catalogue_sha256=catalogue_sha256,resource_type=resource_type)
     @app.tool(structured_output=True, annotations=READ_ONLY)

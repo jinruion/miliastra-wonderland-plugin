@@ -86,6 +86,9 @@ def verify(root,rebuild=False,portable=False,trusted_inputs_sha256=None,*,artifa
                 differences=[name for name in artifacts if not(target/name).is_file()or (root/name).read_bytes()!=(target/name).read_bytes()];count=len(artifacts)
                 result['comparison_scope']='legacy_suffixes'
             result.update(rebuild='failed'if differences else'passed',rebuild_artifacts=count,rebuild_differences=differences,passed=not differences)
+    from verification import validation
+    result['validation'] = validation(report, digest=checksums.get('level.gil') if result['artifact_check'] == 'passed' else None,
+                                      integrity='passed' if result['passed'] else 'failed')
     return result
 def main(argv=None):
     p=argparse.ArgumentParser();p.add_argument('output');p.add_argument('--rebuild',action='store_true');p.add_argument('--portable',action='store_true');p.add_argument('--artifacts-only',action='store_true');p.add_argument('--trusted-inputs-sha256');p.add_argument('--out');a=p.parse_args(argv);r=verify(a.output,a.rebuild,a.portable,a.trusted_inputs_sha256,artifacts_only=a.artifacts_only)

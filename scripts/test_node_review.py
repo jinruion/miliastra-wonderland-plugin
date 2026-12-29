@@ -88,6 +88,21 @@ class NodeReviewTests(unittest.TestCase):
         self.assertNotIn('signature', only)
         self.assertNotIn('table_only_nodes', catalog('200302', 'server'))
 
+    def test_equal_titles_keep_callable_status_independent_of_document_match(self):
+        title = nodes()[200302]['zh']
+        result = catalog(title, 'client', limit=1)
+        self.assertEqual(result['matches'], 2)
+        compiled, = result['nodes']
+        self.assertEqual(compiled['type_id'], 200110)
+        self.assertIn('generate', compiled['actions'])
+        self.assertEqual(compiled['port_review']['status'], 'conflict')
+        native, = result['table_only_nodes']
+        self.assertEqual(native['type_id'], 200302)
+        self.assertEqual(native['actions'], ['query'])
+        self.assertEqual(native['port_review']['status'], 'matched')
+        self.assertNotIn('signature', native)
+        self.assertEqual(catalog('２００３０２', 'client')['nodes'][0]['port_evidence'], native['port_evidence'])
+
     def test_graph_code_separates_usage_from_automatic_evidence_and_binds_sources(self):
         code = ('"""\ngraph_id: example\ngraph_type: server\ngraph_name: Example\n"""\n'
                 'class Example:\n'

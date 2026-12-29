@@ -13,7 +13,7 @@ python scripts/qianxing.py docs diff --from 7.2 --to 7.3
 python scripts/qianxing.py platform profile --mode classic
 ```
 
-资料查询和配置检查默认面向 7.3。查历史依据时可显式选择 7.1 或 7.2。模式为 `classic`（经典）或 `beyond`（超限）。`search` 先匹配空格分隔的词，全角拉丁字母和数字可按半角形式匹配。未命中时，再按中文词片、标题匹配和相关度查找。`--limit` 接受 1 至 100。凭结果中的文档 ID 或官方文章链接再次调用 `docs_search`，可直接定位同一版本的条目。`show` 返回索引条目与可用的随包说明。`diff` 比较原文校验值。若两版对应的镜像正文逐字相同，归入 `unchanged`。指定 `--id` 时另列出两侧可读文本的差异，新增说明不等于平台规则改变。
+资料查询优先使用工程版本，无工程时默认面向 7.3。查历史依据时可显式选择 7.1 或 7.2。模式为 `classic`（经典）或 `beyond`（超限）。`search` 先匹配空格分隔的词，全角拉丁字母和数字可按半角形式匹配。未命中时，再按中文词片、标题匹配和相关度查找。`--limit` 接受 1 至 100。凭结果中的文档 ID 或官方文章链接再次调用 `docs_search`，可直接定位同一版本的条目。`show` 返回索引条目与可用的随包说明。`diff` 比较原文校验值。若两版对应的镜像正文逐字相同，归入 `unchanged`。指定 `--id` 时另列出两侧可读文本的差异，新增说明不等于平台规则改变。
 
 `scripts/platform-sources.json` 记录文档 ID、来源类型、官方链接、原文校验值及所需技术事实。资料沿 `base` 逐级回溯，取最近版本的声明；结果提供 `requested_version`、`source_version` 和 `inherited`。`path` 和 `sha256` 对应随包索引，`source_sha256` 对应登记的原文。
 
@@ -162,3 +162,23 @@ python scripts/qianxing.py capabilities --platform 7.2 --mode classic --evidence
 反例：players 改为 17、characters 改为 3000、成员 type 改为 player_credential、initializes_on_enter 改为 false，均不通过。
 
 7.3 新增的节点（玩家昵称、好友存档凭证、镜像存档、物件模型参数等）可以查询、编译和审计。镜像存档获取时可按已启用的镜像模板生成。请求向玩家发送通知、玩家通知获取时分别要求同一关卡有同类型、同结构体的可用绑定，见[动态端口](../gil/dynamic-nodes.md)。Graph Code 只认当前名称，写了改名前的旧名时，报错会列出相近的现名。
+
+## 继承工程目标
+
+从工程目录运行 `python scripts/qianxing.py doctor` 查看 `project_target`。MCP 使用已授权的单一工程目录。CLI 可在查询命令后加 `--project 目录`。先查根目录，再查交付物的 `source/`，识别游戏描述、场景和关卡配置。外部场景和资源目录按声明文件所在目录解析。新生成的工程会保留引用的资源目录和已核对的来源。
+
+显式版本、模式和目录优先。跨版本查询不沿用原版本的补充目录。原工程版本明确为空时，查询须指定版本。查询不会更改关卡。多工程未选定时，应先明确工程或版本。
+
+```sh
+python scripts/qianxing.py resources search 金币 --project my-game
+python scripts/qianxing.py nodes 请求玩家昵称 --project my-game
+python scripts/qianxing.py platform profile --project my-game --usage counts.json
+```
+
+用量文件可写成 `{"controls_per_group":980,"terrain_cells":900,"parts_per_element":850}`。每个数字按对应范围统计，例如单组控件数、场景总地块数、单个元件零件数。返回的 `limit_registry` 按官方限制、已观察限制和插件预算分组。没有可复核的实测上限时 `observed` 留空。限制未知时返回 `not_checked`。999 是元件拆分预算，不能据此推断平台上限。
+
+## 能力和验证
+
+`capabilities` 的 `actions` 表按模块区分查询、生成、修改、模拟、预览和实机能力。具体覆盖范围见 CLI 的 `layers`。能力表只说明工具提供什么操作。交付时查看清单的 `validation`，分别核对生成、完整性、Lua 模拟、原生玩法模拟、浏览器、编辑器、实机和用户验收。旧字段保留供兼容，未经核实的成功声明列在 `unverified_claims`。
+
+按名称点击时，界面测试、网页演示和原生玩法模拟都要找到画布内可命中的位置。测试固定坐标时使用 `tap`。界面用例和脚本挂载会与本次 GIL 绑定，生成试玩页后仍需在浏览器中自测。

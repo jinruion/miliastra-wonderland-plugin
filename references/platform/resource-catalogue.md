@@ -1,6 +1,6 @@
 # 平台资源目录
 
-查询默认使用 7.3。内置的 [经典模式角色编号一览](https://act.mihoyo.com/ys/ugc/tutorial/detail/mh4imrrhzdzi) 已与 7.3 镜像逐行核对，共 128 个编号，包含达妮卡和安娜丝塔夏。每项保留来源链接、镜像提交、资料摘要和行号。要复查旧工程可显式指定版本，资源合同仍须写明版本和模式。
+查询沿用工程版本，未绑定时使用 7.3。内置的 [经典模式角色编号一览](https://act.mihoyo.com/ys/ugc/tutorial/detail/mh4imrrhzdzi) 已与 7.3 镜像逐行核对，共 128 个编号，包含达妮卡和安娜丝塔夏。每项保留来源链接、镜像提交、资料摘要和行号。要复查旧工程可显式指定版本，资源合同仍须写明版本和模式。
 
 `requested_version` 表示查询目标，`source_version` 表示条目来源版本，`applicability` 区分文档、项目声明、历史观察和未知版本候选。`matches_by_source_version` 按来源版本统计所有命中项，不受 `--limit` 影响。来源版本未知时统计在 `unknown` 下。游戏内验证状态单独记录。
 
@@ -13,6 +13,8 @@ python scripts/qianxing.py resources check uses.json --out resource-report.json
 `search` 按名称、ID、类型或类别匹配。纯数字查询按完整 ID 匹配，全角数字也可输入。支持 `--type` 和 `--mode` 过滤，可多次传 `--catalogue custom.json` 追加项目目录。`check` 的输出文件必须是新路径，来源文件均只读。
 
 ## 查询音效、特效和界面图片
+
+CLI 和 MCP 省略类型时一起查角色、模型、图片、音效、特效和补充目录，默认显示前 20 条。按编号精确查找，按名称查找时可用空格分词。先看 `matches_by_type` 和 `matches_by_source_version` 判断是否需要缩小范围。工程模式会筛掉另一模式专用的资源。要查经典模式角色，可传 `--mode classic`。
 
 用 `resources_lookup` 查音效时设 `resource_type="sound"`，查特效时设 `resource_type="effect"`，查界面图片资源时设 `resource_type="image"`。查询词可用空格分隔，例如「界面音效 按钮点击」「循环特效 光环」或「金币」。
 

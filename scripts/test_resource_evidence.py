@@ -19,6 +19,47 @@ class ResourceEvidenceTests(unittest.TestCase):
         self.assertEqual(previous['matches'], 1997)
         self.assertFalse(any('identity_evidence' in r for r in previous['resources']))
 
+    def test_mixed_search_keeps_distinct_bindings_before_pagination(self):
+        icons = search(query='１００００６', limit=1)
+        self.assertEqual(icons['matches_by_type'], {'icon': 1, 'image': 1})
+        self.assertEqual(icons['matches_by_source_version'], {'7.1': 1, '7.3': 1})
+        self.assertEqual([row['type'] for row in icons['resources']], ['icon'])
+        self.assertEqual(search('7.2', '100006')['matches_by_type'], {'image': 1})
+        effects = search(query='10001003')
+        self.assertEqual(effects['matches_by_type'], {'effect': 1, 'ui_effect': 1})
+        self.assertEqual(effects['matches_by_source_version'], {'7.1': 1, 'unknown': 1})
+        sound, = search(query='51097')['resources']
+        self.assertEqual(sound['identity_evidence']['source_version'], '7.3')
+        model, = search(query='20001035')['resources']
+        self.assertEqual(model['bounds']['size_m'], [10.5754, 6.9319, 10.584])
+
+    def test_project_image_override_keeps_the_same_numbered_icon(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from authoring_io import sha_file, write_json
+        from project_target import discover, resolve_target
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / 'source.txt'
+            source.write_bytes(b'local')
+            row = {'type': 'image', 'id': 100006, 'name': '自制面板', 'mode': 'classic',
+                   'dimensions': [20, 30], 'dependencies': [],
+                   'source': {'path': source.name, 'sha256': sha_file(source), 'line': 1}}
+            write_json(root / 'extra.json', {'schema': 2, 'version': '7.3', 'resources': [row]})
+            write_json(root / 'scene.json', {'schema': 1, 'version': '7.3', 'mode': 'classic',
+                                             'catalogues': ['extra.json']})
+            project = discover(root)
+            result = search(query='100006', **resolve_target(project))
+            by_type = {row['type']: row for row in result['resources']}
+            self.assertEqual(result['matches_by_type'], {'image': 1, 'icon': 1})
+            self.assertEqual(by_type['image']['name'], '自制面板')
+            self.assertNotIn('layout_advice', by_type['image'])
+            self.assertEqual(by_type['icon']['applicability'], 'field_binding_only')
+            previous = search(query='100006', **resolve_target(project, version='7.2'))
+            self.assertEqual(previous['matches_by_type'], {'image': 1})
+            self.assertEqual(previous['resources'][0]['source_version'], '7.1')
+
     def test_changed_sources_require_reverification(self):
         rows = search('7.2', resource_type='sound')['resources']
         rows[0]['name'] += '!'

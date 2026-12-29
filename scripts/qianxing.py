@@ -3,6 +3,7 @@ from pathlib import Path
 import argparse,json,subprocess,sys
 from importlib import import_module
 from authoring_io import missing_input
+from project_target import add_project, arguments, discover
 from capability_index import TASK_ENTRYPOINTS, route
 
 DELEGATED = {
@@ -111,6 +112,8 @@ def command_parser():
         help='核对 --evidence 用的开发测试目录',
     )
     capability.add_argument('--platform');capability.add_argument('--mode',choices=['classic','beyond'])
+    for parser in (find, search, capability, doctor_parser):
+        add_project(parser)
     return p, sub.choices
 
 
@@ -133,9 +136,16 @@ def main(argv=None):
         a=p.parse_args(argv)
         if a.command in ('doctor','capabilities'):
             from capabilities import doctor,capabilities
+            context = discover(a.project)
+            if a.command == 'capabilities' and context['source']:
+                a.platform = a.platform or context['version']
+                a.mode = a.mode or context['mode']
             value = doctor(a.compare) if a.command == 'doctor' else capabilities(
                 a.evidence, tests_root=a.tests_root, platform=a.platform, mode=a.mode,
             )
+            value['project_target'] = context
+            if a.command == 'doctor':
+                value['platform_target_version'] = context['version']
             if a.command == 'doctor' and a.trial:
                 from game_draft import trial
                 from miliastra.mcp.workspace import directory
@@ -146,11 +156,11 @@ def main(argv=None):
             if a.summary:value=produce_summary(value)
         elif a.command=='api':
             from knowledge import search_api_text
-            value=search_api_text(a.query,a.limit,version=a.version)
+            value=search_api_text(a.query,a.limit,version=arguments(a)['version'])
         elif a.command=='plan':value=route(a.kind,a.interface,a.multiplayer,a.format,a.task_mode,a.target_domain)
         elif a.command=='nodes':
             from node_contracts import catalog
-            value=catalog(a.query,a.scope,a.limit,version=a.version)
+            value=catalog(a.query,a.scope,a.limit,version=arguments(a)['version'])
         elif a.command=='build':
             from node_build import build
             value=build(a.spec,a.out,gia_only=True)

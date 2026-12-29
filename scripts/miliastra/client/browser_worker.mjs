@@ -1,13 +1,12 @@
 // Local-only worker: the plugin's client runtime, packed into the page by browser.py.
 // Project data goes to the Lua VM, never to JavaScript's module loader.
-let Session, normalizeCase, layers, apply, drawPaint, game, play, timer, lastPaint, tick, demo, recording, wasm, surface
+let Session, normalizeCase, drawPaint, game, play, timer, lastPaint, tick, demo, recording, wasm, surface
 let paused = false, scripts, reported = 0, actionCount = 0
 
 async function load(runtime) {
   wasm = Uint8Array.from(atob(runtime.wasm), c => c.charCodeAt(0))
   return loadPacked(runtime, async urls => {
     ({Session, normalizeCase} = await import(urls.get('session.mjs')));
-    ({layers, apply} = await import(urls.get('layout.mjs')));
     ({drawPaint} = await import(urls.get('canvas.mjs')))
   })
 }
@@ -15,20 +14,7 @@ async function load(runtime) {
 async function fresh() {
   play = new Session({wasm, project: game.project, scripts: scripts || game.scripts})
   await play.start(game.case.language)
-  // A click by name must land on a real point of that control, through what covers it.
-  play.clickAt = name => {
-    const rt = play.rt
-    for (const row of layers(rt)) {
-      if (row.control.v.name !== name || !row.visible) continue
-      for (const [u, v] of [[.5, .5], [.2, .5], [.8, .5], [.5, .2], [.5, .8]]) {
-        const {x, y} = apply(row.matrix, row.box.left + row.box.width * u, row.box.bottom + row.box.height * v)
-        if (x < 0 || x > rt.width || y < 0 || y > rt.height || rt.hit(x, y).control !== row.control) continue
-        if (demo) postMessage({type: 'point', x, y})
-        return play.pointer('click', x, y, {record: false})
-      }
-    }
-    throw new Error('Click target could not be reached')
-  }
+  play.onClickPoint = ({x, y}) => { if (demo) postMessage({type: 'point', x, y}) }
   tick = 0
   lastPaint = null
   paused = false
@@ -77,9 +63,7 @@ function draw() {
 function playDue() {
   while (demo.events.length && demo.events[0].t <= tick * demo.dt + 1e-9) {
     const event = demo.events.shift(), {kind, payload: p} = event
-    if (kind === 'click') play.clickAt(p.name)
-    else if (kind === 'pointer') play.pointer(p.type, p.x, p.y, {record: false})
-    else play.apply(event)
+    play.apply(event)
     if (kind === 'pointer' && ['down', 'click'].includes(p.type)) postMessage({type: 'point', x: p.x, y: p.y})
   }
 }

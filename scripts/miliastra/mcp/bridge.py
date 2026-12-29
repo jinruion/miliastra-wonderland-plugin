@@ -1,5 +1,6 @@
 """Fixed operations shared by local MCP and CLI; no arbitrary command tool."""
 from contextlib import nullcontext
+from project_target import LOOKUPS, discover, resolve_target
 from pathlib import Path
 import argparse,asyncio,json,os,re,sys,tempfile,math
 from authoring_io import commit_output,input_failure,DiagnosticError,PLUGIN,sha_file,schema,read_json,write_json,missing_input,require_new_output
@@ -155,6 +156,20 @@ class Bridge:
         if operation not in OPERATIONS:raise ValueError('Unknown bridge operation')
         required=OPERATIONS[operation]
         schema(arguments,required+OPTIONAL_FIELDS.get(operation,()),required)
+        # Resolve only a single authorized root. Pass catalogue paths to the same
+        # bounded worker as explicit inputs, never follow them in the server.
+        inherited = []
+        if operation in LOOKUPS:
+            workspace = project_context(self.project, self.output_root, roots, arguments)
+            if workspace['project_root']:
+                target = resolve_target(discover(workspace['project_root']), arguments.get('version'),
+                                        arguments.get('mode'))
+                arguments = {**arguments, 'version': target['version']}
+                if operation == 'resources_lookup':
+                    if target['mode']:
+                        arguments['mode'] = target['mode']
+                    if 'catalogue' not in arguments:
+                        inherited = target['catalogues']
         if operation == 'nodes_lookup':
             from node_contracts import catalog
 
@@ -171,8 +186,8 @@ class Bridge:
                     **{key: result[key] for key in ('error', 'diagnostics') if key in result}}
         args=dict(arguments);bound={};input_hashes={}
         automatic=operation in READ_FILE_OPERATIONS
-        builtin = operation in BUILTIN_OPERATIONS and 'catalogue' not in args
-        context = project_context(self.project, self.output_root, roots, {} if operation == 'doctor' else args) if not builtin or operation == 'doctor' else {}
+        builtin = operation in BUILTIN_OPERATIONS and 'catalogue' not in args and not inherited
+        context = project_context(self.project, self.output_root, roots, {} if operation == 'doctor' else args) if not builtin or operation in ('doctor', 'capabilities') else {}
         project = Path(context['project_root']) if not builtin and context['project_root'] else None
         output_root = Path(context['output_root']) if not builtin and context['output_root'] else None
         project_required = not builtin and project is None
@@ -243,6 +258,12 @@ class Bridge:
             elif 'recording_sha256' in args or args.get('compare'):
                 raise ValueError('需要提供 recording 文件。')
         if operation=='resources_lookup':
+            if inherited:
+                args['catalogues'] = []
+                for name in inherited:
+                    path = self.path(name, project, output_root)
+                    bound[str(path)] = sha_file(path)
+                    args['catalogues'].append(str(path))
             limit=args.get('limit',20)
             if type(limit) is not int or not 1<=limit<=100:
                 raise ValueError('Resource lookup limit must be from 1 to 100')
@@ -362,6 +383,10 @@ class Bridge:
                 from miliastra.mcp.workspace import creation_route
                 result['project_context'] = context
                 result['creation'] = creation_route(result, context, **args)
+            if operation in ('doctor', 'capabilities') and context['project_root']:
+                target = discover(context['project_root'])
+                result['project_target'] = target
+                result['platform_target_version'] = target['version']
             if operation == 'client_check' and len(result.get('scripts', [])) == 1:
                 script = result['scripts'][0]
                 if script['status'] in ('passed', 'not_checked'):

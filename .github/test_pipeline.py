@@ -194,7 +194,7 @@ class CiPlan(unittest.TestCase):
                                                       "test_creator_journeys", "test_game_versions", "test_game_existing"},
             "scripts/miliastra/storage.py": {"test_storage_history"},
             "scripts/miliastra/client/draw.py": {"test_playtest", "test_release_behaviors", "test_client_types"},
-            "scripts/miliastra/client/runtime/layout.mjs": {"test_playtest", "test_release_behaviors", "test_client_types"},
+            "scripts/miliastra/client/runtime/layout.mjs": {"test_tool_consistency", "test_playtest", "test_release_behaviors", "test_client_types"},
             "samples/creator-demos/moon/moon.lua": {"test_mcp_native_workflow", "test_release_behaviors"},
             "samples/screen-button/main.lua": {"test_playtest"},
             ".github/dsh_acceptance.py": {"test_agent_protocols"},

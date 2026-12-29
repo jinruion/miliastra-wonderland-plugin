@@ -16,7 +16,7 @@
 
 同类节点的具体泛型、结构体绑定、输入输出类型、变参数量和引脚索引必须一致。自定义信号及结构体相关定义共同扫描编号，核对各通信角色的声明、实例和注册关系。不能只验证连线目标节点存在。
 
-用 `python scripts/qianxing.py nodes 打印字符串 --scope server` 或 MCP 的 `nodes_lookup` 查看 `coverage` 和每项的 `port_review`。也可直接查类型编号。仅在底表中出现的类型单列于 `table_only_nodes`，不提供调用签名。Graph Code 检查和构建报告的 `node_reviews` 按实际引用的函数和事件列出对照结果。
+用 `python scripts/qianxing.py nodes 打印字符串 --scope server` 或 MCP 的 `nodes_lookup` 查看 `coverage` 和每项的 `port_review`。也可直接查类型编号。只提供原生定义的类型在 `nodes` 中标为 `actions: ["query"]`，不提供调用签名。7.3 精确命中时也会列在 `table_only_nodes` 中。Graph Code 检查和构建报告的 `node_reviews` 按实际引用的函数和事件列出对照结果。
 
 7.3 的 226 篇资料中有 33 篇节点表，共 1,311 个章节。按节点类别和整张表中出现的节点名确定可能的图类型，再逐项核对可见值端口的方向、数量、顺序、名称和类型。多个章节只有指向同一节点且声明一致时才能合并。832 种原生节点中，649 种完全匹配（78.00%），154 种证据不全，6 种无法唯一定位，5 种有差异，18 种未匹配。
 

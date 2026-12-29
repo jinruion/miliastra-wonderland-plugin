@@ -32,6 +32,26 @@ class MaintenanceTests(unittest.TestCase):
             for name in ('text', 'headings'):
                 self.assertRegex(row[name], r'^[a-f0-9]{64}$')
 
+    def test_snapshot_tracks_guide_node_and_resource_updates(self):
+        from knowledge import difference, snapshot
+
+        data = snapshot()
+        records = data['records']
+        keys = {'official_guide': 'mhtakr07vej4', 'node_review': '4553', 'resource_evidence': 'icon/10001',
+                'model_observations': '7.3/20001028/solid', 'native_format': '7.3/section/54',
+                'model_bounds': '10005010'}
+        self.assertIn('sound/51097', records['resource_evidence'])
+        self.assertIn('ui_effect/10001001', records['resource_evidence'])
+        with TemporaryDirectory() as tmp:
+            before, after = Path(tmp) / 'before.json', Path(tmp) / 'after.json'
+            before.write_text(json.dumps(data), encoding='utf-8')
+            for name, key in keys.items():
+                self.assertIn(key, records[name])
+                records[name][key] = ['modified']
+            after.write_text(json.dumps(data), encoding='utf-8')
+            changes = difference(before, after)['record_changes']
+        self.assertEqual({k: v['changed'] for k, v in changes.items()}, {k: [v] for k, v in keys.items()})
+
     def test_official_text_change_without_timestamp(self):
         row = dict(real_id='a', path_id='a', title='A', doc_type='document', children=[], updated_at='v1')
         before, after = [maintenance.official_index([row], {'a': value}, {'a': []}) for value in ('old', 'new')]

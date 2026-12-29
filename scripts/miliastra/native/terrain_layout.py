@@ -4,7 +4,8 @@ import math
 from authoring_io import schema
 from miliastra.native.scene_settings import CELL_METRES, SCENE_PRESETS
 
-CELL_BUDGET = 1200
+from platform_limits import TERRAIN_CELLS as CELL_BUDGET
+
 HALF_SIDE = max(SCENE_PRESETS) / 2
 
 

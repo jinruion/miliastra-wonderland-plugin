@@ -8,7 +8,7 @@ import json
 from authoring_io import PLUGIN, sha
 from graph_language import identifier, library, table_line, type_text, visible
 from node_table import TABLE, nodes, table
-from platform_version import DEFAULT_VERSION
+from platform_version import DEFAULT_VERSION, SERVER_ADDED_73
 from prepare_node_review import REVIEW, coverage
 
 
@@ -125,25 +125,6 @@ def graph_reviews(calls, inputs):
     return {key: reviewed_ports(ident, records) for key, ident in calls.items()}
 
 
-def _table_only(query, scope, limit, records):
-    """Exact lookup outside Graph Code. Do not advertise a callable signature for these entries."""
-    value = normalize('NFKC', query).strip().casefold()
-    if not value:
-        return []
-    listed = set(graph_calls().values())
-    found = []
-    for ident, row in nodes().items():
-        if ident in listed or scope not in ('all', row['side']):
-            continue
-        if value not in (str(ident), normalize('NFKC', row['zh']).casefold()):
-            continue
-        found.append({'scope': row['side'], 'name': row['zh'], 'type_id': ident, 'graph_code': False,
-                      'source': {'source_kind': 'node_table', 'path': TABLE.relative_to(PLUGIN).as_posix(),
-                                 'sha256': _digest(TABLE), 'line': table_line(ident), 'game': table()['game']},
-                      'editor': 'not_checked', 'host': 'not_checked', **reviewed_ports(ident, records)})
-    return found[:limit]
-
-
 def signature(spec):
     """How Graph Code calls a node: every port by keyword, with the value an omitted one takes."""
     defaults = spec.get('input_defaults', {})
@@ -177,6 +158,20 @@ def _node_index(scope):
         labels = (*names, *(normalize('NFKC', alias).casefold() for alias in row['other_names']))
         embedded = [label for label in labels if len(label) >= 2 and re.search(r'[\u3400-\u9fff]', label)]
         records.append((entry, _digest(TABLE), text, names, labels, embedded))
+    # Include definitions that cannot be expressed by Graph Code, without
+    # inventing a call signature or treating raw ports as compiler arguments.
+    compiled = {record[0]['type_id'] for record in records}
+    for ident, raw in nodes().items():
+        if ident in compiled or raw['side'] != scope:
+            continue
+        entry = {'name': raw['zh'], 'type_id': ident, 'scope': scope, 'call': None, 'signature': None,
+                 'graphs': [GRAPH_KINDS.get(kind, kind) for kind in raw['graphs']],
+                 'raw_ports': {side: raw[side] for side in ('in', 'out') if side in raw},
+                 'description': raw.get('usage', ''), 'implementation': path,
+                 'implementation_line': table_line(ident)}
+        names = tuple(normalize('NFKC', name).casefold() for name in (raw['zh'], raw.get('en', '')) if name)
+        text = ' '.join((*names, str(ident)))
+        records.append((entry, _digest(TABLE), text, names, names, [names[0]]))
     return records
 
 
@@ -185,12 +180,14 @@ def _digest(path):
     return sha(path.read_bytes())
 
 
-def _matches(query, scope):
+def _matches(query, scope, version):
     normalized = normalize('NFKC', query).casefold().strip()
     terms = normalized.split()
     direct, embedded = [], []
     for folder in ('client', 'server') if scope == 'all' else (scope,):
         for entry, digest, text, names, labels, chinese_labels in _node_index(folder):
+            if version in ('7.1', '7.2') and entry['type_id'] in SERVER_ADDED_73:
+                continue
             if all(term in text for term in terms):
                 if normalized in names or normalized == str(entry['type_id']):
                     rank = 0
@@ -213,24 +210,39 @@ def catalog(query='', scope='all', limit=20, *, version=None):
         raise ValueError('Node query requires a string, all/client/server scope and a limit from 1 to 100')
     target = DEFAULT_VERSION if version is None else version
     records = documents(target)
-    matches = _matches(query, scope)
-    nodes = []
-    for _, entry, digest in matches[:limit]:
+    matches = _matches(query, scope, target)
+    nodes, other = [], []
+    for rank, entry, digest in matches:
+        # A callable and a raw definition may share the exact same name. Keep
+        # the native-only view available even when the first fills the page.
+        if len(nodes) >= limit:
+            if rank != 0 or target != DEFAULT_VERSION or len(other) >= limit:
+                break
+            if entry['call'] is not None:
+                continue
         node = deepcopy(entry)
         node.update(source={'source_kind': 'node_table', 'path': node['implementation'], 'game': table()['game'],
                             'line': node['implementation_line'], 'sha256': digest},
                     platform_version=None, platform_applicability='not_checked', editor='not_checked', host='not_checked')
+        node['graph_code'] = node['call'] is not None
+        node['actions'] = ['query', 'generate'] if node['graph_code'] else ['query']
+        if not node['graph_code']:
+            node['reason'] = '仅有原生节点定义，未注册可调用的编译签名'
+        if node['type_id'] in SERVER_ADDED_73:
+            node['introduced_in'] = '7.3'
         key = node['scope'], node['call']
         if target == DEFAULT_VERSION:
             node.update(reviewed_ports(node['type_id'], records))
         if key in node_contracts():
             node['port_evidence'] = _port_evidence(node_contracts()[key], records)
-        nodes.append(node)
+        if len(nodes) < limit:
+            nodes.append(node)
+        if rank == 0 and target == DEFAULT_VERSION and not node['graph_code']:
+            other.append({k: deepcopy(v) for k, v in node.items() if k not in ('call', 'signature')})
     result = {'requested_version': target, 'matches': len(matches), 'nodes': nodes}
     if target == DEFAULT_VERSION:
         result['coverage'] = deepcopy(reviewed_nodes()['coverage'])
         result['review_source'] = dict(reviewed_nodes()['source'])
-        other = _table_only(query, scope, limit, records)
         if other:
             result['table_only_nodes'] = other
             result['hint'] = 'table_only_nodes 只列节点表中的记录，不能按 Graph Code 函数调用。'
