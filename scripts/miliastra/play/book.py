@@ -32,16 +32,18 @@ def numbers(packed):
     return found
 
 
-def held(value):
-    """A stored variable as a running graph holds it."""
+def held(value, names=None):
+    """A stored variable as a running graph holds it. NAMES: the field names of a structure by its number, for the
+    structures inside others, which the editor saves without them."""
     kind = WORDS.get(get(value, 1, 0))
     rows = lambda: vals(fields(get(value, get(value, 1, 0) + 10, default=b'')), 1)
     if kind == 'struct':
-        return {get(row, 501, default=b'').decode('utf-8'): held(row) for row in rows()}
+        known = names(get(get(get(value, 2, default=b''), 2, default=b''), 2, 0)) if names else ()
+        return {(get(row, 501, default=b'').decode('utf-8') or (known[k] if k < len(known) else '')): held(row, names) for k, row in enumerate(rows())}
     if kind == 'struct_list':
-        return [held(row) for row in rows()]
+        return [held(row, names) for row in rows()]
     if kind == 'dict':
-        return {key: one for key, one in ([held(side) for side in vals(fields(get(row, 35, default=b'')), 1)] for row in rows())}
+        return {key: one for key, one in ([held(side, names) for side in vals(fields(get(row, 35, default=b'')), 1)] for row in rows())}
     found = read_value(value, RAW)
     if kind == 'vector':
         return tuple(map(float, found or NOWHERE))
@@ -159,9 +161,19 @@ class Book:
                     name = get(row, 4, default=b'').decode('utf-8')
                     unit.tokens[name], unit.vars[name] = 'L<Struct>', [self.usual_struct(ident) for _ in range(get(row, 3, 0) or 1)]
 
+    def _struct(self, ident):
+        return next((body for raw in self.contents['structs'] for body in (get(raw, 1, default=b''),) if get(body, 1, 0) == ident), b'')
+
+    def struct_names(self, ident):
+        """The names of the fields of a structure, in the order its values are saved."""
+        if not hasattr(self, 'field_names'):
+            self.field_names = {}
+        if ident not in self.field_names:
+            self.field_names[ident] = [get(row, 501, default=get(row, 5, default=b'')).decode('utf-8') for row in vals(fields(self._struct(ident)), 3)]
+        return self.field_names[ident]
+
     def usual_struct(self, ident):
-        body = next((body for raw in self.contents['structs'] for body in (get(raw, 1, default=b''),) if get(body, 1, 0) == ident), b'')
-        return {get(row, 501, default=get(row, 5, default=b'')).decode('utf-8'): held(get(row, 3, default=b'')) for row in vals(fields(body), 3)}
+        return {get(row, 501, default=get(row, 5, default=b'')).decode('utf-8'): held(get(row, 3, default=b''), self.struct_names) for row in vals(fields(self._struct(ident)), 3)}
 
     def scripts(self):
         """The scripts of the level: what the editor bound where, and (path, source) by number."""

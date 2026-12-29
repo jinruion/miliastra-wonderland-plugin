@@ -12,16 +12,18 @@ from miliastra.play.space import solid, within
 from miliastra.play.values import flat
 
 BACK = re.compile('重来|再来|重新|重开|退出|返回|离开|关闭|跳过|restart|again|exit|close|quit|back|cancel', re.I)      # what takes somebody out of what they are doing
+GIVE_UP = re.compile('认输|投降|放弃|弃权|求和|surrender|forfeit|give ?up|resign', re.I)      # what ends a game on purpose
+GIVE_UP_AFTER = 120.0                # somebody who plays leaves it alone this long; a careless player may press it at once
 WAIT = 1.0                           # somebody else may still be moving when the screen just changed
 BEAT = .5                            # seconds between two decisions
 RUN = 5.2
 NEAR, REACH = 2.2, 9.0
 # How somebody plays: what they do and what they leave alone.
 MANNERS = {
-    'plays': {'walks', 'fights', 'presses', 'chooses', 'buys', 'takes'},
+    'plays': {'walks', 'fights', 'presses', 'chooses', 'buys', 'takes', 'wears'},
     'waits': set(),
-    'careless': {'walks', 'chooses', 'presses', 'takes'},
-    'fights': {'fights', 'walks', 'chooses', 'takes'},
+    'careless': {'walks', 'chooses', 'presses', 'takes', 'wears'},
+    'fights': {'fights', 'walks', 'chooses', 'takes', 'wears'},
     'clicks': {'presses', 'chooses', 'buys'},
 }
 
@@ -71,6 +73,8 @@ class Hand:
             for pile in w.bags.near(hero):
                 self._did(('take', w.label('element', pile.template)), '捡起掉落物')
                 w.bags.take(hero, pile)
+        if 'wears' in self.does:
+            self._wear(hero)
         if 'fights' in self.does and self._fight(hero):
             return
         if 'walks' in self.does:
@@ -159,6 +163,8 @@ class Hand:
         for page, rows in screen.pages.items():
             ways.append((('page', page), str(page), (page, rows), None))
         ways = [way for way in ways if way[0] not in self.idle] or ways
+        if not self.careless and w.now < GIVE_UP_AFTER:
+            ways = [way for way in ways if not GIVE_UP.search(way[1])]
         if not ways:
             return
         if self.path or screen.host:                # not into what already led to a lost game
@@ -192,6 +198,24 @@ class Hand:
             entry = self.rng.choice(sorted(rows) or [1])
             shown = rows.get(entry, [])
             w.emit(self.player, 826, self.player, self.player.guid, page, 1, [entry], shown[:1])
+
+    def _wear(self, hero):
+        """Put on one piece of equipment that lies in the bag, where a slot of its type is free."""
+        w, bags = self.world, self.world.bags
+        holder = bags.holder(hero)
+        groups = (w.config('equipment_slots', hero.parts.get('equipment_slots')) or {}).get('groups') or []
+        taken = {bags.pieces[index]['spot'] for index in bags.owned(holder)}
+        for index in bags.owned(holder):
+            piece = bags.pieces[index]
+            if piece['spot'] is not None:
+                continue
+            kind = (w.config('equipment', piece['config']) or {}).get('type')
+            spot = next(((row + 1, column + 1) for row, group in enumerate(groups) for column, slot in enumerate(group)
+                         if slot.get('type') in (None, kind) and (row + 1, column + 1) not in taken), None)
+            if spot is not None:
+                self._did(('wear', piece['config']), f"穿上了{w.label(('item', 'equipment'), piece['config'])}")
+                bags.wear(holder, index, spot)
+                return
 
     def _options(self, hero):
         w = self.world

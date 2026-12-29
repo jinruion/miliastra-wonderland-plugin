@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # run in core, including unittest's synthetic import-error tests.
 SHARDS = ("host", "game", "core")
 HUB_MODULES = {
-    "test_creator_journeys", "test_game_existing", "test_game_versions", "test_gia_assets", "test_graph_edit",
+    "test_creator_journeys", "test_game_existing", "test_game_versions", "test_gia_assets", "test_graph_edit", "test_play",
     "test_native_lint", "test_release_behaviors", "test_upstream_tools",
 }
 
