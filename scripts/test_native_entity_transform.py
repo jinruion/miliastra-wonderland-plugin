@@ -75,8 +75,15 @@ class EntityTransformTests(unittest.TestCase):
             ((20, 20), '267c98df48168dd549a4184a50463e2ebe40021cfb3c31e2260a556885b76139'),
         ]:
             with self.subTest(size=size):
+                legacy = initial_level('fixture', size, platform_version='7.2')
+                self.assertEqual(sha(legacy), digest)
+                # Apart from the two version fields, preserve the calibrated bytes
+                # on the current target as well. Test the build numbers separately.
                 data = initial_level('fixture', size)
-                self.assertEqual(sha(data), digest)
+                self.assertEqual(unique(container(data)[1], 43), b'7.3.0')
+                for field in (29, 43):
+                    data = set_section(data, field, unique(container(legacy)[1], field))
+                self.assertEqual(data, legacy)
                 _, root = container(initial_level('second', list(size)))
                 self.assertEqual(unique(root, 2, 2), b'second')
 
