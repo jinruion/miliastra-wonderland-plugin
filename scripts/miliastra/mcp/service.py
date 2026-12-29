@@ -183,7 +183,7 @@ def server(bridge):
         ctx: Context,
         version: TargetVersion = DEFAULT_VERSION,
         query: Annotated[str, Field(description='资源名称、编号或分类关键词。')] = '',
-        mode: TargetMode | None = None,
+        mode: Annotated[Literal['classic', 'beyond'] | None, Field(description='按经典或超限模式筛选，默认查两种模式。')] = None,
         limit: Annotated[int, Field(description='最多返回的资源数，范围 1 到 100。')] = 20,
         catalogue: Annotated[str | None, Field(description='补充查询的本地资源目录 JSON 路径。')] = None,
         catalogue_sha256: Annotated[str | None, Field(description='catalogue 文件的 SHA-256 校验值。')] = None,
