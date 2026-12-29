@@ -48,6 +48,7 @@ def place_spawn(ctx):
 def run(ctx):
     if 'level' in ctx.job:
         from level_authoring import compile_spec
+        from platform_version import DEFAULT_VERSION
         ctx.compile_spec = compile_spec
 
         ctx.lp = ctx.track(resolve(ctx.base, ctx.job['level']['spec']))
@@ -61,6 +62,9 @@ def run(ctx):
         level = read_json(ctx.lp)
         if ctx.scene_path is not None and ctx.job['scene'].get('into_level', True):
             layout = read_json(ctx.scene_path)
+            version = layout.get('version', DEFAULT_VERSION)
+            if level.setdefault('platform_version', version) != version:
+                raise ValueError('关卡与布局指定了不同的平台版本')
             for key in ('scene_size_m', 'terrain_layout'):
                 if key in layout and level.setdefault(key, layout[key]) != layout[key]:
                     raise ValueError(f'关卡与布局指定了不同的 {key}')
@@ -134,7 +138,7 @@ def run(ctx):
                         for ctx.element, ctx.item in ctx.moving.items():
                             ctx.raw, ctx._ = ctx.add_native_movers(ctx.raw, {
                                 'op': 'add_native_movers', 'section': 4, 'entity_id': ctx.elements_placed[ctx.element],
-                                'version': '7.2', 'mode': 'beyond',
+                                'version': version, 'mode': 'beyond',
                                 'motions': [ctx.mover(ctx.item['motion'], ctx.item['name'], ctx.item['key'] + '.motion')]})
                         # The placements are already in the level: each holds its own copy of the element's movers.
                         ctx.raw = follow_templates(ctx.unmoved, ctx.raw)
@@ -159,7 +163,8 @@ def run(ctx):
                 if len(ctx.grids) != 1:
                     raise ValueError('关卡里需要正好一块地形才能改地形')
                 ctx.header = ctx.terrain_header(ctx.grids[0])
-                ctx.raw, ctx.edited = ctx.set_terrain_cells(ctx.raw, ctx.terrain_op(ctx.env, ctx.header['terrain_id'], ctx.header['origin_m']))
+                ctx.raw, ctx.edited = ctx.set_terrain_cells(ctx.raw, ctx.terrain_op(
+                    ctx.env, ctx.header['terrain_id'], ctx.header['origin_m'], version=version))
                 ctx.applied['terrain_cells'] = len(ctx.edited['cells'])
             # Every scene key becomes a name later stages can reference: objects as entities,
             # elements as templates, so triggers, movers and graph mounts need no numeric IDs.

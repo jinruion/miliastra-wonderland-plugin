@@ -169,7 +169,7 @@ class ReleaseBehaviorTests(unittest.TestCase):
         # 版本号文本和编辑器版本一致，带客户端 Lua 的编辑器存档都是 7.1 以上。
         for level in (scripted, plain):
             check_editor_version(level)
-            self.assertEqual(vals(container(level)[1], 43), [b'7.2.0'])
+            self.assertEqual(vals(container(level)[1], 43), [b'7.3.0'])
         with self.assertRaisesRegex(ValueError, '版本号不一致'):
             check_editor_version(set_section(plain, 43, b''))
         report = inspect_bindings(scripted)
@@ -319,7 +319,7 @@ class TimerFixture:
             self.assertEqual(report['status'], 'failed')
             d, = report['diagnostics']
             self.assertEqual((d['code'], d['port'], d['line']), ('graph.timer.interval', '定时器序列', 12))
-            self.assertEqual({s['source_version'] for s in d['sources']}, {'7.1', '7.2'})
+            self.assertEqual([s['source_version'] for s in d['sources']], ['7.3'])
             self.assertTrue(all(s['official_url'].endswith('mhufb90zbnts') for s in d['sources']))
             write_json(root / 'graphs.json', {'schema': 1, 'graphs': [{'source': source.name}], 'formats': ['gia']})
             write_json(root / 'job.json', {'schema': 2, 'graphs': {'spec': 'graphs.json'}})
@@ -332,6 +332,7 @@ class TimerFixture:
             self.assertEqual(result['graphs'], 1)
             report = read_json(root / 'accepted/build-report.json')
             self.assertEqual(report['timer_sequences']['official_timer_test']['status'], 'passed')
+            self.assertEqual(report['timer_sequences']['official_timer_test']['compared_versions'], ['7.1', '7.2', '7.3'])
             self.assertTrue(list((root / 'accepted/gia').glob('*.gia')))
 
     def test_shape_drawing_as_fit_input_and_animated_layer(self):

@@ -75,8 +75,15 @@ class EntityTransformTests(unittest.TestCase):
             ((20, 20), '267c98df48168dd549a4184a50463e2ebe40021cfb3c31e2260a556885b76139'),
         ]:
             with self.subTest(size=size):
+                legacy = initial_level('fixture', size, platform_version='7.2')
+                self.assertEqual(sha(legacy), digest)
+                # Apart from the two version fields, preserve the calibrated bytes
+                # on the current target as well. Test the build numbers separately.
                 data = initial_level('fixture', size)
-                self.assertEqual(sha(data), digest)
+                self.assertEqual(unique(container(data)[1], 43), b'7.3.0')
+                for field in (29, 43):
+                    data = set_section(data, field, unique(container(legacy)[1], field))
+                self.assertEqual(data, legacy)
                 _, root = container(initial_level('second', list(size)))
                 self.assertEqual(unique(root, 2, 2), b'second')
 
@@ -282,7 +289,7 @@ class EntityTransformTests(unittest.TestCase):
             sample.write_bytes(data)
             catalogue = outputs / 'models'
             staging = root / 'scratch' / 'delivery'
-            captured = capture_catalogue_bundle(sample, staging, '7.2', 'beyond', reference_directory=catalogue)
+            captured = capture_catalogue_bundle(sample, staging, '7.3', 'beyond', reference_directory=catalogue)
             staging.rename(catalogue)
             self.assertEqual(captured['inputs'], {str(sample): sha(data)})
             self.assertEqual(captured['templates'], [STONE])
@@ -290,7 +297,7 @@ class EntityTransformTests(unittest.TestCase):
             self.assertEqual((catalogue / source['path']).resolve(), sample)
 
             layout = project / 'layout.json'
-            configuration = {'schema': 1, 'version': '7.2', 'mode': 'beyond',
+            configuration = {'schema': 1, 'version': '7.3', 'mode': 'beyond',
                              'catalogues': ['../outputs/models/models.json'], 'offset_m': [-2, 0, 5],
                              'objects': [{'key': 'terrace', 'name': 'East terrace', 'template_id': STONE,
                                           'position_m': [2, 4, -6], 'rotation_deg': [0, 15, 0],

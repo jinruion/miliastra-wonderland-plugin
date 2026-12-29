@@ -231,9 +231,8 @@ def place_generated_objects(data, objects):
 def place_static_scene(data, op, base):
     schema(op, ('op', 'source', 'version', 'mode', 'prototypes', 'offset_m'),
            ('op', 'source', 'version', 'mode'))
-    from scene_authoring import MODE, VERSION
-    if (op['version'], op['mode']) != (VERSION, MODE):
-        raise ValueError('放置静态 GIA 只支持 7.2 超限模式')
+    from scene_authoring import scene_target
+    scene_target(op['version'], op['mode'])
     assets = read_gia(resolve(base, op['source']).read_bytes(), static_only=True)
     if not assets:
         raise ValueError('Static scene GIA has no objects')
@@ -264,11 +263,10 @@ def place_static_scene(data, op, base):
 
 
 def arrangement_objects(spec):
-    from scene_authoring import MODE, VERSION
+    from scene_authoring import scene_target
 
     schema(spec, ('schema', 'version', 'mode', 'offset_m', 'objects', 'arrays'), ('version', 'mode'), version=1)
-    if (spec['version'], spec['mode']) != (VERSION, MODE):
-        raise ValueError('摆放实例只支持 7.2 超限模式')
+    scene_target(spec['version'], spec['mode'])
     objects, arrays = spec.get('objects', []), spec.get('arrays', [])
     if not isinstance(objects, list) or not isinstance(arrays, list):
         raise ValueError('摆放的 objects 和 arrays 须是列表')
@@ -847,10 +845,9 @@ def add_native_movers(data, op):
     from authoring_io import PLUGIN, sha_file
     from miliastra.native.gameplay import name_value, number
     from platform_profiles import CATALOGUE, check
-    from scene_authoring import MODE, VERSION
+    from scene_authoring import scene_target
     schema(op, ('op','section','entity_id','version','mode','motions'), ('entity_id','version','mode','motions'))
-    if (op['version'],op['mode'])!=(VERSION,MODE):
-        raise ValueError('添加运动器需要 7.2 超限模式')
+    scene_target(op['version'], op['mode'])
     section_id,section,target,inherited = dynamic_target(data,op)
     field = 8 if section_id==4 else 7
     motions = op['motions']
@@ -934,6 +931,8 @@ def set_native_preset_state(data,op):
 def set_linear_motion(data, op):
     schema(op, ('op', 'entity_id', 'motion_id', 'version', 'mode', 'seconds', 'displacement_m'),
            ('op', 'entity_id', 'motion_id', 'version', 'mode', 'seconds', 'displacement_m'))
+    from scene_authoring import scene_target
+    scene_target(op['version'], op['mode'])
     from platform_profiles import CATALOGUE, check
     from authoring_io import PLUGIN, sha_file
 

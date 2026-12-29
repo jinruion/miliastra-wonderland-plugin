@@ -175,6 +175,7 @@ class PageTests(unittest.TestCase):
         return json.loads(html.split('id="data">')[1].split('</script>')[0])['game']
 
     def test_a_game_of_components_gets_a_page_with_its_rules(self):
+        self.assertEqual(read_json(self.work / 'source/game.json')['scene']['version'], '7.3')
         game = self.packet(self.work)
         self.assertEqual(game['case']['events'], [])
         parts = game['components']

@@ -33,7 +33,8 @@ def entrance_fixture():
     group = integer(1, 1) + integer(2, 1) + msg(11, msg(1, variable))
     template = integer(1, TEMPLATE) + msg(8, group)
     instance = integer(1, INSTANCE) + msg(2, integer(1, TEMPLATE) + integer(2, 0))
-    level = set_section(initial_level("entrance", (2, 2)), 4, msg(1, template))
+    # Reproduce the shipped 7.2 fixture byte-for-byte even when new levels target a later build.
+    level = set_section(initial_level("entrance", (2, 2), platform_version='7.2'), 4, msg(1, template))
     return set_section(level, 5, msg(1, instance))
 
 

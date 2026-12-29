@@ -1,10 +1,12 @@
 # 平台资源目录
 
-可按平台版本查询资源，也可检查项目声明的资源用法。内置的经典模式角色编号来自已核对摘要的随包表格。查询结果附上官方页面、资料类型、版本、是否沿用旧版资料、行号和摘要。使用第三方镜像时，也会记录镜像链接和提交。游戏内验证状态单独记录。
+查询默认使用 7.3。内置的 [经典模式角色编号一览](https://act.mihoyo.com/ys/ugc/tutorial/detail/mh4imrrhzdzi) 已与 7.3 镜像逐行核对，共 128 个编号，包含达妮卡和安娜丝塔夏。每项保留来源链接、镜像提交、资料摘要和行号。要复查旧工程可显式指定版本，资源合同仍须写明版本和模式。
+
+`requested_version` 表示查询目标，`source_version` 表示条目来源版本，`applicability` 区分文档、项目声明、历史观察和未知版本候选。`matches_by_source_version` 按来源版本统计所有命中项，不受 `--limit` 影响。来源版本未知时统计在 `unknown` 下。游戏内验证状态单独记录。
 
 ```text
-python scripts/qianxing.py resources search 神里 --version 7.2
-python scripts/qianxing.py resources search 10000002 --version 7.2
+python scripts/qianxing.py resources search 达妮卡
+python scripts/qianxing.py resources search 10000002 --version 7.3
 python scripts/qianxing.py resources check uses.json --out resource-report.json
 ```
 
@@ -15,12 +17,12 @@ python scripts/qianxing.py resources check uses.json --out resource-report.json
 用 `resources_lookup` 查音效时设 `resource_type="sound"`，查特效时设 `resource_type="effect"`，查界面图片资源时设 `resource_type="image"`。查询词可用空格分隔，例如「界面音效 按钮点击」「循环特效 光环」或「金币」。
 
 ```text
-python scripts/qianxing.py resources search "界面音效 按钮点击" --type sound --version 7.1
-python scripts/qianxing.py resources search 10019173 --type effect --version 7.2
+python scripts/qianxing.py resources search "界面音效 按钮点击" --type sound
+python scripts/qianxing.py resources search 10019173 --type effect
 python scripts/qianxing.py resources search 金币 --type image --version 7.3
 ```
 
-包内图鉴收录 147 条音效和 431 条特效的编辑器观察。2026-10-11 的观察日期位于官方 7.1 更新后和 7.2 更新前，具体客户端构建未记录。2026-11-07 的 26 条限时特效来自上游登记的 7.2.0 客户端。查询 7.2 时，7.1 条目可作为历史候选，`applicability` 为 `historical_observation`。名称截断以原记录为准，`reported_duration_s` 为面板标示时长。
+包内图鉴收录 147 条音效和 431 条特效的编辑器观察。2026-10-11 的观察日期位于官方 7.1 更新后和 7.2 更新前，具体客户端构建未记录。2026-11-07 的 26 条限时特效来自上游登记的 7.2.0 客户端。复核上游索引时未找到对应的 7.3 采集记录。查询 7.3 时，这些条目均标为历史候选 `historical_observation`。例如查询 10019173，目标是 7.3，记录仍来自 7.2。名称截断以原记录为准，`reported_duration_s` 为面板标示时长。
 
 图鉴返回每批原始来源、固定提交、版本依据和本地目录摘要。模式未知写为 `null`，实机状态为 `not_checked`。这些观察仅供检索。项目要在制作中引用资源，仍需提供与目标版本、模式匹配的项目资源声明和来源。 [音效源](https://github.com/8itlab/genshin-miliastra-mcp/blob/70470757d6fcb319c5afec13b178c87f2d8d54b3/src/scene/media/sounds.json) · [特效源](https://github.com/8itlab/genshin-miliastra-mcp/blob/70470757d6fcb319c5afec13b178c87f2d8d54b3/src/scene/media/effects.json) · [7.2.0 采集证据](https://github.com/8itlab/genshin-miliastra-mcp/blob/70470757d6fcb319c5afec13b178c87f2d8d54b3/docs/evidence/7.2/secret-fx-capture.json)
 
@@ -29,14 +31,14 @@ python scripts/qianxing.py resources search 金币 --type image --version 7.3
 ## 使用合同
 
 ```json
-{"schema":2,"version":"7.2","mode":"classic","uses":[{"type":"character","id":10000002}]}
+{"schema":2,"version":"7.3","mode":"classic","uses":[{"type":"character","id":10000002}]}
 ```
 
 以下配置使用单独的图片资源目录。
 
 ```json
 {
-  "schema":2,"version":"7.2","mode":"classic",
+  "schema":2,"version":"7.3","mode":"classic",
   "catalogues":["resources.json"],
   "uses":[{"type":"image","id":900,"dimensions":[32,24],"require_dependencies":true,"accept_declared":true}]
 }
@@ -46,7 +48,7 @@ python scripts/qianxing.py resources search 金币 --type image --version 7.3
 
 ```json
 {
-  "schema":2,"version":"7.2",
+  "schema":2,"version":"7.3",
   "resources":[{
     "type":"image","id":900,"name":"Neutral","mode":"both",
     "dimensions":[32,24],"dependencies":[],
@@ -72,6 +74,10 @@ produce在生成前检查合同，failed或not_checked均不提交输出。成�
 默认检查范围是显式uses清单，artifact_references_verified=false；它不证明最终Lua/GIL已经引用这些资源，也不证明没有未声明引用。可按下一节开启客户端SetImage子集检查。完整客户端/原生资源引用提取仍待补齐。complete_platform_catalogue=false，使用合同内置经典角色编号，其余资源依赖项目显式提供的目录。角色尺寸与依赖未在表中给出，因此保留null，不猜测。
 
 ## 三维模型引用
+
+随包[物件目录](../../vendor/genshin-miliastra-mcp-models/SOURCE.json) 汇合了多个来源，缺少每个模板的校准版本。2232 个可检索物件和白盒围墙配方均标记为 `unversioned_candidate`，`source_version` 为 `null`。`candidate_for_version` 只标明检索目标。项目提供的原生模型目录必须与目标版本匹配。
+
+在 [miliastra-search 的三份 7.3.0 存档](https://github.com/klee-windtrace/miliastra-search/tree/21abb15f16f5462bb52e3eb7528efb7bbe00d94c/test/cases) 中核对了静态模板编号 20001028、20001942、20002270。查询 7.3 时，`template_id_evidence` 单独列出这三项的记录编号和样本摘要。核对范围限于编号，尺寸、模式和游戏内效果仍待确认。
 
 `dimensions_evidence` 为 `sample_bound_measurement_record` 时，尺寸记录的摘要、模板 ID、尺寸、原生样本摘要、版本和模式相符，记录附有测量方法。只有这种来源可用于 `size_m`。只核对了模板 ID 和尺寸的旧记录为 `matching_measurement_record_only`，仍可供查阅。工具核对的是记录关联，测量方法与编辑器和游戏内的尺寸应按项目另行验证。 [静态场景](../editor/native-scene.md#查找模型并搭建静态场景)
 

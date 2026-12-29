@@ -10,6 +10,7 @@ top of the ground and of the water, so they line up with the objects of the same
 import math
 
 from authoring_io import schema
+from platform_version import DEFAULT_VERSION
 
 CELL = 5.0
 LAYER = 2.5
@@ -92,7 +93,7 @@ def cells(region, origin=DEFAULT_ORIGIN):
     return [x0, z0], [x1, z1]
 
 
-def terrain_op(environment, terrain_id, origin):
+def terrain_op(environment, terrain_id, origin, *, version=DEFAULT_VERSION):
     """The `set_terrain_cells` operation for the regions, later regions winning where they overlap."""
     chosen = {}
     for region in environment['terrain']:
@@ -105,7 +106,7 @@ def terrain_op(environment, terrain_id, origin):
             for z in range(z0, z1 + 1):
                 chosen.setdefault((x, z), {}).update(change)
     edits = [{'index': [x, z], **change} for (x, z), change in sorted(chosen.items())]
-    return {'op': 'set_terrain_cells', 'terrain_id': terrain_id, 'version': '7.2', 'mode': 'beyond', 'cells': edits}
+    return {'op': 'set_terrain_cells', 'terrain_id': terrain_id, 'version': version, 'mode': 'beyond', 'cells': edits}
 
 
 def preview_parts(environment, layout=None):

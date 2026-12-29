@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- 平台文档、Lua、节点和资源默认查 7.3。补齐 182 篇离线说明，按 7.3 资料核对旧条目、角色编号和节点容量。指定旧版仍可回查，旧资源注明实际来源。[版本与依据](references/platform/platform-profiles.md)
+- 新建关卡默认使用 7.3 国际服 Windows 样本的版本字段，续改已有存档保留原字段。[核对范围](references/gil/native-authoring.md)
+
 - 社区分享的 GIA 可以放进关卡了：`game read 关卡.gil --asset 资产.gia` 把元件、场景、节点图、复合节点、信号、界面和设置一起放进去并读回，编号冲突自动换号，同名同参数的信号和结构体直接沿用。只读 GIA 时先放进空关卡。[用法](references/workflows/game.md#用社区资产)
 - `game export` 把关卡里的元件和物件连同装饰物、节点图和用到的设置导出成 GIA。
 - 编辑器存的关卡里原本就有的检查问题不再挡住 `game update`，只拦这次改动新带来的问题。拾取物里放货币、编辑器里自定义过场景范围的关卡也能接着改了。

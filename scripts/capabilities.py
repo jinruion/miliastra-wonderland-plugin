@@ -5,6 +5,7 @@ from pathlib import Path
 from authoring_io import PLUGIN, canonical, inventory, read_json, sha, sha_file
 from miliastra.mcp.bridge import BUILTIN_OPERATIONS, OPERATIONS, project_context
 from runtime_policy import REQUIREMENTS, supported_python
+from platform_version import DEFAULT_VERSION
 from validation_evidence import (
     execution_inventory,
     validation_dependencies,
@@ -105,7 +106,7 @@ SUPPORT = {
             'gil_plan_apply',
             'produce',
         ],
-        'static_gia_target': {'version': '7.2', 'mode': 'beyond'},
+        'static_gia_target': {'version': DEFAULT_VERSION, 'mode': 'beyond'},
         'editor': 'not_checked',
         'host': 'not_checked',
     },
@@ -922,6 +923,7 @@ def doctor(compare=None):
             os.environ.get('MILIASTRA_WONDERLAND_OUTPUT_ROOT'),
         ),
         'plugin': capability_snapshot(fingerprint_files, compare),
+        'platform_target_version': DEFAULT_VERSION,
         'python': sys.version.split()[0],
         'python_executable': sys.executable,
         'python_supported': supported,
@@ -952,6 +954,7 @@ def capabilities_summary():
     return {
         'schema': 1,
         'version': read_json(PLUGIN / 'plugin.json')['version'],
+        'platform_target_version': DEFAULT_VERSION,
         'platform_versions': list(read_json(CATALOGUE)['profiles']),
         'component_library': library_summary(),
         'start': 'doctor',
@@ -1080,6 +1083,7 @@ def capabilities(evidence=None, tests_root=None, platform=None, mode=None):
         'version': read_json(PLUGIN / 'plugin.json')['version'],
         'architecture': architecture(),
         'platform': context,
+        'platform_target_version': platform if platform is not None else DEFAULT_VERSION,
         'platform_version_verified': False,
         'capabilities': {
             name: {

@@ -5,19 +5,21 @@
 ## 资料查询和版本选择
 
 ```text
-python scripts/qianxing.py docs search "造物扰动装置" --version 7.2
-python scripts/qianxing.py docs show mh74ae9fsg8i --version 7.2
+python scripts/qianxing.py docs search "造物扰动装置"
+python scripts/qianxing.py docs show mh74ae9fsg8i
 python scripts/qianxing.py docs diff --from 7.1 --to 7.2
 python scripts/qianxing.py docs diff --from 7.1 --to 7.2 --id mhnmcmipncrg
 python scripts/qianxing.py docs diff --from 7.2 --to 7.3
-python scripts/qianxing.py platform profile --version 7.2 --mode classic
+python scripts/qianxing.py platform profile --mode classic
 ```
 
-显式选择已登记的平台版本，目前有 7.1、7.2 和 7.3。模式为 `classic`（经典）或 `beyond`（超限）。`search` 先匹配空格分隔的词，全角拉丁字母和数字可按半角形式匹配。未命中时，再按中文词片、标题匹配和相关度查找。`--limit` 接受 1 至 100。凭结果中的文档 ID 或官方文章链接再次调用 `docs_search`，可直接定位同一版本的条目。`show` 返回索引条目与可用的随包说明。`diff` 比较原文校验值，指定 `--id` 时也可查看两侧可读文本的差异。
+资料查询和配置检查默认面向 7.3。查历史依据时可显式选择 7.1 或 7.2。模式为 `classic`（经典）或 `beyond`（超限）。`search` 先匹配空格分隔的词，全角拉丁字母和数字可按半角形式匹配。未命中时，再按中文词片、标题匹配和相关度查找。`--limit` 接受 1 至 100。凭结果中的文档 ID 或官方文章链接再次调用 `docs_search`，可直接定位同一版本的条目。`show` 返回索引条目与可用的随包说明。`diff` 比较原文校验值。若两版对应的镜像正文逐字相同，归入 `unchanged`。指定 `--id` 时另列出两侧可读文本的差异，新增说明不等于平台规则改变。
 
 `scripts/platform-sources.json` 记录文档 ID、来源类型、官方链接、原文校验值及所需技术事实。资料沿 `base` 逐级回溯，取最近版本的声明；结果提供 `requested_version`、`source_version` 和 `inherited`。`path` 和 `sha256` 对应随包索引，`source_sha256` 对应登记的原文。
 
-CLI 和 MCP 的随包结果均标为 `content_kind=bundled_index`。`content_scope=rule_notes` 表示可读 `notes` 中的规则要点，回答时仍需核对来源版本。`index_only` 表示只有标题或章节索引，按 `content_hint` 打开 `official_url` 确认细节。访问失败时，说明本次未查到规则依据。
+7.3 的 226 篇均有当前镜像记录。每篇的 `review` 说明与旧配置选中版本的同 ID 镜像正文如何对应。状态分为 `same_body`（正文一致）、`media_or_spacing`（图片或空白差异）、`text_changed`（文字有变）及 `added`（新增）。`baseline_version` 只指比较基线。历史 7.1 文件与镜像使用不同封装，分别保留摘要。历史查询仍可能沿用更早版本的条目。
+
+CLI 和 MCP 的随包结果均标为 `content_kind=bundled_index`。`content_scope=rule_notes` 表示可读 `notes` 中的规则要点，回答时仍需核对来源版本。`navigation` 用于目录指引。`conflicting_source` 表示原文内有矛盾，需核实后再用，例如造物技能节点图的挂载位置。历史条目中的 `index_only` 表示只有标题或章节索引，按 `content_hint` 打开 `official_url` 确认细节。访问失败时，说明本次未查到规则依据。
 
 如持有可在本地使用的原文副本，按 `source_path` 布置后，可向 `docs search/show/diff` 传 `--source-root 资料目录`。校验值匹配时显示 `content_kind=local_original` 和 `content_scope=original`。缺少本地文件时使用随包索引，校验值不匹配时会报错。
 
@@ -29,14 +31,14 @@ CLI 和 MCP 的随包结果均标为 `content_kind=bundled_index`。`content_sco
 
 | kind | 必填参数 | 检查范围 |
 | --- | --- | --- |
-| creature | skill_count | 非负整数；7.1最多50，7.2最多100 |
+| creature | skill_count | 非负整数；7.1 最多 50，7.2 和 7.3 最多 100 |
 | movers | active | linear、rotation、target_rotation、path、point、level_path的同时生效组合 |
 | timer | entity、sequence | 同一entity最多100个声明定时器；每序列1至100个非负有限时间点，严格递增，相邻间隔至少0.03秒 |
-| photo_button | trigger、cooldown_origin | 7.2均为photo_close；classic最多两个声明拍照按钮 |
-| combat_text_filter | entity_kind、filters_per_template | 7.2仅player；列表项为各模板内过滤器数，模板和单模板过滤器数均最多100 |
-| prefab_group | members | 7.2每个成员包含唯一id及布尔dynamic，全部为动态单位 |
+| photo_button | trigger、cooldown_origin | 7.2 和 7.3 均为 photo_close；classic最多两个声明拍照按钮 |
+| combat_text_filter | entity_kind、filters_per_template | 7.2 和 7.3 仅 player；列表项为各模板内过滤器数，模板和单模板过滤器数均最多100 |
+| prefab_group | members | 7.2 和 7.3 每个成员包含唯一id及布尔dynamic，全部为动态单位 |
 
-运动器枚举分别表示匀速直线、匀速旋转、朝向目标旋转、路径、定点和关卡路径。7.1资料对定点与两类旋转的正文和表格冲突，该组合返回not_checked；7.2明确不可叠加，返回failed。不得把旧版冲突自动判为可用。
+运动器枚举分别表示匀速直线、匀速旋转、朝向目标旋转、路径、定点和关卡路径。7.1资料对定点与两类旋转的正文和表格冲突，该组合返回not_checked；7.2 和 7.3 明确不可叠加，返回failed。不得把旧版冲突自动判为可用。
 
 第一套配置可检查经典模式的造物、运动器和定时器：
 

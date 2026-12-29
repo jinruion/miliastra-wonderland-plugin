@@ -153,7 +153,7 @@ class ChineseLookupTests(unittest.TestCase):
                     source = row['source']
                     self.assertEqual(source['integrity'], 'passed')
                     self.assertIsNone(source['version'])
-                    self.assertEqual(source['related_official_document']['source_version'], '7.1')
+                    self.assertEqual(source['related_official_document']['source_version'], '7.3')
                     self.assertIn(row['knowledge_status'], ('documented', 'derived', 'unknown'))
                     lines = (PLUGIN / source['path']).read_text(encoding='utf-8-sig').splitlines()
                     self.assertTrue(row['description'])
@@ -205,19 +205,49 @@ class ChineseLookupTests(unittest.TestCase):
             ):
                 knowledge.api('隐藏控件')
 
+    def test_reviewed_api_members_match_both_files_without_upgrading_inferred_types(self):
+        review = read_json(knowledge.REGISTRY)['reviewed_api_members']
+        cat, source = knowledge.client_catalogue()
+        self.assertEqual(review['index_sha256'], source['sha256'])
+        self.assertEqual(review['source_sha256'], show('7.3', 'mhtakr07vej4')['source_sha256'])
+        self.assertEqual(review['declared_signature'].keys(), cat['methods'].keys())
+        self.assertEqual(review['field_type_access_tweenable'].keys(),
+                         {f'{owner}.{field}' for owner, fields in cat['fields'].items() for field in fields})
+        self.assertEqual(review['lifecycle_parameters'].keys(), cat['callbacks'].keys())
+        self.assertEqual(review['enum_values'].keys(), cat['enums'].keys())
+        for symbol, line in ((VISIBLE, 703), ('ClientUIImageControl.imageId', 780),
+                             ('OnUpdate', 94), (CURSOR_EVENT, 470)):
+            match, = knowledge.api(symbol)['matches']
+            self.assertEqual(match['member_evidence']['source_line'], line)
+            self.assertEqual(match['member_evidence']['source_version'], '7.3')
+        enum, = knowledge.api('Enum.CursorEventType.CursorClick')['matches']
+        self.assertEqual(enum['matched_values'][0]['source_line'], 477)
+        button, = knowledge.api(BUTTON_LISTENER)['matches']
+        self.assertEqual(button['official_rule']['source_line'], 872)
+        self.assertNotIn('official_rule', knowledge.api(BUTTON_LISTENER, version='7.2')['matches'][0])
+        for version, actual in ((None, '7.3'), ('7.2', '7.1'), ('7.1', '7.1')):
+            record = knowledge.search_api_text('SetVisible', version=version)['source_metadata']
+            self.assertEqual(record['related_official_document']['source_version'], actual)
+            self.assertEqual(record['related_official_document']['inherited'], version == '7.2')
+        with self.assertRaises(ValueError):
+            knowledge.api(VISIBLE, version='8.0')
+
     def test_official_usage_tracks_reviewed_member_and_revision(self):
         field = knowledge.api('ClientUIBaseControl.visible', version='7.2')['matches'][0]
         evidence = field['official_rule']
         self.assertEqual((evidence['source_version'], evidence['requested_version'], evidence['inherited']),
                          ('7.1', '7.2', True))
         self.assertEqual(evidence['setter'], 'SetVisible')
+        self.assertNotIn('member_evidence', field)
+        self.assertEqual(field['source']['related_official_document']['sha256'], evidence['source_sha256'])
         archived = show('7.2', evidence['id'])
         self.assertEqual(archived['source_sha256'], evidence['source_sha256'])
         for query in (evidence['id'], evidence['official_url']):
             matched, = search('7.2', query)['documents']
             self.assertEqual(matched['notes'], archived['notes'])
         setter = knowledge.api('ClientUIBaseControl.SetVisible')['matches'][0]
-        self.assertIsNone(setter['official_rule']['requested_version'])
+        self.assertEqual(setter['official_rule']['requested_version'], '7.3')
+        self.assertEqual(setter['knowledge_status'], 'derived')
         self.assertEqual(setter['parameter_enforced'], [False])
         self.assertNotIn('official_rule', knowledge.api('game.GetUICanvasSize')['matches'][0])
         self.assertEqual(show('7.2', 'mh6rh59iil2i')['knowledge_status'], 'index_only')
@@ -418,7 +448,7 @@ class ChineseLookupTests(unittest.TestCase):
 
         create = catalog('创建实体', 'server', 1)['nodes'][0]
         ports = create['port_evidence']
-        self.assertEqual(ports['source_version'], '7.1')
+        self.assertEqual(ports['source_version'], '7.3')
         self.assertEqual(ports['scope'], 'documented_value_ports')
         self.assertEqual(
             [port['name'] for port in ports['documented_inputs']], ['目标GUID', '单位标签索引列表']
@@ -432,12 +462,12 @@ class ChineseLookupTests(unittest.TestCase):
         )
         self.assertIsNone(create['platform_version'])
         self.assertTrue(all(port[1] == '流程' for port in create['outputs']))
-        documents71 = documents('7.1')
-        document = documents71['mhw66orrrfkm']
+        selected = documents('7.3')
+        document = selected['mhw66orrrfkm']
         self.assertEqual(ports['source_sha256'], document['source_sha256'])
         self.assertGreater(ports['source_line'], 0)
-        documents71[document['id']] = {**document, 'source_sha256': '0' * 64}
-        with patch('platform_profiles.documents', return_value=documents71):
+        selected[document['id']] = {**document, 'source_sha256': '0' * 64}
+        with patch('platform_profiles.documents', return_value=selected):
             with self.assertRaisesRegex(ValueError, 'port evidence differs'):
                 catalog('创建实体', 'server', 1)
             self.assertEqual(catalog('打印字符串', 'server', 1)['nodes'][0]['name'], '打印字符串')
@@ -468,7 +498,7 @@ class ChineseLookupTests(unittest.TestCase):
         self.assertIn('关卡实体', destroyed['description'])
         self.assertNotIn('普通实体', destroyed['description'])
         self.assertEqual((destroyed['port_evidence']['id'], destroyed['port_evidence']['source_line']),
-                         ('mhn7ko01v3yw', 104))
+                         ('mhn7ko01v3yw', 118))
         self.assertEqual(catalog('实体移除/销毁时', 'server', 1)['nodes'][0]['port_evidence']['documented_outputs'],
                          [{'name': '事件源GUID', 'type': 'GUID'}])
 
@@ -489,7 +519,7 @@ class ChineseLookupTests(unittest.TestCase):
             self.assertEqual(failure['status'], 'failed')
             diag, = failure['diagnostics']
             self.assertEqual(diag['code'], 'graph.no_value_output')
-            self.assertEqual(diag['port_evidence']['source_version'], '7.1')
+            self.assertEqual(diag['port_evidence']['source_version'], '7.3')
 
     def test_platform_73_records_and_declared_rules(self):
         from platform_profiles import check as check_platform, profile, selection
@@ -508,7 +538,7 @@ class ChineseLookupTests(unittest.TestCase):
             (character,) = search_resources('7.3', query, 'character')['resources']
             self.assertEqual(character['id'], ident)
         self.assertEqual(search_resources('7.2', '10000147', 'character')['matches'], 0)
-        self.assertEqual(knowledge.official_api_usage('7.3').keys(), knowledge.official_api_usage('7.2').keys())
+        self.assertLess(knowledge.official_api_usage('7.2').keys(), knowledge.official_api_usage('7.3').keys())
         for name in ('取余运算', '激活实体组件上的基础运动器'):
             node, = catalog(name, 'server', 1)['nodes']
             self.assertEqual(name, node['name'])

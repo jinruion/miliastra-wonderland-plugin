@@ -1,5 +1,17 @@
 # 原生结构生成、脚本映射与挂载
 
+## 版本与校准范围
+
+新建关卡默认使用 7.3。旧版可在游戏的 `scene.version` 或关卡配置的 `platform_version` 中写 `"7.2"`。将场景放进新关卡时，两者必须一致。生成结果的 `client-bindings.json` 记录目标和构建串。修改已有 GIL 时保留原文件的版本字段。
+
+`game read` 和 `game update` 可保留更早的版本。构建串与版本文本缺失或互相矛盾时，读回的版本为 `null`，无法作为指定版本的模型样本。用 `--base` 提供的关卡和原归档版本不同时，请先重新读入当前底稿。
+
+- 7.3 的字段 29（构建串及四个构建号）和 43（版本文本）来自 [miliastra-search 的六份公开 GIL](https://github.com/klee-windtrace/miliastra-search/tree/21abb15f16f5462bb52e3eb7528efb7bbe00d94c/test/cases)。六份均为国际服 Windows `OSRELWin7.3.0`。7.2 仍使用官方「电玩高手」的国服 Windows `CNRELWin7.2.0` 记录。尚未核实 7.3 国服构建串或在编辑器内导入。
+- 六份 7.3 样本的封装、字段 38、首块地形原点和 400 个格子、首个镜头和出生点与生成结果匹配。格子按内容比较，镜头与出生点忽略本地化名称。六份的界面根控件清单均通过结构检查，其中三份还核对了静态物件模板与实例编号。
+- 玩家、资源树和系统控件等基础配置仍来自官方 7.1「客户端脚本」教学关卡。7.3 样本的玩家与阵营配置为 16，生成器保留原有的 8。上述结构核对不能证明所有组件、旧配置或跨区导入在实机上可用。
+
+维护者可在源码仓库运行 `python scripts/check_editor_samples.py <miliastra-search 仓库目录>`，按上方链接的提交和逐文件 SHA-256 离线复核。插件不包含这些关卡。
+
 ## 从结构化输入生成
 
 使用平台字段类型、默认玩家/队伍/环境配置和创建算法构建新载荷，不读取完整游戏GIL，不继承旧玩法的节点图、脚本或挂载。`platform_schema.py` 保存经校准的字段类型和平台默认配置。地图、UI、脚本及其关联由 `level_authoring.py` 生成。它不是任意版本格式的完整实现，也没有通过编辑器或实机证明生成关卡可玩。
@@ -14,6 +26,7 @@ JOB.json 写 `{"schema": 2, "level": {"spec": "LEVEL.json"}}`。LEVEL.json：
 ```json
 {
   "schema": "miliastra-level-spec/v1",
+  "platform_version": "7.3",
   "id": "new_level",
   "map_size": [20, 20],
   "scripts": [{"name": "main.lua", "source": "client.lua"}],

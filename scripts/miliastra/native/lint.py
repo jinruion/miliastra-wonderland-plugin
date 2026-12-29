@@ -1,18 +1,36 @@
 """Advisory cross-reference checks and editor-limit headroom for native files.
 
-The finding types and the editor limits follow miliastra-search (klee-windtrace,
-0BSD, https://github.com/klee-windtrace/miliastra-search). They are re-implemented
-on this plugin's native model. Advisories never change the audit status: a
+The finding types follow miliastra-search (klee-windtrace, 0BSD,
+https://github.com/klee-windtrace/miliastra-search). The active platform profile
+supplies the documented editor limits. Advisories never change the audit status: a
 file can be valid and still send a signal that nothing in it listens to.
 """
 
 from typing import Any
 
 from miliastra.native.core import constant, definition_id, get, ref, slot
+from check_resource_sources import EDITOR_LIMITS, LIMIT_ROWS
 from level_inventory import fields, vals
+from platform_profiles import selection
+from platform_version import DEFAULT_VERSION
 
-# Editor caps as of game 7.1.0, from miliastra-search's LIMITS table.
-LIMITS = {'game_version': '7.1.0', 'signals': 99, 'composites': 1000, 'graph_nodes': 3000}
+
+def editor_limits():
+    """Only use limits from the current guide, never an unreviewed parent profile."""
+    index, _, documents, _ = selection(DEFAULT_VERSION)
+    document = documents[EDITOR_LIMITS]
+    if document['source_version'] != DEFAULT_VERSION:
+        raise ValueError('Editor limits require a guide for the requested platform version')
+    lines = {key: number for key, (number, _) in LIMIT_ROWS.items()}
+    limits = index['profiles'][DEFAULT_VERSION]['limits']
+    evidence = {key: document[key] for key in ('id', 'title', 'official_url', 'source_version',
+                                               'source_sha256', 'mirror_url', 'commit')}
+    evidence.update(source_lines=lines, graph_node_count_basis='expanded_call_estimate',
+                    composite_node_count_basis='direct_nodes')
+    return {'game_version': DEFAULT_VERSION, **{k: limits[k] for k in lines}}, evidence
+
+
+LIMITS, LIMIT_EVIDENCE = editor_limits()
 SEND, LISTEN = 'send', 'listen'
 # A field-9 signal is sent to a client script. Looking for a server listener
 # for it would mark valid HUD updates as unused or broken.
@@ -251,6 +269,10 @@ def findings(facts) -> dict[str, Any]:
     counted = []
     undetermined = []
     for g in graphs:
+        if g['kind'] == 'composite' and g['nodes'] > LIMITS['composite_nodes']:
+            advisories.append({'level': 'warn', 'type': 'composite-node-count-exceeded',
+                               'graph_kind': g['kind'], 'graph': g['id'], 'name': g['name'],
+                               'own_nodes': g['nodes'], 'max': LIMITS['composite_nodes']})
         if g['kind'] != 'ordinary':
             continue
         size = sizes[g['id']]
@@ -268,6 +290,7 @@ def findings(facts) -> dict[str, Any]:
         'game_version': LIMITS['game_version'],
         'graph_nodes': {
             'max': LIMITS['graph_nodes'],
+            'composite_max': LIMITS['composite_nodes'],
             'largest': counted[:LARGEST_GRAPHS],
         },
     }
@@ -283,7 +306,7 @@ def findings(facts) -> dict[str, Any]:
                                    'used': count, 'max': LIMITS[kind]})
     order = {'warn': 0, 'info': 1}
     advisories.sort(key=lambda a: order[a['level']])
-    return {'advisories': advisories, 'limits': limits}
+    return {'advisories': advisories, 'limits': limits, 'limit_evidence': LIMIT_EVIDENCE}
 
 
 def advise(m) -> dict[str, Any]:

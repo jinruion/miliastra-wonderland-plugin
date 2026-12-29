@@ -3,9 +3,11 @@
 Sections 4, 5, 6, 10, 11, 15, 18, 35, 36 and the default layout widgets come from the official
 7.1.0 tutorial level 「客户端脚本」 (mh47p30a87qo, as mirrored by 8itlab/genshin-miliastra-mcp at
 70470757d6fcb319c5afec13b178c87f2d8d54b3, knowledge/samples/gil), with that level's own client script
-taken out of the resource tree. The editor build (field 29) and version text (field 43) are those of
-the official 7.2.0 level 「电玩高手」. See native-authoring.md.
+taken out of the resource tree. Editor build and version text are selected together below.
+See native-authoring.md for what was checked against 7.3, and what still uses older defaults.
 """
+
+from platform_version import DEFAULT_VERSION
 
 # Wire 0: integer; wire 2: nested rows or bytes; wire 5: IEEE754 bytes.
 
@@ -1945,10 +1947,19 @@ CAMERAS = [(2,
    (4, 2, [(1, 0, 2), (2, 2, b'\xe9\xbb\x98\xe8\xae\xa4\xe6\x88\x90\xe5\xb0\xb1'), (3, 0, 1), (6, 0, 10)])]),
  (4, 2, [(3, 2, [(1, 0, 1), (4, 2, b'\xe9\xbb\x98\xe8\xae\xa4\xe6\x8e\x92\xe8\xa1\x8c\xe6\xa6\x9c'), (6, 0, 1)])])]
 
-EDITOR_SETTINGS = [(1, 2, b'CNRELWin7.2.0'), (2, 2, b'49008628'), (3, 2, b'49530578'), (4, 2, b'49684090'), (5, 2, b'49419538')]
+# Whole field 29 (subfields 1–5) and field 43. Keep the actual client region and build numbers.
+# 7.2: official 「电玩高手」. 7.3: six OS Windows exports pinned in check_editor_samples.py.
+EDITOR_BUILDS = {
+    '7.2': ((b'CNRELWin7.2.0', b'49008628', b'49530578', b'49684090', b'49419538'), b'7.2.0'),
+    '7.3': ((b'OSRELWin7.3.0', b'49816948', b'50108615', b'50111167', b'50111167'), b'7.3.0'),
+}
 
-# 存档的版本号文本（顶层字段 43），和字段 29 的编辑器版本一致。
-VERSION_TEXT = b'7.2.0'
+
+def editor_fields(version=DEFAULT_VERSION):
+    if not isinstance(version, str) or version not in EDITOR_BUILDS:
+        raise ValueError('关卡生成版本须为 ' + ' 或 '.join(EDITOR_BUILDS))
+    build, text = EDITOR_BUILDS[version]
+    return [(i, 2, value) for i, value in enumerate(build, 1)], text
 
 TYPE_REGISTRY = [(1,
   2,
@@ -1999,7 +2010,7 @@ FORMAT_FLAGS = [(1, 0, 1), (2, 0, 1)]
 
 PLATFORM_SECTIONS = {4: 'PLAYER_TEMPLATES', 5: 'PLAYER_SLOTS', 6: 'BUILTIN_VARIABLES', 10: 'GRAPH_SETTINGS', 11: 'LEVEL_SETTINGS',
                      14: 'TEAMS', 15: 'BUILTIN_RESOURCES', 18: 'ENVIRONMENT', 22: 'INITIAL_SETTINGS', 23: 'TIME_SETTINGS',
-                     25: 'CAMERAS', 29: 'EDITOR_SETTINGS', 35: 'TYPE_REGISTRY', 36: 'PLATFORM_SETTINGS', 38: 'FORMAT_FLAGS',
+                     25: 'CAMERAS', 35: 'TYPE_REGISTRY', 36: 'PLATFORM_SETTINGS', 38: 'FORMAT_FLAGS',
                      21: 'EDITOR_IDS', 46: 'EDITOR_ID_PAIRS'}
 
 

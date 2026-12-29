@@ -231,6 +231,7 @@ def read(level: str | Path, out: str | Path, *, name: str | None = None, assets:
     A GIA read alone is put into an empty level first. Assets given with a level are put into it, and read back with the rest.
     """
     from game_build import SCHEMA, expand, keep_baseline
+    from level_authoring import editor_record
     from game_existing import KNOWN, bind, files, known_keys, opened, unread as unread_settings
     from miliastra.native.bindings import Bindings, bindings_for_gil
     from miliastra.native.core import model
@@ -254,6 +255,7 @@ def read(level: str | Path, out: str | Path, *, name: str | None = None, assets:
             'graphs': [],
         },
     }
+    editor = editor_record(raw)
     if found['variables']:
         game['players'] = {'variables': found['variables']}
     bindings = Bindings(found['builtin'])
@@ -275,7 +277,7 @@ def read(level: str | Path, out: str | Path, *, name: str | None = None, assets:
         for name, rows in settings.items():
             (staging / 'records' / f'{name}.json').write_text(json.dumps(rows, ensure_ascii=False, indent=1) + '\n', encoding='utf-8', newline='\n')
         (staging / 'game.json').write_text(json.dumps(game, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-        expand(staging / 'game.json', staging / 'source')
+        expand(staging / 'game.json', staging / 'source', existing_editor=editor)
         (staging / 'game.json').unlink()
         shutil.rmtree(staging / 'graphs', ignore_errors=True)
         shutil.rmtree(staging / 'records')
@@ -289,7 +291,7 @@ def read(level: str | Path, out: str | Path, *, name: str | None = None, assets:
         (staging / 'README.md').write_text(_readme(title, found, graphs, settings, left) + _assets_note(added), encoding='utf-8', newline='\n')
         (staging / 'settings.md').write_text(outline(settings), encoding='utf-8', newline='\n')
         unread = [{'name': g['name'], 'reason': g['unread']} for g in graphs if 'unread' in g]
-        report = {'schema': 1, 'kind': 'miliastra-game-read', 'status': 'passed', 'level': str(level),
+        report = {'schema': 1, 'kind': 'miliastra-game-read', 'status': 'passed', 'level': str(level), **editor,
                   'level_sha256': sha(raw), 'elements': len(found['elements']), 'objects': len(found['objects']),
                   'locked_objects': sum(1 for o in found['objects'] if o.get('locked')),
                   'player_variables': len(found['variables']), 'graphs_as_code': len(graphs) - len(unread), 'graphs_unread': unread,

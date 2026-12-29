@@ -143,7 +143,9 @@ def build_page(level, version):
     if (not (events or 'component_map' in play) or not case.get('asserts') or case.get('playerCount', 1) != 1
             or any(e.get('kind') not in ('tap', 'pointer', 'click') for e in events)
             or any(game.get(key) for key in ('existing', 'signals', 'rules', 'behaviors', 'logic', 'spawn', *SECTIONS))
-            or game.get('players') or any(game.get('scene', {}).values()) or 'script' not in game.get('ui', {})):
+            or game.get('players') or 'script' not in game.get('ui', {})
+            # A version and mode alone don't add any world content to a screen-only game.
+            or any(value for key, value in game.get('scene', {}).items() if key not in ('version', 'mode'))):
         return None
     manifest = read_json(results / 'manifest.json')
     if manifest.get('status') != 'passed':

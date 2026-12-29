@@ -14,7 +14,7 @@ from miliastra.native import core
 from miliastra.native.graph_file import write
 from miliastra.native.graph_words import Words
 from node_build import build
-from node_contracts import catalog
+from node_contracts import catalog, node_contracts, port_evidence
 from node_table import enum_values, nodes, options, specialisations
 
 BASE = PLUGIN / 'samples/creator-demos/gil/entrance.gil'
@@ -138,6 +138,31 @@ class NodeTableTests(unittest.TestCase):
             names = port_names(row, 'in')
             self.assertEqual(len(set(names.values())), len(names), row['zh'])
             self.assertLessEqual(set(fill_ins(row)), set(names.values()), row['zh'])
+
+    def test_documented_value_ports_follow_selected_revision_and_match_compiler(self):
+        lines = {
+            '创建实体': 288, '创建元件': 304, '创建元件组': 359, '销毁实体': 271, '移除实体': 342,
+            '启动定时器': 1311, '暂停定时器': 1337, '恢复定时器': 1353, '终止定时器': 1369,
+            '实体创建时': 83, '实体移除销毁时': 101, '实体销毁时': 118, '定时器触发时': 543,
+        }
+        self.assertEqual(node_contracts().keys(), {('server', name) for name in lines})
+        for name, line in lines.items():
+            with self.subTest(name=name):
+                node, = catalog(name, 'server', 1)['nodes']
+                evidence = node['port_evidence']
+                self.assertEqual(node['source']['game'], '7.3.0')
+                self.assertEqual((evidence['source_version'], evidence['source_line']), ('7.3', line))
+                self.assertEqual(evidence, port_evidence('server', name, version='7.3'))
+                old = port_evidence('server', name, version='7.1')
+                inherited = catalog(name, 'server', 1, version='7.2')['nodes'][0]['port_evidence']
+                self.assertEqual(inherited, {**old, 'requested_version': '7.2', 'inherited': True})
+                self.assertNotEqual(evidence['source_sha256'], old['source_sha256'])
+                for side in ('inputs', 'outputs'):
+                    values = [{'name': key, 'type': kind} for key, kind in node[side] if kind != '流程']
+                    self.assertEqual(values, evidence['documented_' + side])
+                    self.assertEqual(values, old['documented_' + side])
+        with self.assertRaises(ValueError):
+            catalog('打印字符串', version='8.0')
 
     def test_generic_nodes_keep_one_kernel_for_each_type(self):
         for ident, row in nodes().items():

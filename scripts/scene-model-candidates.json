@@ -1,4 +1,21 @@
 {
+  "template_id_observations": {
+    "7.3": {
+      "client": "OSRELWin7.3.0",
+      "scope": "static_template_id_only",
+      "source": "https://github.com/klee-windtrace/miliastra-search/tree/21abb15f16f5462bb52e3eb7528efb7bbe00d94c/test/cases",
+      "samples_sha256": {
+        "shared73/stage_a/1073741919.gil": "f62a6b4705b0957433f2defb32354dab606d24b830faaae3a8a999ba7d6b9172",
+        "engine73/sharedmode_after.gil": "5d419696a6ef81926c6443102968767a31144b7d1cf5e34ee9021bc1e3996030",
+        "engine73/sharedmode_before.gil": "0952897ab1c4ea98b38cdcbb37de26b9b0c8c67aa89b4b515a33d1962873f5d6"
+      },
+      "record_ids": {
+        "20001028": 1077936135,
+        "20002270": 1077936136,
+        "20001942": 1077936137
+      }
+    }
+  },
   "models": [
     {
       "id": 20001038,

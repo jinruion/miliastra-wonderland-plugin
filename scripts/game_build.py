@@ -17,6 +17,8 @@ from typing import Any
 
 from authoring_io import read_json, resolve
 from game_history import BASELINE, validate_intent
+from platform_version import DEFAULT_VERSION
+from scene_authoring import MODE, scene_target
 from game_rules import (COUNTDOWN, CREATED, ENTER, HIT, KIND, LEAVE, MINE, MOTION_STOP, OPTION, SEQUENCE, TEAM, Book, World, vector)
 
 
@@ -30,7 +32,6 @@ def schema(value: Any, allowed: tuple, required: tuple = (), label: str = '游�
         raise ValueError(f'{label}：{problem}')
 
 SCHEMA = 'miliastra-game/v1'
-VERSION, MODE = '7.2', 'beyond'
 # A fresh level carries nothing to protect, so the stages may write every section they own.
 NATIVE_FIELDS = [4, 5, 6, 7, 9, 10, 11, 12, 15, 16, 18, 25, 27, 32]
 
@@ -79,7 +80,7 @@ def _key(value: Any, label: str) -> str:
 
 
 def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None, *,
-           candidate: dict[str, Any] | None = None) -> dict[str, Any]:
+           candidate: dict[str, Any] | None = None, existing_editor: dict[str, str] | None = None) -> dict[str, Any]:
     """Write the staged configs for a game description into source_dir and return the job. `earlier` is what the previous build was made from."""
     path = Path(path).resolve()
     base = path.parent
@@ -127,8 +128,18 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
         scene_base = base
     if not isinstance(scene, dict) or not isinstance(scene.get('objects', []), list):
         raise ValueError('scene 须是布局对象或布局文件路径')
-    if scene.get('version', VERSION) != VERSION or scene.get('mode', MODE) != MODE:
-        raise ValueError(f'场景仅支持 {VERSION} {MODE}，无法保留指定的场景版本或模式')
+    # An older source/game.json can omit the target even though its staged layout specified it.
+    prior = read_json(earlier / 'scene.json').get('version') if earlier and (earlier / 'scene.json').is_file() else None
+    if existing_editor is None:
+        version = scene_target(scene.get('version', prior or DEFAULT_VERSION), scene.get('mode', MODE))
+    else:
+        # Reading a level is also supported for builds we cannot create. An
+        # unidentified build stays null in all three editable source files.
+        version = existing_editor.get('platform_version')
+        if scene.get('version', version) != version or scene.get('mode', MODE) != MODE:
+            raise ValueError('场景目标与原关卡不一致，请保留读回的版本和模式')
+    if prior and version != prior:
+        raise ValueError(f'原关卡使用 {prior}，更新不能更改平台版本，请另行生成新关卡')
     scene = {k: v for k, v in scene.items() if k not in ('schema', 'version', 'mode', 'name')}
     if 'rigs' in scene:
         from miliastra.native.rig import expand_rigs
@@ -236,7 +247,7 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
             from scene_authoring import object_scale
 
             if dimensions is None:
-                resources = catalogue(VERSION, [resolve(scene_base, p) for p in scene.get('catalogues', [])],
+                resources = catalogue(version, [resolve(scene_base, p) for p in scene.get('catalogues', [])],
                                       include_model_candidates=True)
                 dimensions = {row['id']: row for row in resources['resources'] if row['type'] == 'model'}
             part['scale'] = object_scale(obj, dimensions.get(model_id(obj, obj['key']), {}))
@@ -250,7 +261,7 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
         # The creator's own element file stays as it was; the extra one-part elements go beside it.
         _write(out / 'models' / 'with-objects.json', model_spec)
         scene['models'] = 'models/with-objects.json'
-    _write(out / 'scene.json', {'schema': 1, 'name': game['name'], 'version': VERSION, 'mode': MODE, **scene})
+    _write(out / 'scene.json', {'schema': 1, 'name': game['name'], 'version': version, 'mode': MODE, **scene})
 
     operations: list[dict[str, Any]] = []
     mounts: list[dict[str, Any]] = []
@@ -556,7 +567,7 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
 
     # Screen: one Lua script on the client root with named control templates.
     level: dict[str, Any] = {'schema': 'miliastra-level-spec/v1', 'id': re.sub(r'[^0-9A-Za-z_-]', '', game.get('id', '')) or 'game',
-                             'templates': []}
+                             'platform_version': version, 'templates': []}
     if 'scene_size_m' in scene:
         from miliastra.native.scene_settings import scene_preset
         level['scene_size_m'] = scene_preset(scene['scene_size_m'])
@@ -647,7 +658,9 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
         job['protocol'] = protocol
         job['protocol_native'] = True
     _write(out / 'job.json', job)
-    _write(out / 'game.json', _normalized(original, base, scene_base, copied, out))
+    normalized = _normalized(original, base, scene_base, copied, out)
+    normalized['scene']['version'] = version
+    _write(out / 'game.json', normalized)
     return job
 
 

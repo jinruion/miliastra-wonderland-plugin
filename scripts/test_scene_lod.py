@@ -39,6 +39,7 @@ class LodTests(unittest.TestCase):
         src = self.root / 'source.gia'
         src.write_bytes(binary)
         distant_model(src, self.output, 2, [3], distances=[5, 8])
+        self.assertEqual(read_json(self.output / 'scene.json')['version'], '7.3')
         tiers = read_json(self.output / 'tiers.json')['elements']
         self.assertEqual([len(t['parts']) for t in tiers], [2, 1])
         self.assertEqual([t['host_solid'] for t in tiers], [True, False])

@@ -372,11 +372,16 @@ def read_gia_records(root, *, static_only=False):
     return objects
 
 
-def static_objects(data):
+def static_objects(data, *, version=None):
     header, root = container(data)
     if header[1:4] == STATIC_GIA_HEADER:
         records = read_gia(data)
-    elif header[1:4] == (1, 806, 2):
+    elif header[1:4] == GIL_HEADER:
+        if version is not None:
+            from level_authoring import editor_record
+            saved = editor_record(data).get('platform_version')
+            if saved != version:
+                raise ValueError(f'GIL 样本版本 {saved or "无法核实"} 与目录版本 {version} 不一致')
         placed = unique(root, 5, default=b'')
         records = [part for raw in vals(fields(placed), 1) if (part := ordinary_object(raw))]
     else:

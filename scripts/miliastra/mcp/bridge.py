@@ -5,7 +5,7 @@ import argparse,asyncio,json,os,re,sys,tempfile,math
 from authoring_io import commit_output,input_failure,DiagnosticError,PLUGIN,sha_file,schema,read_json,write_json,missing_input,require_new_output
 from miliastra.mcp.workspace import data_directory, mounted_path, workspace as project_context
 
-OPERATIONS={'doctor':(), 'capabilities':(), 'docs_search':('version','query'),'api_lookup':('symbol',),'nodes_lookup':(),'resources_lookup':('version',),'diagnose':('spec',),
+OPERATIONS={'doctor':(), 'capabilities':(), 'docs_search':('query',),'api_lookup':('symbol',),'nodes_lookup':(),'resources_lookup':(),'diagnose':('spec',),
             'test_creation':(), 'create_game':('game','output'),
             'level_inspect':('input',),'native_audit':('input',),
             'project_inspect':('input',),'client_check':('input',),'graph_check':('input',),'graph_build':('spec','output'),
@@ -28,7 +28,7 @@ READ_FILE_OPERATIONS={
     'scene_catalogue':('sha256',), 'experiment_compare':('sha256','other_sha256'),
     'graph_check':('sha256','job','job_sha256','bindings','bindings_sha256'),
     'graph_build':('sha256',),
-    'resources_lookup':('query','mode','limit','catalogue','catalogue_sha256','resource_type'),
+    'resources_lookup':('version','query','mode','limit','catalogue','catalogue_sha256','resource_type'),
     'scene_preview':('sha256','before','before_sha256'),
     'asset_preview':('sha256','max_controls','step','display','alpha_min','control_context','target','max_bytes','detail'),
     'asset_fit':('sha256','spec_sha256','preview'),
@@ -36,9 +36,9 @@ READ_FILE_OPERATIONS={
 OPTIONAL_FIELDS={**READ_FILE_OPERATIONS,
                  'doctor':('file_tools','interactive'),
                  'create_game':('screen_lua','input','sha256'),
-                 'api_lookup':('version',),'native_plan':('patch','spec','spec_sha256','summary'),'produce':('summary',),
+                 'docs_search':('version',),'api_lookup':('version',),'native_plan':('patch','spec','spec_sha256','summary'),'produce':('summary',),
                  'simulate':('preview','mapping','recording','recording_sha256','compare','routes'), 'asset_generate':('template_index','preview'),
-                 'nodes_lookup':('query','scope','limit'),'verify':('rebuild','portable','trusted_inputs_sha256','artifacts_only')}
+                 'nodes_lookup':('version','query','scope','limit'),'verify':('rebuild','portable','trusted_inputs_sha256','artifacts_only')}
 BUILTIN_OPERATIONS = ('doctor', 'capabilities', 'docs_search', 'api_lookup', 'nodes_lookup', 'resources_lookup')
 TIMEOUT_SETTINGS = {
     'ordinary': ('MILIASTRA_WONDERLAND_MCP_TIMEOUT_SECONDS', '120'),

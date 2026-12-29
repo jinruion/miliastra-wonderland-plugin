@@ -367,10 +367,12 @@ def main():
             result=diagnose(args['spec'])
         elif op=='docs_search':
             from platform_profiles import search
-            result={'status':'passed','matches':search(args['version'],args['query'])}
+            from platform_version import DEFAULT_VERSION
+            result={'status':'passed','matches':search(args.get('version', DEFAULT_VERSION),args['query'])}
         elif op=='resources_lookup':
             from resource_catalogue import search
-            result=search(args['version'],args.get('query',''),args.get('resource_type','model'),args.get('mode','beyond'),
+            from platform_version import DEFAULT_VERSION
+            result=search(args.get('version', DEFAULT_VERSION),args.get('query',''),args.get('resource_type','model'),args.get('mode'),
                           [args['catalogue']] if 'catalogue' in args else (),args.get('limit',20))
         elif op=='graph_check':
             from graph_validation import check

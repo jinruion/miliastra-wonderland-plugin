@@ -5,7 +5,7 @@
 ```json
 {
   "schema": 1,
-  "version": "7.2",
+  "version": "7.3",
   "mode": "beyond",
   "modules": {
     "floor": {

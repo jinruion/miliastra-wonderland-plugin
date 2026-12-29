@@ -336,8 +336,8 @@ def terrain_settings(record):
 
 def set_terrain_cells(data, op):
     schema(op, ('op', 'terrain_id', 'version', 'mode', 'cells'), ('op', 'terrain_id', 'version', 'mode', 'cells'))
-    if (op['version'], op['mode']) != ('7.2', 'beyond'):
-        raise ValueError('Terrain writes support platform 7.2 in beyond mode')
+    from scene_authoring import scene_target
+    scene_target(op['version'], op['mode'])
     if not isinstance(op['cells'], list) or not op['cells']:
         raise ValueError('Provide a nonempty terrain change list')
     _, root = container(data)
