@@ -19,6 +19,21 @@ DRAWING = {'schema': 1, 'size': [8, 6], 'shapes': [
 
 
 class UiGiaTests(unittest.TestCase):
+    def test_order_and_mask_preflight(self):
+        from miliastra.native.ui_check import preflight
+
+        rows = [{'type': 'rectangle', 'size': [10, 10], 'name': name} for name in ('frame', 'front')]
+        mask = {'shape': 'ellipse', 'size': [20, 20]}
+        original, _ = image_group_gia(read({'elements': rows, 'mask': mask}), 'masked')
+        flipped, _ = image_group_gia(read({'elements': rows[::-1]}), 'flipped')
+        self.assertEqual(preflight(original, 'server-control')['issues'], ['mask_loss'])
+        self.assertTrue(preflight(original, 'client-control')['reverse_children'])
+        self.assertEqual(preflight(original, after=original)['status'], 'passed')
+        self.assertEqual(preflight(original, after=flipped)['issues'], ['mask_changed', 'child_order_or_name_changed'])
+        with self.assertRaisesRegex(ValueError, '模式标记'):
+            from level_authoring import msg, pack
+            gia_mode(pack(msg(4, b'x'), (1, 806, 3)))
+
     def test_basic_shapes_become_elements_around_the_middle(self):
         rect, ellipse, line = read(DRAWING)['elements']
         self.assertEqual((rect['image'], rect['position_px'], rect['size_px'], rect['color']), (100001, [-2, 2], [4, 2], '#2896AA'))

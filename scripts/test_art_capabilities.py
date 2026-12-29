@@ -494,6 +494,19 @@ class UnpackTests(unittest.TestCase):
             rebuilt = model_gia.decode((root / 'out/rebuilt/model.gia').read_bytes())
             self.assertEqual(model_gia.comparable(elements), model_gia.comparable(rebuilt))
 
+    def test_independent_prefab_exports_preserve_local_coordinates(self):
+        from miliastra.native.model_gia import comparable, decode
+        from scene_authoring import model
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root / 'both.json', {'schema': 1, 'elements': [
+                {'key': key, 'name': 'CON', 'parts': [{'shape': 'cube', 'position_m': [x, 1, 2]}]}
+                for key, x in (('left', -1), ('right', 1))]})
+            report = model(root / 'both.json', root / 'out', split=True)
+            pieces = [decode((root / 'out' / row['file']).read_bytes())[0] for row in report['prefabs']]
+            self.assertEqual(comparable(pieces), comparable(decode((root / 'out/model.gia').read_bytes())))
+
     def test_element_gia_and_level_read_back_into_an_editable_model(self):
         from production_core import produce
         from scene_authoring import model, unpack

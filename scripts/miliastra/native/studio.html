@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>元件工作台 · 千星奇域</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#141e29;color:#f0f2f3;font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif;display:grid;grid-template:60px 1fr/1fr 320px;height:100dvh;color-scheme:dark}
+h1{font-size:17px;letter-spacing:.08em;margin:0 auto 0 0}h2{font-size:14px;margin:20px 0 10px;color:#b3c9dd}
+header,.row,nav{display:flex;gap:8px;align-items:center}header{grid-column:1/-1;padding:0 18px;border-bottom:1px solid #34404e}
+button,input,select{font:inherit;min-width:0;color:inherit;background:#243445;border:1px solid #435265;padding:7px 9px;border-radius:7px}
+button,select{cursor:pointer}button:disabled{opacity:.4;cursor:default}button:hover:enabled{border-color:#7edcc7}button.primary{font-weight:600;background:#95e4cc;color:#122f32}
+main{position:relative;overflow:hidden;min-width:0;min-height:0;background:#1a2738}canvas{display:block}
+aside{overflow:auto;padding:0 18px 18px;border-left:1px solid #34404e;min-height:0}
+aside select,aside input:not([type=checkbox]){width:100%}.row{margin:9px 0}.row>*{flex:1;min-width:0}input[type=color]{height:40px;padding:4px}
+label,small,p{color:#abbfd1;font-size:13px}strong{color:#95e4cc}label input{color:white}input[type=checkbox]{accent-color:#95e4cc}
+nav{position:absolute;inset:14px 15px auto;flex-wrap:wrap}nav button{background:#19283cdd}
+#state{position:absolute;inset:auto 15px 14px;pointer-events:none;color:#f5f6fc;background:#101824ce;padding:9px 12px;border-radius:7px;width:fit-content}
+#list{padding:4px}option{padding:3px}#notes{font-size:12px}fieldset{padding:0;border:0;margin:0;min-width:0}
+@media(max-width:760px){body{grid-template:54px minmax(300px,50dvh) auto/1fr;height:auto}header{padding:0 6px}h1{font-size:14px}button{padding:6px}aside{overflow:visible}nav{gap:4px;inset:6px 6px auto}}
+</style>
+<header><h1>元件工作台</h1><button id="undo" disabled>撤销</button><button id="redo" disabled>重做</button><button class="primary" id="save" disabled>导出 JSON</button></header>
+<main id="view"><nav><button id="home">全景</button><button id="focus">聚焦</button><button id="solo">单独显示</button>
+<button id="wire">线框</button><button id="collide">仅看碰撞</button><button id="light">切换光照</button></nav><div id="state">正在载入模型…</div></main>
+<aside><fieldset id="tools" disabled>
+<h2>元件</h2><select id="root" aria-label="元件"></select>
+<div id="level" hidden><p>修改影响引用此元件的实例。用 scene studio-apply 另存关卡副本。</p>
+<button type="button" id="patch">导出关卡修改</button></div>
+<div class="row"><label><input type="checkbox" id="host"> 宿主碰撞</label><label><input type="checkbox" id="solid"> 零件碰撞</label></div>
+<input id="find" type="search" placeholder="按零件名或模型编号查找"><div class="row"><select id="list" size="5" aria-label="零件"></select></div>
+<strong id="selected"></strong>
+<details><summary>拆分与合并</summary>
+<p>选中零件后跨元件加入新组。未分组的零件留在原元件中。分组清单与导出的模型 JSON 配套使用。</p>
+<input id="groupName" placeholder="新组名称" aria-label="新组名称" maxlength="60">
+<div class="row"><button id="take">选入当前零件</button><button id="takeAll">选入筛选结果</button></div>
+<p id="selection"></p><div class="row"><button id="finishGroup">完成分组</button><button id="resetGroups">清空分组</button></div>
+<button id="saveGroups">导出分组清单</button></details>
+<h2>染色</h2><div class="row"><input type="color" id="color" aria-label="颜色"><select id="blend" aria-label="混合方式"><option value="cover">覆盖</option><option value="multiply">正片叠底</option></select></div>
+<div class="row"><label>强度 %<input type="number" id="opacity" min="0" max="100" step="1"></label><button id="clear">恢复底色</button></div>
+<button id="batch">将染色应用到筛选结果</button>
+<h2>变换 · X / Y / Z</h2><div id="vectors"></div>
+</fieldset><p>单击选择零件，拖动旋转，右键平移，滚轮缩放。光照和线框仅用于预览。碰撞视图按开关筛选，形状为近似值。</p>
+<p id="notes"></p><p>导出全部元件，再用 scene model 生成新 GIA。不会改写原文件。</p></aside>
+<script>/*
+__LICENSE__
+*/
+__RUNTIME__
+</script>
+<script>
+'use strict';
+const {spec,notes,bound}=__INPUT__;
+const el=id=>document.getElementById(id);
+const T=MiliastraViewer, view=el('view'), scene=new T.Scene(), camera=new T.PerspectiveCamera(38,1,.01,1000);
+const statusText=s=>el('state').textContent=s;
+let renderer;
+try{renderer=new T.WebGLRenderer({antialias:true,logarithmicDepthBuffer:true})}
+catch(error){statusText('WebGL 初始化失败，请检查浏览器的硬件加速设置');throw error}
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.outputColorSpace=T.SRGBColorSpace;
+view.append(renderer.domElement);
+scene.background=new T.Color(0x1b293b);
+const controls=new T.OrbitControls(camera,renderer.domElement);
+const key=new T.DirectionalLight(0xffedd9,2.2),sky=new T.HemisphereLight(0xe8f5ff,0xc3a695,1.7);
+key.position.set(5,9,4);scene.add(sky,key);
+const historyBack=[],historyNext=[],roots=[],objects=[],axes=['X','Y','Z'];
+let group=0,index=0,solo=false,collide=false,wire=false;
+const current=()=>spec.elements[group],part=()=>current().parts[index],obj=()=>objects[group][index];
+const draw=()=>renderer.render(scene,camera);
+controls.addEventListener('change',draw);
+function resize(){
+  renderer.setSize(view.clientWidth,view.clientHeight);
+  camera.aspect=view.clientWidth/view.clientHeight;camera.updateProjectionMatrix();draw();
+}
+new ResizeObserver(resize).observe(view);resize();
+function frame(object){
+  const sphere=new T.Box3().setFromObject(object).getBoundingSphere(new T.Sphere());
+  const r=Math.max(.01,sphere.radius),direction=new T.Vector3(.77,.5,-1).normalize();
+  const right=new T.Vector3().crossVectors(camera.up,direction).normalize();
+  const up=new T.Vector3().crossVectors(direction,right),v=new T.Vector3();
+  const tan=Math.tan(camera.fov*Math.PI/360);
+  let distance=r;
+  object.traverse(m=>{
+    if(!m.isMesh)return;
+    const pos=m.geometry.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      v.fromBufferAttribute(pos,i).applyMatrix4(m.matrixWorld).sub(sphere.center);
+      const half=Math.max(Math.abs(v.dot(right))/camera.aspect,Math.abs(v.dot(up)));
+      distance=Math.max(distance,v.dot(direction)+half*1.27/tan);
+    }
+  });
+  controls.target.copy(sphere.center);
+  camera.position.copy(direction).multiplyScalar(distance).add(sphere.center);
+  camera.near=Math.max(.00001,r/2000);camera.far=Math.max(1000,distance*2000);
+  camera.updateProjectionMatrix();controls.update();draw();
+}
+function paint(m,p){
+  const ink=parseInt((p.color||'#ffffff').slice(1),16),k=p.color?(p.opacity??100)/100:0;
+  const channels=m.userData.baseRGB.map((v,j)=>{
+    const c=(ink>>(16-j*8))&255;
+    return Math.round(v*(1-k)+k*(p.blend==='multiply'?v*c/255:c));
+  });
+  m.color.setHex(channels[0]*65536+channels[1]*256+channels[2]);
+}
+function sync(){
+  const e=current();let count=0;
+  roots.forEach((r,i)=>r.visible=i===group);
+  objects[group].forEach((o,i)=>{
+    const p=e.parts[i],sel=i===index,[x,y,z]=p.position_m,[a,b,c]=p.rotation_deg.map(n=>n*Math.PI/180);
+    o.position.set(x,y,-z);o.scale.set(...p.scale);o.rotation.set(-a,-b,c,'YXZ');
+    o.visible=(!solo||sel)&&(!collide||(e.host_solid&&p.solid!==false));
+    if(o.visible)count++;
+    o.traverse(child=>{
+      if(!child.isMesh)return;
+      const m=child.material;paint(m,p);m.wireframe=wire;
+      m.emissive.setHex(sel&&!solo?0x0b191a:0);
+    });
+  });
+  statusText(count+' / '+e.parts.length+' 个零件可见 · '+(collide?'碰撞筛选':solo?'单独显示':'外观')+' · '+part().name);
+  draw();
+}
+function matches(){
+  const q=el('find').value.toLowerCase().trim();
+  return current().parts.map((p,i)=>i).filter(i=>!q||current().parts[i].name.toLowerCase().includes(q)
+    ||String(objects[group][i].userData.templateId).includes(q));
+}
+function list(){
+  const ids=matches(),l=el('list');l.replaceChildren();
+  for(const i of ids)l.add(new Option((i+1)+'   '+current().parts[i].name,i));
+  l.value=String(index);el('batch').disabled=!ids.length;
+  el('batch').textContent='将当前染色应用到 '+ids.length+' 个零件';
+}
+const vectors={position_m:'位置 / 米',rotation_deg:'旋转 / 度',scale:'缩放'};
+function form(){
+  const p=part();
+  el('root').value=String(group);el('selected').textContent=p.name+' · '+obj().userData.templateId;
+  el('color').value=p.color||'#ffffff';el('blend').value=p.blend||'cover';el('opacity').value=p.opacity??100;
+  el('host').checked=current().host_solid;el('solid').checked=p.solid!==false;
+  for(const name in vectors)axes.forEach((_,i)=>{
+    const v=p[name][i];
+    let digits=1;
+    while(digits<9&&Math.fround(Number(v.toPrecision(digits)))!==Math.fround(v))digits++;
+    el(name+i).value=Number(v.toPrecision(digits));
+  });
+  el('clear').disabled=!p.color;el('undo').disabled=!historyBack.length;el('redo').disabled=!historyNext.length;
+  list();sync();groupStatus();
+}
+function snapshot(){return {group,index,data:JSON.stringify(current())}}
+function change(fn){
+  const before=snapshot();fn();
+  if(before.data!==JSON.stringify(current())){
+    historyBack.push(before);if(historyBack.length>30)historyBack.shift();historyNext.length=0;
+  }
+  form();
+}
+function restore(src,dest){
+  if(!src.length)return;
+  const s=src.pop(),reframe=group!==s.group;
+  group=s.group;index=s.index;dest.push(snapshot());spec.elements[group]=JSON.parse(s.data);
+  el('find').value='';form();if(reframe)frame(roots[group]);
+}
+function setColor(p,ink){
+  for(const k of ['color','opacity','blend']){if(ink[k]===undefined)delete p[k];else p[k]=ink[k]}
+}
+for(const [name,title] of Object.entries(vectors)){
+  const row=document.createElement('div');row.className='row';
+  axes.forEach((axis,i)=>{
+    const input=document.createElement('input');input.type='number';input.step='any';input.id=name+i;
+    input.required=true;input.setAttribute('aria-label',title+axis);
+    input.onchange=()=>{const x=input.valueAsNumber;
+      if(!Number.isFinite(x)||Math.abs(x)>1e6||(name==='scale'&&Math.fround(x)<=0)){form();statusText('绝对值不能超过一百万，缩放必须为正');return}
+      change(()=>part()[name][i]=x);
+    };row.append(input);
+  });
+  el('vectors').append(title,row);
+}
+el('undo').onclick=()=>restore(historyBack,historyNext);
+el('redo').onclick=()=>restore(historyNext,historyBack);
+el('host').onchange=e=>change(()=>current().host_solid=e.target.checked);
+el('solid').onchange=e=>change(()=>part().solid=e.target.checked);
+el('clear').onclick=()=>change(()=>setColor(part(),{}));
+el('batch').onclick=()=>change(()=>matches().forEach(i=>setColor(current().parts[i],part())));
+el('opacity').required=true;
+for(const id of ['color','opacity','blend'])el(id).onchange=()=>{
+  if(!el('opacity').checkValidity()){form();return}
+  change(()=>setColor(part(),{color:el('color').value,opacity:el('opacity').valueAsNumber,blend:el('blend').value}));
+};
+el('root').onchange=e=>{group=Number(e.target.value);index=0;el('find').value='';form();frame(roots[group])};
+el('find').oninput=list;el('list').onchange=e=>{if(e.target.value!==''){index=Number(e.target.value);form()}};
+el('home').onclick=()=>{solo=collide=false;sync();frame(roots[group])};
+el('focus').onclick=()=>frame(obj());
+el('wire').onclick=()=>{wire=!wire;sync()};
+el('solo').onclick=()=>{solo=!solo;collide=false;sync();frame(solo?obj():roots[group])};
+el('collide').onclick=()=>{collide=!collide;solo=false;sync()};
+el('light').onclick=()=>{key.position.x*=-1;key.position.z*=-1;draw()};
+function download(name,value){
+  const link=document.createElement('a');link.download=name;
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+el('save').onclick=()=>download('model.edited.json',spec);
+el('level').hidden=!bound;
+el('patch').onclick=()=>{
+  const model=JSON.parse(JSON.stringify(spec));
+  model.elements.forEach((e,i)=>{
+    e.template=bound.ids[i].template;
+    e.parts.forEach((p,j)=>p.decoration=bound.ids[i].parts[j]);
+  });
+  download('level.edits.json',{...bound,model});
+};
+const groups=[],reserved=new Set(),selection=new Map();
+function groupStatus(){
+  const key=[group+1,index+1].join('/');
+  el('take').disabled=reserved.has(key);
+  el('take').textContent=reserved.has(key)?'已分组':selection.has(key)?'移出当前零件':'选入当前零件';
+  el('selection').textContent='已完成 '+groups.length+' 组 · 本组 '+selection.size+' 件';
+  el('finishGroup').disabled=!selection.size;
+  el('saveGroups').disabled=!groups.length||selection.size>0;
+}
+function take(i,toggle){
+  const ref=[group+1,i+1],key=ref.join('/');
+  if(reserved.has(key))return;
+  if(toggle&&selection.has(key))selection.delete(key);else selection.set(key,ref);
+}
+el('take').onclick=()=>{take(index,true);groupStatus()};
+el('takeAll').onclick=()=>{matches().forEach(i=>take(i,false));groupStatus()};
+el('finishGroup').onclick=()=>{
+  const parts=[...selection.values()];
+  if(new Set(parts.map(([i])=>spec.elements[i-1].host_solid)).size>1){
+    statusText('宿主碰撞开关不同，不能合并');return
+  }
+  groups.push({name:el('groupName').value.trim()||'分组 '+(groups.length+1),parts});
+  for(const k of selection.keys())reserved.add(k);
+  el('groupName').value='';selection.clear();groupStatus()
+};
+el('resetGroups').onclick=()=>{groups.length=0;reserved.clear();selection.clear();groupStatus()};
+el('saveGroups').onclick=()=>download('groups.json',{schema:1,groups});
+// All studio primitives are unindexed triangles. Test both faces in local space.
+function pick(event){
+  const rect=renderer.domElement.getBoundingClientRect();
+  const ray=new T.Vector3(2*(event.clientX-rect.left)/rect.width-1,1-2*(event.clientY-rect.top)/rect.height,.5)
+    .unproject(camera).sub(camera.position).normalize();
+  let hit=-1,depth=Infinity;
+  objects[group].forEach((o,i)=>{
+    if(!o.visible)return;
+    o.traverse(mesh=>{
+      if(!mesh.isMesh)return;
+      const inv=mesh.matrixWorld.clone().invert(),origin=camera.position.clone().applyMatrix4(inv);
+      const d=ray.clone().transformDirection(inv),attr=mesh.geometry.attributes.position;
+      // Reject in local space, even for rotated parts with non-uniform scaling.
+      if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();
+      const ball=mesh.geometry.boundingSphere,offset=ball.center.clone().sub(origin);
+      offset.addScaledVector(d,-Math.max(0,offset.dot(d)));
+      if(offset.lengthSq()>(ball.radius+1e-6)**2)return;
+      const [a,b,c,h,s,q]=Array.from({length:6},()=>new T.Vector3());
+      for(let j=0;j<attr.count;j+=3){
+        a.fromBufferAttribute(attr,j);b.fromBufferAttribute(attr,j+1).sub(a);c.fromBufferAttribute(attr,j+2).sub(a);
+        h.crossVectors(d,c);const det=b.dot(h);if(Math.abs(det)<1e-12)continue;
+        s.subVectors(origin,a);const u=s.dot(h)/det;if(u<0||u>1)continue;
+        q.crossVectors(s,b);const v=d.dot(q)/det;if(v<0||u+v>1)continue;
+        const t=c.dot(q)/det;if(t<=0)continue;
+        const dist=s.copy(origin).addScaledVector(d,t).applyMatrix4(mesh.matrixWorld).distanceTo(camera.position);
+        if(dist<depth){depth=dist;hit=i}
+      }
+    });
+  });
+  if(hit>=0){index=hit;el('find').value='';form()}
+}
+let down;
+renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup',e=>{
+  if(roots.length&&e.button===0&&down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<4)pick(e);
+});
+el('notes').textContent=notes.join('。');
+const bytes=Uint8Array.from(atob('__BINARY__'),ch=>ch.charCodeAt(0));
+new T.GLTFLoader().parse(bytes.buffer,'',g=>{
+  scene.add(g.scene);
+  g.scene.children.forEach(r=>{
+    const n=r.userData.elementIndex;roots[n]=r;objects[n]=[];
+    r.children.forEach(o=>{
+      objects[n][o.userData.partIndex]=o;
+      o.traverse(m=>{if(m.isMesh)m.material=m.material.clone()});
+    });
+  });
+  spec.elements.forEach((e,i)=>el('root').add(new Option(e.name,i)));
+  form();frame(roots[0]);el('save').disabled=el('tools').disabled=false;
+},()=>statusText('模型读取失败'));
+</script></html>

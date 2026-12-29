@@ -34,6 +34,10 @@ python scripts/qianxing.py resources search 金币 --type image --version 7.3
 
 ### 7.3 交叉核对和适用范围
 
+7.3 查询还包含 [预览候选](../../scripts/resource-preview-73.json)。197 个模型编号包括 100 个建筑装饰、40 个建筑构件和 57 个自然景观，可用 `resources search "至冬 铁轨 桥梁" --type model` 组合搜索。模型尺寸、原生碰撞和可攀爬性均待校准。
+
+静态图片搜索保留 1543 条旧版记录，另有 187 个预览编号，共 1730 个。35 个新编号有未经实机确认的检索提示，其他新编号按 ID 搜索。预览目录没有提供新编号的 Lua 读写依据或布局建议。这两类候选的 `applicability` 都为 `preview_only`，只出现在检索结果中，项目声明优先，不能用来满足制作依赖。
+
 [补充索引](../../scripts/resource-evidence.json) 只记录元数据，按资源类型分别检索。索引中的编号不能直接用于制作合同。
 
 | 类型 | 可核对的内容 | 仍需验证的内容 |

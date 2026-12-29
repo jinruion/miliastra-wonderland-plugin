@@ -65,10 +65,10 @@ def top_level(data):
 
 def gia_mode(data):
     """Classic files carry top-level field 4 = 1; beyond files omit it."""
-    flags = [value for field, wire, value in top_level(data) if field == 4]
+    flags = [(wire, value) for field, wire, value in top_level(data) if field == 4]
     if not flags:
         return 'beyond'
-    if flags == [1]:
+    if flags == [(0, 1)]:
         return 'classic'
     raise ValueError('GIA 模式标记无法识别')
 
@@ -87,16 +87,23 @@ def convert_mode(data, mode):
                           if field != 4 and start < next((s for f, _, _, s, _ in spans if f == 5), len(content)))
         kept = before + b'\x20\x01' + kept[len(before):]
     result = (len(kept) + 20).to_bytes(4, 'big') + bytes(data[4:16]) + len(kept).to_bytes(4, 'big') + kept + GIA_TAIL
-    if gia_mode(result) != mode or [r for r in top_level(data) if r[0] != 4] != [r for r in top_level(result) if r[0] != 4]:
+    from miliastra.native.changes import protected_bytes
+    if gia_mode(result) != mode or not protected_bytes(data, result, [4])['unchanged']:
         raise ValueError('模式转换后回读不一致，未写出结果')
     return result
 
 
 def image_group_gia(drawing, name, mode='beyond'):
     """The file and how many controls the group has."""
+    from miliastra.native.ui_check import inspect
+
     if not isinstance(name, str) or not name.strip() or len(name) > 64:
         raise ValueError('名称需为 1–64 字的文字')
-    return convert_mode(picture_gia(name.strip(), drawing), mode), len(drawing['elements'])
+    data = convert_mode(picture_gia(name.strip(), drawing), mode)
+    group = inspect(data)
+    if len(group['children']) != len(drawing['elements']) or group['mask'] != bool(drawing.get('mask')):
+        raise ValueError('图片组回读的控件数量或遮罩不一致')
+    return data, len(drawing['elements'])
 
 
 def _input(path):
@@ -128,8 +135,19 @@ def run_convert(source, out, mode):
 
 
 def main(argv=None):
+    from miliastra.native.ui_check import FORMATS, preflight
+
     parser = argparse.ArgumentParser(prog='qianxing.py assets', description='界面 GIA：图片组和模式转换')
     sub = parser.add_subparsers(dest='op', required=True)
+    check = sub.add_parser('ui-check', help='检查界面素材组或控件模板转换时的引用、顺序和遮罩')
+    check.add_argument('source')
+    check.add_argument('--to', choices=tuple(FORMATS.values()))
+    check.add_argument('--after', help='已转换的 GIA，提供时核对前后顺序和遮罩开关')
+    exchange = sub.add_parser('ui-convert', help='转换多组图文、动画和两端控件模板')
+    exchange.add_argument('source')
+    exchange.add_argument('--to', choices=tuple(FORMATS.values()), required=True)
+    exchange.add_argument('--out', required=True)
+    exchange.add_argument('--drop-mask', action='store_true', help='明确允许转为服务端模板时舍弃遮罩')
     group = sub.add_parser('ui-gia', help='把图片或图形写成界面素材组 GIA')
     group.add_argument('source', help='PNG 等图片，或图形 JSON')
     group.add_argument('--size', nargs=2, type=float, metavar=('宽', '高'), help='素材组的大小，不写时用图片的大小')
@@ -142,9 +160,14 @@ def main(argv=None):
     convert.add_argument('--to', dest='mode', choices=MODES, required=True)
     convert.add_argument('--out', required=True)
     args = parser.parse_args(argv)
-    if args.op == 'ui-gia':
+    if args.op == 'ui-check':
+        result = preflight(Path(args.source).read_bytes(), args.to, Path(args.after).read_bytes() if args.after else None)
+    elif args.op == 'ui-convert':
+        from miliastra.native.ui_convert import run
+        result = run(args.source, args.out, args.to, args.drop_mask)
+    elif args.op == 'ui-gia':
         result = run_image_group(args.source, args.out, args.name, args.mode, size=args.size, shapes=args.shapes)
     else:
         result = run_convert(args.source, args.out, args.mode)
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 0
+    return 2 if result.get('status') == 'failed' else 0

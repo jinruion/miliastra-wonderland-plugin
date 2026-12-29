@@ -95,6 +95,10 @@ class ResourceEvidenceTests(unittest.TestCase):
         self.assertEqual(search(query='实心正方形基础图元', resource_type='image')['resources'][0]['id'], 100001)
         self.assertFalse(any(r['type'] in ('icon', 'ui_effect', 'image', 'sound') for r in catalogue()['resources']))
 
+    def test_image_id_alone_does_not_supply_layout_advice(self):
+        images = search(resource_type='image')['resources']
+        self.assertFalse(any('layout_advice' in r for r in images if r['source_version'] == '7.3'))
+
     def test_bounds_collision_and_attachment_evidence_are_distinct(self):
         result = search(resource_type='model')
         self.assertIsNone(result['attachment_rules']['model_specific_points'])

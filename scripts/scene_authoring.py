@@ -573,17 +573,23 @@ def _part_spec(part):
     return spec
 
 
-def _gil_elements(raw, template_id=None):
+def _gil_elements(raw, template_id=None, *, require_uniform=False):
     """Empty-model elements of a level with their decorations, as normalized element dicts."""
     from level_inventory import container, fields, unique, vals
     from miliastra.native.core import get
     from miliastra.native.model_gia import HOST, apply_host_scale, read_colour, read_host_solid
     from miliastra.native.scene import read_templates, typed_record
-    from miliastra.native.scene_edits import decoration_links, describe_decoration, select_record
+    from miliastra.native.scene_edits import decoration_links, describe_decoration
 
     _, root = container(raw)
     templates = read_templates(root)
     section = unique(root, 27, default=b'')
+    records = {}
+    for row in vals(fields(section), 1):
+        key = get(row, 1, 0)
+        if key in records:
+            raise ValueError('元件零件编号重复')
+        records[key] = row
     found = []
     for record in vals(fields(unique(root, 4, default=b'')), 1):
         ident = get(record, 1, 0)
@@ -594,14 +600,24 @@ def _gil_elements(raw, template_id=None):
         _, links = decoration_links(record, 4)
         if not links:
             continue
+        if require_uniform:
+            if ident not in templates:
+                raise ValueError('无法核实元件的宿主变换')
+            scale = templates[ident]['transform']['scale']
+            if min(scale) <= 0 or len(set(scale)) != 1:
+                raise ValueError('无法无损展开非均匀缩放的元件')
         parts = []
         for link in links:
-            part = select_record(section, 1, link, 'Element decoration')
+            if link not in records:
+                raise ValueError('缺少元件零件')
+            part = records[link]
             detail = describe_decoration(part)
+            if detail['owner_id'] != ident:
+                raise ValueError('元件零件归属不一致')
             comp = typed_record(part, 5, 22)
             hit = typed_record(part, 5, 5)
             hit_fields = fields(get(hit, 15, default=b'')) if hit is not None else []
-            parts.append({'name': detail['name'], 'template_id': detail['model_id'],
+            parts.append({'record_id': link, 'name': detail['name'], 'template_id': detail['model_id'],
                           'position_m': detail['position_m'], 'rotation_deg': detail['rotation_deg'],
                           'scale': detail['scale'],
                           'colour': read_colour(fields(get(comp, 32, default=b''))) if comp is not None else None,
@@ -629,13 +645,7 @@ def unpack(path, out, template_id=None):
         if template_id is not None:
             raise ValueError('--template-id 只用于 .gil')
         elements = decode(raw)
-    keys, spec = set(), {'schema': 1, 'elements': []}
-    for index, element in enumerate(elements, 1):
-        key = f'element-{index}'
-        keys.add(key)
-        spec['elements'].append({'key': key, 'name': element['name'][:60] or key,
-                                 'host_solid': element['host_solid'], 'separate_coplanar': False,
-                                 'parts': [_part_spec(p) for p in element['parts']]})
+    spec = editable_spec(elements)
     with output_directory(out) as stage:
         write_json(stage / 'model.json', spec)
         result = model(stage / 'model.json', stage / 'rebuilt')
@@ -650,7 +660,17 @@ def unpack(path, out, template_id=None):
                       checks={'readback': 'passed', 'editor': 'not_checked'})
 
 
-def model(path, out, *, fit_options=None):
+def editable_spec(elements):
+    spec = {'schema': 1, 'elements': []}
+    for index, element in enumerate(elements, 1):
+        key = element.get('key') or f'element-{index}'
+        spec['elements'].append({'key': key, 'name': element['name'][:60] or key,
+                                 'host_solid': element['host_solid'], 'separate_coplanar': False,
+                                 'parts': [_part_spec(p) for p in element['parts']]})
+    return spec
+
+
+def model(path, out, *, fit_options=None, split=False):
     """Write whitebox models as element GIA, with a software sketch of every element."""
     from miliastra.native.model_gia import comparable, decode, encode, normalize
     from model_preview import render, triangles
@@ -680,6 +700,18 @@ def model(path, out, *, fit_options=None):
         if comparable(decoded) != comparable(elements):
             raise ValueError('元件 GIA 回读与模型配置不一致，未写出结果')
         details = {}
+        if split:
+            directory = stage / 'prefabs'
+            directory.mkdir()
+            details['prefabs'] = []
+            for index, element in enumerate(elements, 1):
+                # A numeric filename also works for duplicate titles and reserved Windows names.
+                target = directory / f'{index:04d}.gia'
+                target.write_bytes(encode([element]))
+                if comparable(decode(target.read_bytes())) != comparable([element]):
+                    raise ValueError(f'元件 {index} 单独导出后回读不一致')
+                details['prefabs'].append({'key': element['key'], 'name': element['name'],
+                                           'file': target.relative_to(stage).as_posix()})
         if fit_options is not None:
             report.update(verify_fit(decoded), gia_bytes=gia.stat().st_size)
             write_json(stage / 'fit.json', report)
@@ -710,6 +742,13 @@ def model(path, out, *, fit_options=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description='场景：布局、白盒元件建模、像素画和预览')
     commands = parser.add_subparsers(dest='operation', required=True)
+    navigation = commands.add_parser('navigation', help='从 GIL 出生点检查地面连通性，输出通行图')
+    navigation.add_argument('input')
+    navigation.add_argument('--from', dest='start', nargs=3, type=float, metavar=('X', 'Y', 'Z'))
+    navigation.add_argument('--to', dest='goals', action='append', nargs=3, type=float, metavar=('X', 'Y', 'Z'))
+    navigation.add_argument('--cell', type=float, default=.5)
+    navigation.add_argument('--tile', dest='tiles', action='append', nargs=3, type=float, metavar=('X', 'Y', 'Z'))
+    navigation.add_argument('--out', required=True)
     build_command = commands.add_parser('build')
     build_command.add_argument('spec')
     build_command.add_argument('--out', required=True)
@@ -740,8 +779,25 @@ def main(argv=None):
     unpack_command.add_argument('input')
     unpack_command.add_argument('--out', required=True)
     unpack_command.add_argument('--template-id', type=int)
+    studio_command = commands.add_parser('studio', help='离线检查和编辑元件零件、颜色与碰撞，另存为模型 JSON 和分层 GLB')
+    studio_command.add_argument('input')
+    studio_command.add_argument('--out', required=True)
+    studio_command.add_argument('--template-id', type=int)
+    apply_command = commands.add_parser('studio-apply', help='核对工作台修改并另存关卡副本')
+    apply_command.add_argument('input')
+    apply_command.add_argument('--edits', required=True)
+    apply_command.add_argument('--out', required=True)
+    regroup = commands.add_parser('regroup', help='拆分、合并元件或将零件导出为独立静态物件')
+    regroup.add_argument('input')
+    regroup.add_argument('--out', required=True)
+    regroup.add_argument('--entity-id', dest='entities', type=int, action='append', help='按摆放的世界坐标展开，可重复')
+    grouping = regroup.add_mutually_exclusive_group(required=True)
+    grouping.add_argument('--groups', help='按元件和零件序号选择')
+    for option, help_text in [('merge', '合为一个元件'), ('separate', '每个零件一个元件'), ('objects', '输出独立静态物件')]:
+        grouping.add_argument('--' + option, action='store_const', const=option, dest='grouping', help=help_text)
     model_command = commands.add_parser('model')
     model_command.add_argument('spec')
+    model_command.add_argument('--split', action='store_true', help='在合并文件之外，按元件分别导出并回读每份 GIA')
     model_command.add_argument('--out', required=True)
     fit_command = commands.add_parser('fit', help='将 OBJ、GLB 或彩色体素拟合为白盒元件')
     fit_command.add_argument('input')
@@ -777,15 +833,27 @@ def main(argv=None):
     prefab_command.add_argument('--template-id', required=True,type=int)
     prefab_command.add_argument('--out',required=True)
     args = parser.parse_args(argv)
-    if args.operation == 'build':
+    if args.operation == 'navigation':
+        from miliastra.play.navigation import analyse
+        result = analyse(args.input, args.out, args.start, args.goals, args.cell, args.tiles)
+    elif args.operation == 'build':
         result = build(args.spec, args.out)
     elif args.operation == 'pixel-art':
         from scene_pixel_art import build as pixel_art
         result = pixel_art(args.image, args.out, width=args.width, height=args.height, scale=args.scale,
                            plane=args.plane, alpha_threshold=args.alpha_threshold, origin=args.origin,
                            blocks_kind=args.blocks, colors=args.colors)
+    elif args.operation == 'regroup':
+        from miliastra.native.regroup import run as regroup_elements
+        result = regroup_elements(args.input, args.out, groups=args.groups, mode=args.grouping, ids=args.entities)
+    elif args.operation == 'studio-apply':
+        from miliastra.native.studio_gil import save
+        result = save(args.input, args.edits, args.out)
+    elif args.operation == 'studio':
+        from miliastra.native.studio import build as studio
+        result = studio(args.input, args.out, args.template_id)
     elif args.operation == 'model':
-        result = model(args.spec, args.out)
+        result = model(args.spec, args.out, split=args.split)
     elif args.operation == 'fit':
         result = model(args.input, args.out, fit_options={
             'budget': args.budget, 'tolerance': args.tolerance,

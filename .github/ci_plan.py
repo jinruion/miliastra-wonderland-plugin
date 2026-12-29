@@ -28,13 +28,30 @@ def shard(module):
     return "core"
 
 
+# Approximate Windows seconds, for scheduling only. Never use costs to select tests.
+PR_SECONDS = {"test_game_existing": 366, "test_game_versions": 125, "test_play": 129,
+              "test_creator_journeys": 95, "test_mcp_native_workflow": 300}
+
+
 def matrix(tests):
     """Only start runners that have work. Keep full discovery for release and weekly runs."""
     if tests == "all":
         return [{"group": group, "tests": "all", "hub": True} for group in SHARDS]
     groups = {group: [] for group in SHARDS}
+    modules = {}
     for selector in tests.split():
-        groups[shard(selector.partition(".")[0])].append(selector)
+        modules.setdefault(selector.partition(".")[0], []).append(selector)
+    # Only rebalance when several long suites coincide. Keep module fixtures together.
+    costs = {name: PR_SECONDS.get(name, 5) if name in selectors else 5
+             for name, selectors in modules.items()}
+    balance = sum(cost >= 90 for cost in costs.values()) >= 2
+    loads = dict.fromkeys(SHARDS, 0)
+    for name in sorted(modules, key=costs.get, reverse=True) if balance else modules:
+        group = shard(name)
+        if balance:
+            group = min(SHARDS, key=lambda item: (loads[item], item != group))
+        groups[group].extend(modules[name])
+        loads[group] += costs[name]
     return [
         {"group": group, "tests": " ".join(selectors),
          "hub": any(name.partition(".")[0] in HUB_MODULES for name in selectors)}
@@ -136,7 +153,7 @@ SUITES = {
         "check_editor_samples.py", "check_*_sources.py", "knowledge*.py", "node-review.json", "native-nodes.json",
     ),
     "test_resource_evidence test_platform_maintenance": (
-        "resource-evidence.json", "resource_catalogue.py", "check_resource_sources.py",
+        "resource-evidence.json", "resource-preview-73.json", "resource_catalogue.py", "check_resource_sources.py",
         "check_editor_samples.py", "scene-model-candidates.json", "media-resource-observations.json",
     ),
     "test_player_layout": (
@@ -179,7 +196,7 @@ SUITES = {
         "miliastra/mcp/*", "mcp_worker.py", "check_*_sources.py", "validation-contract.json",
     ),
     "test_platform_resources": (
-        "platform*.py", "platform-sources.json", "check_resource_sources.py", "resource_catalogue.py",
+        "platform*.py", "platform-sources.json", "check_resource_sources.py", "resource_catalogue.py", "resource-preview-73.json",
         "scene-model-candidates.json", "miliastra/native/lint.py",
     ),
     "test_scene_target": (
@@ -195,7 +212,21 @@ SUITES = {
         "miliastra/client/replay.html",
     ),
     "test_log_diagnostics": ("log_diagnostics.py",),
-    "test_ui_gia test_upstream_tools": ("miliastra/native/ui_gia.py",),
+    "test_ui_gia test_upstream_tools": ("miliastra/native/ui_gia.py", "miliastra/native/ui_check.py"),
+    "test_ui_convert test_ui_gia": ("miliastra/native/ui_*.py", "miliastra/native/pictures.py",
+                                    "miliastra/assets/pipeline.py", "level_authoring.py"),
+    "test_prefab_tabs": ("miliastra/native/scene_edits.py", "miliastra/native/core.py",
+                         "miliastra/native/model_gia.py"),
+    "test_regroup": ("miliastra/native/regroup.py", "miliastra/native/world.py", "miliastra/native/model_gia.py",
+                     "miliastra/native/scene.py", "scene_authoring.py"),
+    "test_studio": ("miliastra/native/studio*", "miliastra/native/scene_edits.py",
+                    "miliastra/native/changes.py", "scene_authoring.py", "model_web.py",
+                    "model_preview.py", "miliastra/native/model_gia.py"),
+    "test_gallery": ("miliastra/assets/gallery.*", "resource_catalogue.py", "resource-preview-73.json",
+                     "scene-model-looks.json", "miliastra/assets/pipeline.py", "scene_authoring.py",
+                     "model_preview.py", "model_web.py"),
+    "test_navigation": ("miliastra/play/navigation.*", "miliastra/play/ground.py", "miliastra/play/space.py",
+                        "miliastra/play/client_nodes.py", "miliastra/native/world.py", "scene_authoring.py"),
     "test_upstream_tools test_native_entity_transform test_native_lint": ("scene_pixel_art.py",),
     "test_native_entity_transform test_native_lint": ("miliastra/native/*", "scene_*"),
     "test_art_capabilities": ("model_preview.py", "model_web.py", "scene_authoring.py",

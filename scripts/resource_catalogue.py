@@ -11,6 +11,8 @@ from platform_version import DEFAULT_VERSION
 MODEL_SELECTIONS = ('native_verified', 'catalogue_listed', 'preview_only', 'whitebox_recipe')
 MODEL_CANDIDATES = Path(__file__).with_name('scene-model-candidates.json')
 RESOURCE_EVIDENCE = Path(__file__).with_name('resource-evidence.json')
+PREVIEW_73 = Path(__file__).with_name('resource-preview-73.json')
+PREVIEW_73_SHA256 = 'e1c425dac1c62ec9b6cf17917d1ff09d9c7bbd8ab3f2448a81ba3ff84bc669d5'
 RESOURCE_EVIDENCE_SHA256 = '9d5321fcb86fd8f3ff2f98be06f3fb9e10cd44aab77bee6c4307d70e8afb316f'
 MODEL_BOUNDS = Path(__file__).resolve().parents[1] / 'vendor/miliastra-crazyworld/data/measured_bounds_seed.json'
 MEDIA_OBSERVATIONS = Path(__file__).with_name('media-resource-observations.json')
@@ -509,6 +511,39 @@ def check_client(report,resources):
             'native_resource_references':'not_checked','editor':'not_checked','host':'not_checked'}
 
 
+def preview_candidates(resource_type, inputs):
+    """Search only. Never satisfy a dependency, a write contract or a Lua API check."""
+    raw = PREVIEW_73.read_bytes()
+    digest = sha(raw)
+    if digest != PREVIEW_73_SHA256:
+        raise ValueError('Bundled preview metadata changed')
+    inputs[str(PREVIEW_73)] = digest
+    data = json.loads(raw)
+    version = data['version']
+
+    def candidate(kind, ident, name, category):
+        source = dict(data['sources'][kind], path='scripts/' + PREVIEW_73.name,
+                      sha256=digest, source_version=version)
+        return dict(type=kind, id=ident, name=name, category=category, mode=None, source=source,
+                    version=version, requested_version=version, source_version=version,
+                    dimensions=None, dependencies=None, evidence='third_party_preview',
+                    applicability='preview_only', native_write_evidence='none', host='not_checked')
+
+    if resource_type in (None, 'model'):
+        for ident, name, category, terms in data['models']:
+            yield dict(candidate('model', ident, name, category), keywords=terms, selection='preview_only',
+                       dimensions_verified=False, dimensions_evidence='not_checked',
+                       collision=dict(shape=None, template_default_solid=None, climbable=None))
+    if resource_type in (None, 'image'):
+        for first, last in data['image_ranges']:
+            for ident in range(first, last + 1):
+                row = candidate('image', ident, f'静态图片 {ident}', 'StaticReference')
+                hint = data['image_hints'].get(str(ident))
+                if hint:
+                    row.update(keywords=hint, keywords_source=data['sources']['image_hints'])
+                yield row
+
+
 def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, catalogues=(), limit=None):
     if mode not in (None, 'classic', 'beyond'):
         raise ValueError('Resource search mode must be classic or beyond')
@@ -555,13 +590,23 @@ def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, cat
     normalized = normalize('NFKC', query).casefold().strip()
     terms = normalized.split()
     exact_id = re.fullmatch(r'[0-9]+', normalized) is not None
+    if version == '7.3' and resource_type in (None, 'model', 'image'):
+        # Look up the final catalogue after all ID reviews and project overrides.
+        selected = {(r['type'], r['id']): r for r in result['resources']}
+        for row in preview_candidates(resource_type, result['inputs']):
+            match = selected.get((row['type'], row['id']))
+            if match is None:
+                result['resources'].append(row)
+            elif (match['evidence'] == 'third_party_id' and 'keywords' in row
+                  and 'keywords' not in match and 'keywords_source' in row):
+                match.update(keywords=row['keywords'], keywords_source=row['keywords_source'])
     matches = [
         row for row in result['resources']
         if (resource_type is None or row['type'] == resource_type)
         and (mode is None or row['mode'] in (None, mode, 'both'))
         and (str(row['id']) == normalized if exact_id else all(
             term in normalize('NFKC', ' '.join(
-                str(row.get(key) or '') for key in ('name', 'subject', 'id', 'type', 'category', 'description')
+                str(row.get(key) or '') for key in ('name', 'subject', 'id', 'type', 'category', 'description', 'keywords')
             )).casefold()
             for term in terms
         ))
@@ -571,6 +616,8 @@ def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, cat
                                       row['version'] != version, row['type'], row['id'] or 0))
     elif resource_type in (*media, 'icon', 'ui_effect'):
         matches.sort(key=lambda row: (row['version'] != version, row['id']))
+    # Keep verified and project rows ahead of search-only hits on the first page.
+    matches.sort(key=lambda row: row['evidence'] == 'third_party_preview')
     # Count every match, before pagination. A query target never upgrades an observation.
     coverage = {}
     for row in matches:

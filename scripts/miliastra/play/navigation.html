@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>地面通行检查</title>
+<style>
+*{box-sizing:border-box}body{background:#101a24;color:#f0f5fb;margin:0 auto;max-width:1220px;padding:3vw;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+header,nav,footer,#legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:25px;margin:0 auto 0 0}p,footer{color:#b6c9db}
+select,button{font:inherit;cursor:pointer;border-radius:6px;background:#192b3b;color:#c4d7e6;border:1px solid #38546a;padding:5px 12px}
+button[aria-pressed=true],button:hover{background:#cdf7e6;color:#112d30}#map{width:100%;height:clamp(280px,56vh,740px);display:block;cursor:crosshair}
+section{border:1px solid #38546a;background:#152433;border-radius:10px;overflow:hidden}nav,footer{padding:10px 14px}nav{border-bottom:1px solid #38546a}nav output{margin-left:auto;font:14px monospace}
+footer{border-top:1px solid #38546a}#legend{padding:15px 0}i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px}
+</style>
+<header><h1>地面通行检查</h1><span id="scale"></span>离线模拟</header>
+<p>可切换局部地图与落脚高度。分层时只显示该高度的落脚点，路线显示在投影图中。移动指针或轻点地图可查看采样结果。</p>
+<p id="coverage"></p>
+<section>
+<nav><select id="area" aria-label="地图"></select><select id="floor" aria-label="落脚高度"></select><button id="near">路线附近</button><button id="all">全场景</button><output id="hover">+X 向右　+Z 向下</output></nav>
+<canvas id="map" aria-label="地面通行图"></canvas>
+<footer id="legend"></footer>
+</section>
+<p id="targets"></p>
+<p>灰色表示未找到相连路线。低矮顶棚、狭窄处和高差均为采样提示。未知区域、原生模型的碰撞形状与实际跳跃能力仍需在编辑器和游戏中核对。</p>
+<script type="application/json" id="data">__NAVIGATION_DATA__</script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id), data=JSON.parse(el('data').textContent);
+let grid,x0,z0,unit,cells,origin,bounds,layer;
+const map=el('map'), ctx=map.getContext('2d');
+const codes=Object.keys(data.cell_codes).sort((a,b)=>data.cell_codes[a]-data.cell_codes[b]);
+const labels={gap:'无支撑',isolated:'未连通',reachable:'可通行',low_ceiling:'净空不足',narrow:'狭窄',obstacle:'障碍',step:'高差',unknown:'未知',unexplored:'未检查',budget:'超出预算',clear:'可达',disconnected:'未连通',origin:'起点',path:'路线'};
+const cell=p=>[(p[0]-x0)/unit,(p[2]-z0)/unit];
+const area=el('area'),floorSelect=el('floor'),views=[data.grid,...data.grid.tiles];
+area.add(new Option(data.grid.overview?'采样概览':'全图',0));
+data.grid.tiles.forEach((t,i)=>area.add(new Option('局部 '+(i+1)+' · '+t.center_m.join(', '),i+1)));
+area.hidden=views.length===1;
+const warnings=[];
+if(data.grid.overview)warnings.push('概览只采样地面。起点与目标附近按 '+data.grid.requested_cell_m+' 米检查通行，局部未覆盖处不判定断路。');
+if(data.grid.omitted_tiles)warnings.push('未展开 '+data.grid.omitted_tiles+' 个局部，可用 --tile 指定关注点。');
+if(views.some(v=>v.truncated))warnings.push('楼层采样达到上限，结果不完整。');
+el('coverage').textContent=warnings.join(' ');
+data.targets.forEach((t,k)=>{
+  const note=document.createElement('div');
+  note.textContent=(k+1)+' · '+(t.name===String(k+1)?'目标':t.name)+'　('+t.target_m.join(', ')+')　'+(labels[t.reason]||t.reason);
+  el('targets').append(note);
+});
+const raster=document.createElement('canvas');
+let detail=true,s,ox,oz;
+function changeArea(){
+  grid=views[area.value];[x0,z0]=grid.min_xz_m;unit=grid.cell_m;
+  el('scale').textContent=unit+' 米 / 格';
+  floorSelect.replaceChildren(new Option('全部高度投影',''));
+  grid.layers.forEach((l,i)=>floorSelect.add(new Option('Y = '+l.y_m+' m',i)));
+  detail=area.value==='0'&&!grid.overview;
+  changeFloor();
+}
+function changeFloor(){
+  layer=floorSelect.value===''?null:grid.layers[floorSelect.value];
+  cells=grid.cells_zx||data.cells_zx;
+  if(layer){
+    cells=Array.from({length:grid.depth},()=>Array(grid.width).fill(data.cell_codes.gap));
+    for(const key of ['reachable','other'])for(const n of layer[key])
+      cells[Math.floor(n/grid.width)][n%grid.width]=data.cell_codes[key==='other'?grid.other:key];
+  }
+  origin=cell(data.origin_m);
+  const kinds=new Set();
+  bounds=[Infinity,Infinity,-Infinity,-Infinity];
+  function include([i,j]){
+    if(i<0||j<0||i>=grid.width||j>=grid.depth)return;
+    bounds[0]=Math.min(bounds[0],i);bounds[1]=Math.min(bounds[1],j);bounds[2]=Math.max(bounds[2],i);bounds[3]=Math.max(bounds[3],j)
+  }
+  if(!layer){include(origin);data.targets.forEach(t=>include(cell(t.target_m)));kinds.add('origin');kinds.add('path')}
+  raster.width=grid.width;raster.height=grid.depth;
+  const paint=raster.getContext('2d');
+  cells.forEach((row,j)=>row.forEach((k,i)=>{
+    const kind=codes[k];kinds.add(kind);
+    if(kind==='reachable'||(layer&&kind!=='gap'))include([i,j]);
+    paint.fillStyle=grid.colors[kind];paint.fillRect(i,j,1,1)
+  }));
+  if(!isFinite(bounds[0]))bounds=[0,0,grid.width-1,grid.depth-1];
+  el('legend').replaceChildren();
+  for(const kind of kinds){
+    const key=document.createElement('span'),icon=document.createElement('i');
+    icon.style.background=grid.colors[kind];key.append(icon,layer&&kind==='gap'?'无该层采样':labels[kind]);el('legend').append(key)
+  }
+  el('hover').textContent='+X 向右　+Z 向下';draw()
+}
+function draw(){
+  const w=map.clientWidth,h=map.clientHeight,r=devicePixelRatio||1;
+  map.width=Math.round(w*r);map.height=Math.round(h*r);ctx.scale(r,r);ctx.imageSmoothingEnabled=false;
+  const [l,b,u,t]=detail?bounds:[0,0,grid.width-1,grid.depth-1],pad=detail?5:1;
+  s=Math.min(w/(u-l+1+2*pad),h/(t-b+1+2*pad));ox=w/2-(l+u)*s/2;oz=h/2-(b+t)*s/2;
+  ctx.drawImage(raster,ox-s/2,oz-s/2,grid.width*s,grid.depth*s);
+  const mark=([i,j],label,c)=>{
+    if(layer||i<0||j<0||i>=grid.width||j>=grid.depth)return;
+    ctx.beginPath();ctx.arc(ox+s*i,oz+s*j,11,0,Math.PI*2);
+    ctx.fillStyle=c;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#102332';ctx.stroke();
+    ctx.fillStyle='#102332';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 13px sans-serif';ctx.fillText(label,ox+s*i,oz+s*j)
+  };
+  ctx.save();ctx.beginPath();ctx.rect(ox-s/2,oz-s/2,grid.width*s,grid.depth*s);ctx.clip();
+  if(!layer)for(const target of data.targets){
+    if(!target.path_m.length)continue;
+    ctx.beginPath();
+    for(const point of target.path_m){const [i,j]=cell(point);ctx.lineTo(ox+i*s,oz+j*s)}
+    ctx.lineJoin='round';ctx.lineWidth=6;ctx.strokeStyle='#0f4759';ctx.stroke();ctx.lineWidth=3;ctx.strokeStyle=grid.colors.path;ctx.stroke()
+  }
+  ctx.restore();
+  data.targets.forEach((t,i)=>mark(cell(t.target_m),String(i+1),t.reachable===null?'#dbc1ff':t.reachable?'#adf7f0':'#ffc49d'));
+  mark(origin,'起',grid.colors.origin);
+  el('near').setAttribute('aria-pressed',detail);el('all').setAttribute('aria-pressed',!detail)
+}
+function locate(e){
+  const box=map.getBoundingClientRect(),i=Math.round((e.clientX-box.left-ox)/s),j=Math.round((e.clientY-box.top-oz)/s);
+  const k=cells[j]?.[i];
+  el('hover').textContent=k===undefined?'场景外':'X '+(x0+i*unit).toFixed(2)+'　Z '+(z0+j*unit).toFixed(2)+'　'+(layer&&codes[k]==='gap'?'无该层采样':labels[codes[k]])
+}
+map.onpointermove=map.onpointerdown=locate;
+el('near').onclick=()=>{detail=true;draw()};el('all').onclick=()=>{detail=false;draw()};
+area.onchange=changeArea;floorSelect.onchange=changeFloor;
+window.addEventListener('resize',draw);changeArea();
+</script>
+</html>

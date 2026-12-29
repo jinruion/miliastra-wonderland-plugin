@@ -1,5 +1,6 @@
 """Lexical Lua binding and source-located host API checks."""
 from pathlib import Path
+from difflib import SequenceMatcher
 import base64,json,re,subprocess,shutil
 from knowledge import REGISTRY,client_catalogue,official_api_usage
 from authoring_io import PLUGIN,sha,schema,read_json
@@ -9,6 +10,44 @@ API_PATH=PLUGIN/read_json(REGISTRY)['sources']['client_api']['path']
 PARSER=PLUGIN/'vendor/luaparse'
 PARSER_FILES={'luaparse.js':'1c70940a6e46be63c84c285036925715f110bf06cbf058922372fb5c9d060b27',
               'LICENSE':'bedf97319fd3fb51c22dc5a44daf603ca4b2515ae75cae8ac677fb6bd40ec34e'}
+
+
+def member_advice(api, owners, node, name, write):
+    """Suggest only symbols that resolve on the same receiver. No guessed text edits."""
+    if not isinstance(name, str) or not 3 <= len(name) <= 80:
+        return {}
+    candidates, seen = [], set()
+    for owner in owners:
+        choices = [(key, 'field', row) for key, row in api['fields'].get(owner, {}).items()]
+        if not write:
+            choices.extend((key.split('.', 1)[1], 'method', row)
+                           for key, row in api['methods'].items() if key.startswith(owner+'.'))
+        for key, kind, entry in choices:
+            if key in seen:
+                continue
+            seen.add(key)
+            if write and not entry['writable']:
+                continue
+            if node.get('indexer') == ':' and kind != 'method':
+                continue
+            folded, query = key.casefold(), name.casefold()
+            if abs(len(folded)-len(query)) > 2:
+                continue
+            similarity = SequenceMatcher(None, folded, query, autojunk=False).ratio()
+            if similarity < .79:
+                continue
+            item = dict(symbol=owner+'.'+key, member=key, kind=kind, source_line=entry['line'])
+            if kind == 'method':
+                item.update(indexer=entry['indexer'], parameters=entry['parameters'],
+                            parameter_basis=entry['parameter_basis'])
+            candidates.append((-similarity, owner+'.'+key, item))
+    if not candidates:
+        return {}
+    suggestions = [item for _, _, item in sorted(candidates)[:3]]
+    advice = dict(suggestions=suggestions, hint='请核对同一对象上的成员名，例如 '+suggestions[0]['symbol']+'。')
+    if node['type'] == 'MemberExpression' and 'range' in node['identifier']:
+        advice['member_range'] = node['identifier']['range']
+    return advice
 
 
 def analyze(code,bindings=()):
@@ -61,6 +100,7 @@ class Analysis:
         # makes it unknown before analysis; never depend on traversal order.
         writes={id(v)for n in self.nodes if n['type']=='AssignmentStatement'for v in n['variables']}
         writes.update(id(n['identifier'])for n in self.nodes if n['type']=='FunctionDeclaration'and n.get('identifier'))
+        self.write_nodes = writes
         reads={id(n['base'])for n in self.nodes if n['type']in('MemberExpression','IndexExpression')and id(n)not in writes and n.get('indexer')!=':'}
         self.readonly_tables=set()
         for sid,symbol in enumerate(self.symbols):
@@ -303,7 +343,8 @@ class Analysis:
                 return {'type':'function','owner':candidate,'name':name}
         if owner in ('os','debug','string_library','math'):return None
         if owner in self.api['fields']or any(k.startswith(owner+'.')for k in self.api['methods']):
-            self.diagnostic(self.errors,node,'unknown_host_member',owner=owner,name=name)
+            self.diagnostic(self.errors,node,'unknown_host_member',owner=owner,name=name,
+                            **member_advice(self.api,owners,node,name,write or id(node) in self.write_nodes))
         return None
 
     def results(self,node):

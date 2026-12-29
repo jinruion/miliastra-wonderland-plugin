@@ -4,6 +4,10 @@
 
 ## 随包代码
 
+新增的 [7.3 检索候选](scripts/resource-preview-73.json) 整理了 HarukaTea 的 [Nahida-GIAStudio](https://github.com/HarukaTea/Nahida-GIAStudio/tree/aa8f68694ad5b5aaf99fbf38fdf99d629d5e35ed/backend/core) 模板编号、名称和分类，并从外观说明中筛选检索词。图片编号区间来自 duduk233 的 [miliastra-beyond-simulator](https://github.com/duduk233/miliastra-beyond-simulator/blob/eb1cf19bbcaaae6a20fafa8bb6e274f9c3a9a5d8/studio/assets/catalog.js)。两项按 [GPL-3.0](LICENSE) 使用，数据文件记录了来源和修改范围。感谢 [sy-poi](https://github.com/sy-poi/miliastra-asset-descriptions/tree/ff9ce9fa6ba1b9552c9b6907e176ebd3edd5c38b) 提供图片内容检索线索。未打包第三方原始描述、模型、缩略图或存档。
+
+感谢 [Recast Navigation](https://github.com/recastnavigation/recastnavigation) 的通行区域分析思路、[openGil](https://github.com/yang999876/opengil/tree/0160122a290a91c3ce9602171d9024828932335a/tests/diff) 的元件页签差异样本、[Interverse](https://github.com/Interverse/miliastra-server-client-ui-converter/tree/9325adfcf7b8ddfa521d3fc6a90058e316d7444d) 的图文和动画转换字段说明与多组界面样本，以及 [Guillermo-AM](https://github.com/Guillermo-AM/Miliastra-Blender-Toolkit) 和 [HarukaTea](https://github.com/HarukaTea/Miliastra-Lua-Lsp) 的独立元件导出与代码补全示例。7.3 元件库结构另与 [miliastra-search](https://github.com/klee-windtrace/miliastra-search/tree/21abb15f16f5462bb52e3eb7528efb7bbe00d94c/test/cases/engine73) 的样本核对。相关功能由本项目实现，不依赖这些工具。
+
 | 内容 | 来源与许可 | 本项目中的使用 |
 | --- | --- | --- |
 | Lua 5.3.6 | Lua.org, PUC-Rio，[上游](https://www.lua.org)，[MIT](scripts/miliastra/client/runtime/lua/LICENSE) | 界面脚本的执行内核，由 [build.py](scripts/miliastra/client/runtime/lua/build.py) 从官方 v5.3.6 标签编成 WebAssembly 随包 |

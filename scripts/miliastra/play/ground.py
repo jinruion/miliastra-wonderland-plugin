@@ -109,13 +109,14 @@ class Ground:
         self.frame, self.parts = key, found
         return found
 
-    def stand(self, x, z, height, start=False):
+    def stand(self, x, z, height, start=False, *, candidates=None):
         """(height, 'clear', what carries) where a character can stand at (x, z), else (None, why, what blocks)."""
-        parts = self._parts()
+        parts = self._parts() if candidates is None else candidates
         low = height - (1.25 if start else STEP)
         # Empty-model pivots are observable, but their collision geometry isn't.
-        self.near_hosts.update((ident, None) for ident, (a, b, c) in self.hosts.items()
-                               if low <= b <= height + HEIGHT and math.hypot(x - a, z - c) <= RADIUS)
+        if candidates is None:
+            self.near_hosts.update((ident, None) for ident, (a, b, c) in self.hosts.items()
+                                   if low <= b <= height + HEIGHT and math.hypot(x - a, z - c) <= RADIUS)
         if self.unbounded:
             return None, 'unknown', self.unbounded
         tops, near = [], []

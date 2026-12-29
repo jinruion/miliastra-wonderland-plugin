@@ -320,7 +320,18 @@ ask('查询自身距离目标的水平距离')(apart(lambda unit, target: flat(u
 ask('查询自身距离目标的垂直距离')(apart(lambda unit, target: target.pos[1] - unit.pos[1]))
 ask('查询自身距离目标的水平角度')(apart(lambda unit, target: math.degrees(math.atan2(*back((0.0, unit.rot[1], 0.0), sub(target.pos, unit.pos))[::2]))))
 ask('查询自身距离目标的垂直角度')(apart(lambda unit, target: math.degrees(math.atan2(target.pos[1] - unit.pos[1], max(flat(unit.pos, target.pos), 1e-6)))))
-ask('查询目标点是否寻路可达')(lambda w, f, site: prey_of(f) is not None)
+@ask('查询目标点是否寻路可达')
+def path_available(w, f, site):
+    unit, target = f.inst.unit, prey_of(f)
+    order = w.space.walkers.get(unit)
+    if target is None and not order:
+        return False
+    goal = target.here().pos if target else order[0]
+    path, reason = w.space.navigation().path(unit.pos, goal)
+    unit.navigation_status = reason
+    return bool(path)
+
+
 ask('查询自身是否正在释放技能')(lambda w, f, site: [bool(rows_of(f.inst.unit).casting), f.inst.unit.casting])
 ask('获取复杂造物当前施放的技能')(lambda w, f, site: rows_of(f.inst.unit).casting)
 ask('查询自身是否处于交战中')(lambda w, f, site: f.inst.unit.fighting)
@@ -342,6 +353,7 @@ def tactic(*names):
             w, unit = m.world, rows_of(f.inst.unit)
             given = [m.pull(f, site, k) for k in range(len(site.args))]
             held = named(site, given)
+            held['_air'] = site.name.startswith('战术：空中')
             if held.get('是否执行') is False or unit.casting and site.name != '切换自身执行状态' and not held.get('是否可以打断技能'):
                 return 0
             if not fn(w, f, unit, held):
@@ -385,7 +397,7 @@ def _(w, f, unit, held):
         return False
     pace = speed(held) if air else speed(held, '内圈追击速度' if away <= held['内圈半径'] else '外圈追击速度')
     goal = sub(target.pos, times(one_long(sub(target.pos, unit.pos)), stop * .9))
-    w.space.walk(unit, (goal[0], target.pos[1] + (held['相对目标高度偏移下限'] if air else 0), goal[2]), pace, .1)
+    w.space.walk(unit, (goal[0], target.pos[1] + (held['相对目标高度偏移下限'] if air else 0), goal[2]), pace, .1, aerial=air)
     return True
 
 
@@ -428,7 +440,7 @@ def _(w, f, unit, held):
     goal = add(unit.pos, (math.sin(turn) * far, 0.0, math.cos(turn) * far))
     if flat(goal, unit.home[0]) > held['闲逛半径']:
         goal = unit.home[0]
-    w.space.walk(unit, goal, speed(held, '速度' if '速度' in held else '移动速度'))
+    w.space.walk(unit, goal, speed(held, '速度' if '速度' in held else '移动速度'), aerial=held['_air'])
     return True
 
 
@@ -439,7 +451,7 @@ def _(w, f, unit, held):
         return False
     if unit not in w.space.walkers:
         away = one_long((unit.pos[0] - target.pos[0], 0.0, unit.pos[2] - target.pos[2])) or (0.0, 0.0, 1.0)
-        w.space.walk(unit, add(unit.pos, times(away, w.rng.uniform(held['逃跑距离最小值'], max(held['逃跑距离最小值'], held['逃跑距离最大值'])))), speed(held))
+        w.space.walk(unit, add(unit.pos, times(away, w.rng.uniform(held['逃跑距离最小值'], max(held['逃跑距离最小值'], held['逃跑距离最大值'])))), speed(held), aerial=held['_air'])
     return True
 
 
@@ -452,7 +464,7 @@ def _(w, f, unit, held):
     if away > held['对峙距离外圈半径']:
         return False
     if away < held['对峙距离内圈半径']:
-        w.space.walk(unit, add(unit.pos, times(one_long((unit.pos[0] - target.pos[0], 0.0, unit.pos[2] - target.pos[2])), 1.0)), WALK)
+        w.space.walk(unit, add(unit.pos, times(one_long((unit.pos[0] - target.pos[0], 0.0, unit.pos[2] - target.pos[2])), 1.0)), WALK, aerial=held['_air'])
     else:
         w.space.stand(unit)
         w.space.move(unit, unit.pos, facing((target.pos[0] - unit.pos[0], 0.0, target.pos[2] - unit.pos[2])))

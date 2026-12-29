@@ -153,6 +153,19 @@ class CiPlan(unittest.TestCase):
         tests, _ = ci_plan.plan("pull_request", ["scripts/test_game_versions.py"])
         self.assertEqual(ci_plan.matrix(tests), [{"group": "game", "tests": "test_game_versions", "hub": True}])
 
+    def test_expensive_pr_modules_run_in_parallel_without_splitting_fixtures(self):
+        selectors = ("test_play test_game_existing test_game_versions test_creator_journeys "
+                     "test_misc.Case.first test_misc.Case.second").split()
+        jobs = ci_plan.matrix(" ".join(selectors))
+        self.assertEqual(len(jobs), 3)
+        self.assertCountEqual([test for job in jobs for test in job["tests"].split()], selectors)
+        for job in jobs:
+            names = job["tests"].split()
+            self.assertEqual("test_misc.Case.first" in names, "test_misc.Case.second" in names)
+            self.assertEqual(job["hub"], bool(set(names) & ci_plan.HUB_MODULES))
+            if "test_game_existing" in names:
+                self.assertEqual(names, ["test_game_existing"])
+
     def test_hub_mapping_covers_editor_fixtures(self):
         for source in (ci_plan.ROOT / "scripts").glob("test_*.py"):
             if "editor_levels" in source.read_text(encoding="utf-8"):
@@ -200,6 +213,8 @@ class CiPlan(unittest.TestCase):
             ".github/dsh_acceptance.py": {"test_agent_protocols"},
             ".github/workflows/dsh-next.yml": {"test_agent_protocols"},
         }
+        # GIA controls also use the shared level writer.
+        cases["scripts/level_authoring.py"].update({"test_ui_gia", "test_ui_convert"})
         for path, modules in cases.items():
             with self.subTest(path=path):
                 tests, _ = ci_plan.plan("pull_request", [path])

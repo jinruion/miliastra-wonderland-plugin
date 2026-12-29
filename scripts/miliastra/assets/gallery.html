@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';img-src data: blob:">
+<title>千星奇域 · 资源图册</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;margin:0;background:#f5f4ee;color:#172e38}
+header,footer,.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}body>div{max-width:1500px;padding:24px 4%;margin:auto}
+h1{margin:0 auto 0 0;font-size:26px}p{color:#50656c;margin:8px 0 18px}
+button,input,select,label{font:inherit;border:1px solid #b8c8c6;background:white;border-radius:7px;padding:8px 14px;color:inherit}
+button,label,select{cursor:pointer}input{flex:1;min-width:200px}button:disabled{opacity:.5;cursor:default}
+button[aria-pressed=true],label{background:#185a55;color:white}button:hover{border-color:#168173}
+main{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(215px,100%),1fr))}
+article{background:white;border:1px solid #d7dfdc;border-radius:12px;padding:12px;display:flex;flex-direction:column;align-items:stretch;gap:6px;overflow-wrap:anywhere}
+figure{margin:0;height:142px;display:grid;place-items:center;background:#e7eeed;border-radius:7px;color:#587570}
+img,canvas{height:135px;width:100%;object-fit:contain;max-width:100%}img{background:repeating-conic-gradient(#ccd4d4 0 25%,#eee 0 50%) 0 0/18px 18px}
+strong{font-size:16px}small{color:#53696f}details{font-size:13px;cursor:pointer;margin:2px 0 6px}
+article button{margin-top:auto}footer{justify-content:center;padding:24px 0}#status{margin:15px 0;color:#26615c}
+</style>
+<div><header><h1>资源图册 · 7.3</h1><label>载入本地缩略图<input type="file" id="files" accept=".png,.jpg,.jpeg,.webp" multiple hidden></label>
+<button id="export" disabled>导出所选清单</button></header>
+<p>把指针移到模型上可旋转预览。按编号匹配本地图片，例如 112043.png。图片只在当前页显示，刷新后清除。轮廓不能用于确认实机外观、碰撞或写入权限。</p>
+<div class="bar"><input type="search" id="q" placeholder="编号、名称或关键词" aria-label="搜索资源">
+<select id="kind" aria-label="类型"><option value="">全部类型</option><option value="model">模型</option><option value="image">图片</option></select>
+<select id="filter" aria-label="筛选"><option value="">全部资源</option><option value="profile">有轮廓</option><option value="local">有本地图</option><option value="candidate">仅候选</option><option value="selected">已选择</option></select></div>
+<div id="status" role="status"></div><main></main><footer><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></footer></div>
+<script>
+'use strict';
+const rows=__ROWS__;
+const get=id=>document.getElementById(id),selected=new Set(),local=new Map(),ids=new Set(rows.map(r=>r.id));
+const types={model:'模型',image:'图片'},batch=24;
+let start=0,urls=[],note='';
+const key=r=>r.type+'-'+r.id;
+const candidate=r=>r.evidence==='third_party_preview'||r.selection==='preview_only';
+const normalize=v=>String(v).normalize('NFKC').toLowerCase();
+function make(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
+function triangles(r){
+  if(r.mesh)return r.mesh.map(face=>[face,'bcd2d9']);
+  const faces=[],bands=r.profile,n=bands.length,[w,h,d]=r.size;
+  function ring(i,j){
+    const radius=((bands[i-1]??bands[0])[0]+(bands[i]??[0])[0])/4;
+    const angle=j*Math.PI/6;
+    return [radius*w*Math.cos(angle),h*(i/n-.5),radius*d*Math.sin(angle)];
+  }
+  for(let i=0;i<n;i++)for(let j=0;j<12;j++){
+    const a=ring(i,j),b=ring(i,j+1),c=ring(i+1,j+1),e=ring(i+1,j),tone=bands[i][1];
+    faces.push([[a,b,c],tone],[[a,c,e],tone]);
+    if(i===n-1)faces.push([[[0,h/2,0],c,e],tone]);
+  }
+  return faces;
+}
+function profile(r){
+  const canvas=document.createElement('canvas');canvas.width=360;canvas.height=240;
+  const ctx=canvas.getContext('2d'),mesh=triangles(r);
+  function draw(angle){
+    const sin=Math.sin(angle),cos=Math.cos(angle);
+    let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+    function project([x,y,z]){
+      const u=cos*x+sin*z,v=-sin*x+cos*z,t=.4*v-.9165*y;
+      left=Math.min(left,u);right=Math.max(right,u);top=Math.min(top,t);bottom=Math.max(bottom,t);
+      return [u,t,.9165*v+.4*y];
+    }
+    const projected=mesh.map(([face,tone])=>{
+      const [a,b,c]=face.map(project);
+      const [x,y,z]=b.map((v,i)=>v-a[i]),[u,v,w]=c.map((t,i)=>t-a[i]);
+      const i=y*w-z*v,j=z*u-x*w,k=x*v-y*u;
+      const light=.68+.48*Math.sign(k)*(-.35*i-.72*j+.6*k)/(Math.hypot(i,j,k)||1);
+      const color=[0,2,4].map(a=>Math.round(parseInt(tone.slice(a,a+2),16)*light));
+      return {a,b,c,z:a[2]+b[2]+c[2],fill:'rgb('+color.join(',')+')'};
+    });
+    const scale=Math.min(306/(right-left||1),204/(bottom-top||1));
+    ctx.clearRect(0,0,360,240);
+    for(const f of projected.sort((a,b)=>a.z-b.z)){
+      ctx.fillStyle=ctx.strokeStyle=f.fill;ctx.lineWidth=.75;ctx.beginPath();
+      for(const [x,y] of [f.a,f.b,f.c])ctx.lineTo(180+(x-(right+left)/2)*scale,120+(y-(top+bottom)/2)*scale);
+      ctx.closePath();ctx.fill();ctx.stroke();
+    }
+  }
+  draw(.65);
+  let requested=0;
+  canvas.onpointermove=e=>{
+    cancelAnimationFrame(requested);
+    requested=requestAnimationFrame(()=>draw(2*Math.PI*e.offsetX/canvas.clientWidth));
+  };
+  return canvas;
+}
+function card(r){
+  const article=document.createElement('article'),box=document.createElement('figure'),file=local.get(r.id);
+  let caption='只有索引';
+  if(file){
+    const im=new Image(),url=URL.createObjectURL(file);urls.push(url);im.alt='本地图 '+r.id;
+    im.onerror=()=>box.replaceChildren('无法读取这张图片');im.src=url;box.append(im);caption='本地文件';
+  }else if(r.profile||r.mesh){
+    box.append(profile(r));caption=(r.mesh?'基础几何':'近似轮廓')+' · '+r.size.map(v=>+v.toFixed(2)).join(' × ')+' m';
+  }else box.textContent=r.keywords||r.category||types[r.type];
+  const desc=make('details','');
+  desc.append(make('summary','来源版本 '+(r.source_version||'未标明')+(candidate(r)?' · 仅候选':'')),
+    make('div',[r.name,r.subject,r.description,r.keywords,r.category,r.evidence,r.applicability].filter(Boolean).join(' · ')));
+  const button=make('button',selected.has(key(r))?'已选中':'加入清单');
+  button.setAttribute('aria-pressed',String(selected.has(key(r))));
+  button.onclick=()=>{if(selected.has(key(r)))selected.delete(key(r));else selected.add(key(r));render()};
+  article.append(box,make('small',caption),make('strong',types[r.type]+'  '+r.id),
+    make('div',r.name.length>48?r.name.slice(0,48)+'…':r.name),desc,button);
+  return article;
+}
+function render(reset=false){
+  urls.forEach(url=>URL.revokeObjectURL(url));urls=[];
+  const query=normalize(get('q').value).trim().split(/\s+/),kind=get('kind').value,f=get('filter').value;
+  const results=rows.filter(r=>{
+    if(kind&&r.type!==kind)return false;
+    if(f==='profile'&&!r.profile&&!r.mesh||f==='local'&&!local.has(r.id)||f==='candidate'&&!candidate(r)||f==='selected'&&!selected.has(key(r)))return false;
+    const text=normalize([r.id,r.name,r.category,r.subject,r.description,r.keywords].join(' '));
+    return query.every(t=>text.includes(t));
+  });
+  if(reset)start=0;
+  start=Math.max(0,Math.min(start,Math.floor((results.length-1)/batch)*batch));
+  document.querySelector('main').replaceChildren(...results.slice(start,start+batch).map(card));
+  get('status').textContent=results.length+' 条结果 · 已选 '+selected.size+' 项'+note;
+  get('export').disabled=!selected.size;get('prev').disabled=start===0;get('next').disabled=start+batch>=results.length;
+  get('page').textContent=(results.length?1+start/batch:0)+' / '+Math.ceil(results.length/batch);
+}
+for(const k of ['q','kind','filter'])get(k).oninput=()=>render(true);
+get('prev').onclick=()=>{start-=batch;render();window.scrollTo(0,0)};
+get('next').onclick=()=>{start+=batch;render();window.scrollTo(0,0)};
+get('files').onchange=e=>{
+  const duplicates=new Set();local.clear();
+  for(const file of e.target.files){
+    const match=/^([0-9]+)\.(png|webp|jpe?g)$/i.exec(file.name);
+    if(!match||!ids.has(Number(match[1])))continue;
+    const id=Number(match[1]);
+    if(local.has(id))duplicates.add(id);else local.set(id,file);
+  }
+  for(const id of duplicates)local.delete(id);
+  note=' · 已匹配 '+local.size+' 个编号'+(duplicates.size?' · 跳过 '+duplicates.size+' 个重名编号':'');
+  get('filter').value='local';render(true);
+};
+get('export').onclick=()=>{
+  const resources=rows.filter(r=>selected.has(key(r))).map(({type,id,name,evidence,source_version})=>({type,id,name,evidence,source_version}));
+  const blob=new Blob([JSON.stringify({scope:'preview_only',resources},null,2)],{type:'application/json'});
+  const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='references.json';link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+};
+render();
+</script></html>

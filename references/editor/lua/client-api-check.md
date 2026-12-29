@@ -1,8 +1,12 @@
 # 核对客户端 Lua API 调用
 
+`python scripts/qianxing.py knowledge api ClientUIImageControl:SetIm --complete` 按前缀补全正式符号，可使用点或冒号，最多显示 50 项。返回签名、类型依据及来源，`total` 和 `truncated` 说明是否需要继续缩小范围。补全使用本地版本资料，参数和类型诊断仍用 `client check --check-api` 和可选的 `--check-types`。
+
 `client-api-check` 使用随包锁定的 luaparse 0.3.1 解析 Lua 5.3，按包内客户端 API 整理稿检查词法作用域、宿主成员、字段权限、枚举、调用方式、参数数量和已明确声明的类型。检查时只解析源码。解析器使用 Node.js，最终语法检查用随包的 Lua 5.3.6 运行时。解析器原文、MIT 许可证及来源摘要保存在 `vendor/luaparse`。 [API 来源及核验范围](../../platform/knowledge-reliability.md)
 
 ## 检查脚本与工程约定
+
+已知对象上的成员拼写错误保留原错误，并可附带最多三项同类或继承成员建议。方法候选包含调用符号、参数、类型依据和资料行号。点号或冒号成员的 `member_range` 只定位成员名，使用 UTF-8 字节偏移，右端不含。写入时排除只读字段和方法。动态索引、对象类型不明或相似度不足时不给候选。建议不自动改源码。
 
 检查一段脚本里的 API 调用，直接在 `client_check` 传 `check_api=true`，或在命令行运行第一条示例。参数类型与随包签名冲突时，结果给出实际类型、期望类型及资料行号。工程还需要声明局部变量类型、校验信号或核对模板时，再提供 `contract`。
 

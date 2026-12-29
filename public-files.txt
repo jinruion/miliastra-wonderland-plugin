@@ -238,6 +238,8 @@ scripts/miliastra/assets/batch.py
 scripts/miliastra/assets/core.py
 scripts/miliastra/assets/fit.py
 scripts/miliastra/assets/fit_mount.py
+scripts/miliastra/assets/gallery.html
+scripts/miliastra/assets/gallery.py
 scripts/miliastra/assets/inspection.py
 scripts/miliastra/assets/pipeline.py
 scripts/miliastra/assets/rich_rows.py
@@ -349,6 +351,7 @@ scripts/miliastra/native/prototype.py
 scripts/miliastra/native/readback.py
 scripts/miliastra/native/record_views.py
 scripts/miliastra/native/region_switch.py
+scripts/miliastra/native/regroup.py
 scripts/miliastra/native/resources.py
 scripts/miliastra/native/rig.py
 scripts/miliastra/native/scanning.py
@@ -369,8 +372,13 @@ scripts/miliastra/native/spawn.py
 scripts/miliastra/native/standings.py
 scripts/miliastra/native/statuses.py
 scripts/miliastra/native/structures.py
+scripts/miliastra/native/studio.html
+scripts/miliastra/native/studio.py
+scripts/miliastra/native/studio_gil.py
 scripts/miliastra/native/terrain_layout.py
 scripts/miliastra/native/ui.py
+scripts/miliastra/native/ui_check.py
+scripts/miliastra/native/ui_convert.py
 scripts/miliastra/native/ui_gia.py
 scripts/miliastra/native/ui_preview.py
 scripts/miliastra/native/value_views.py
@@ -391,6 +399,8 @@ scripts/miliastra/play/interaction.py
 scripts/miliastra/play/live.py
 scripts/miliastra/play/machine.py
 scripts/miliastra/play/minds.py
+scripts/miliastra/play/navigation.html
+scripts/miliastra/play/navigation.py
 scripts/miliastra/play/player.py
 scripts/miliastra/play/render.mjs
 scripts/miliastra/play/report.py
@@ -462,6 +472,7 @@ scripts/qianxing.py
 scripts/qianxing_playtest.py
 scripts/qianxing_workflow.py
 scripts/resource-evidence.json
+scripts/resource-preview-73.json
 scripts/resource_catalogue.py
 scripts/runtime-requirements.lock
 scripts/runtime_algorithms.lua
@@ -496,6 +507,7 @@ scripts/test_distribution.py
 scripts/test_dsh_host.py
 scripts/test_dynamic_nodes.py
 scripts/test_fit_geometry.py
+scripts/test_gallery.py
 scripts/test_game_build.py
 scripts/test_game_existing.py
 scripts/test_game_systems.py
@@ -515,6 +527,7 @@ scripts/test_mesh_source.py
 scripts/test_mesh_surface.py
 scripts/test_native_entity_transform.py
 scripts/test_native_lint.py
+scripts/test_navigation.py
 scripts/test_node_review.py
 scripts/test_node_table.py
 scripts/test_person_actions.py
@@ -526,9 +539,11 @@ scripts/test_play73.py
 scripts/test_play_page.py
 scripts/test_player_layout.py
 scripts/test_playtest.py
+scripts/test_prefab_tabs.py
 scripts/test_preflight_advice.py
 scripts/test_public_scope.py
 scripts/test_region_switch.py
+scripts/test_regroup.py
 scripts/test_release.py
 scripts/test_release_behaviors.py
 scripts/test_resource_evidence.py
@@ -541,8 +556,10 @@ scripts/test_scene_motion.py
 scripts/test_scene_target.py
 scripts/test_scene_terrain.py
 scripts/test_storage_history.py
+scripts/test_studio.py
 scripts/test_task_search.py
 scripts/test_tool_consistency.py
+scripts/test_ui_convert.py
 scripts/test_ui_gia.py
 scripts/test_upstream_tools.py
 scripts/test_worked_examples.py
