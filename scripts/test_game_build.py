@@ -78,6 +78,19 @@ class ExpandTests(unittest.TestCase):
         gate = next(o for o in scene['objects'] if o['key'] == 'gate')
         self.assertEqual(gate['shape'], 'cube')  # no behaviour, stays static scenery
 
+    def test_acting_object_uses_the_same_measured_dimensions_as_static_scenery(self):
+        value = game()
+        goal = value['scene']['objects'][-1]
+        del goal['shape'], goal['scale']
+        goal.update(template_id=20001522, size_basis='bounds', size_m=[5.1843, 3.5554, 17.1735])
+        _, source = self.expand(value)
+        scene = read_json(source / 'scene.json')
+        element = read_json(source / scene['models'])['elements'][-1]
+        self.assertEqual(element['parts'], [{'template_id': 20001522, 'scale': [1, 1, 1]}])
+        del goal['size_m']
+        with self.assertRaisesRegex(ValueError, 'size_basis'):
+            self.expand(value)
+
     def test_single_placement_of_a_shared_element_is_refused(self):
         value = game(behaviors=[{'object': 'coin0', 'trigger': {'size_m': [1, 1, 1]}}])
         with self.assertRaisesRegex(ValueError, '共用元件'):

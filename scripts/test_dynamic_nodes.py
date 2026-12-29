@@ -6,9 +6,11 @@ import unittest
 
 from authoring_io import sha
 from graph_language import library
+from graph_validation import check
 from level_authoring import initial_level, integer, msg, set_section, text
 from level_inventory import fields, vals
 from miliastra.native.core import audit, inspect, model, put
+from miliastra.native.declarations import add_signals, add_structures
 from miliastra.native.dynamic_nodes import witnesses
 from miliastra.native.graph_edit import created, edit
 from miliastra.native.graph_file import write
@@ -18,6 +20,8 @@ from miliastra.native.graph_words import Words
 from miliastra.native.new_graph import add_graph
 from node_build import build
 from node_table import RECEIVE_MIRROR, RECEIVE_NOTIFICATION, SEND_NOTIFICATION, nodes
+from test_creation_nodes import source as client_graph
+from test_node_table import source as graph_source
 
 SAVE, MESSAGE = 1077936130, 1077936133
 CODE = '''"""
@@ -72,6 +76,87 @@ def fixture(*, samples=False, enabled=True, family=999901):
     data = set_section(initial_level('bindings'), 10, section)
     template = (integer(1, 1) if enabled else b'') + msg(2, integer(1, 1) + integer(2, SAVE))
     return set_section(data, 54, msg(1, integer(1, 1073741825) + msg(2, template)))
+
+
+class ProjectPortsTests(unittest.TestCase):
+    def setUp(self):
+        base = add_signals(initial_level('ports'), [('回合', [('积分', 'Int')])])
+        self.base, _ = add_structures(base, [('汇总', None, [('积分', 'Int', 1), ('状态', 'Bol', True)], False)])
+
+    def test_signals_and_structure_members_in_each_graph_kind(self):
+        body = ('数值 = 拼装结构体(self.game, 结构体名="汇总", 积分=5, 状态=False)\n'
+                '        积分, 状态 = 拆分结构体(self.game, 结构体名="汇总", 结构体=数值)')
+        ports = [{'name': '积分', 'type': '整数'}, {'name': '状态', 'type': '布尔值'}]
+        for kind in ('server', 'skill', 'creation_skill', 'filter', 'creation_status', 'creation_decision'):
+            with self.subTest(kind=kind), TemporaryDirectory() as temp:
+                if kind == 'server':
+                    code = graph_source('Demo', 'server', '        ' + body +
+                                        '\n        发送客户端脚本信号(self.game, 信号名="回合", 目标玩家=事件源实体, 积分=积分)')
+                    expected = {300002, 300003, 300005}
+                elif kind in ('skill', 'creation_skill'):
+                    code = client_graph(kind, body + '\n        向服务器节点图发送信号(self.game, 信号名="回合", 积分=积分)')
+                    expected = {200160, 200161, 200124}
+                elif kind == 'filter':
+                    code = client_graph(kind, body + '\n        return 状态')
+                    expected = {200160, 200161}
+                else:
+                    code = client_graph(kind, body)
+                    expected = {200236, 200237}
+                root = Path(temp)
+                job, src = root / 'job.json', root / 'graph.py'
+                src.write_text(code, encoding='utf-8')
+                (root / 'base.gil').write_bytes(self.base)
+                job.write_text(json.dumps({'schema': 1, 'base_gil': 'base.gil', 'graphs': [{'source': src.name}]}), encoding='utf-8')
+                self.assertEqual(check(src)['status'], 'not_checked')
+                result = check(src, job_path=job)
+                self.assertEqual(result['status'], 'passed', result.get('diagnostics'))
+                self.assertLessEqual(expected, {row['type_id'] for row in result['node_reviews']})
+                rows = {entry['call']: entry for entry in result['project_ports']}
+                self.assertEqual(rows['拼装结构体']['inputs'], ports)
+                self.assertEqual(rows['拆分结构体']['outputs'], ports)
+                if kind == 'server':
+                    self.assertEqual(rows['发送客户端脚本信号']['inputs'], [{'name': '目标玩家', 'type': '实体'}, ports[0]])
+                elif kind in ('skill', 'creation_skill'):
+                    self.assertEqual(rows['向服务器节点图发送信号']['inputs'], ports[:1])
+                build(job, root / 'out')
+                report = json.loads((root / 'out/build-report.json').read_text(encoding='utf-8'))
+                self.assertEqual(report['graphs'][0]['project_ports'], result['project_ports'])
+                gia, = (root / 'out').rglob('*.gia')
+                for path in (gia, root / 'out/level.gil'):
+                    data = path.read_bytes()
+                    self.assertEqual(audit(data)['status'], 'passed')
+                    contents = model(data)
+                    words = Words(contents)
+                    graph, = contents['graphs']
+                    self.assertEqual(words.project_ports(graph), result['project_ports'])
+                    self.assertEqual(edit(graph, write(graph, words)[0], words)[0], graph['raw'])
+
+    def test_missing_or_wrong_declarations_cannot_write_a_placeholder(self):
+        for body, error in (('向服务器节点图发送信号(self.game)', '信号名'),
+                            ('向服务器节点图发送信号(self.game, 信号名="回合")', '缺少参数'),
+                            ('向服务器节点图发送信号(self.game, 2, 信号名="回合", 积分=3)', '重复指定输入'),
+                            ('向服务器节点图发送信号(self.game, 信号名="回合", 积分="abc")', '整数'),
+                            ('拼装结构体(self.game)', '结构体名'),
+                            ('拼装结构体(self.game, 结构体名="汇总", 不存在=True)', '没有输入'),
+                            ('拆分结构体(self.game, 结构体名="没有")', '关卡里没有结构体')):
+            with self.subTest(body=body), self.assertRaisesRegex(ValueError, error):
+                add_graph(self.base, client_graph('skill', body))
+        for body, error in (('向服务器节点图发送信号(self.game, 信号名="回合", 积分=1)', '不能用在服务器'),
+                            ('更新消息队列(self.game, 玩家实体=事件源实体, 消息队列索引=1, 消息项序号=1, 消息队列数据=1)', '图文组模板'),
+                            ('停用实体镜头(self.game, 玩家实体列表=[事件源实体])', '图类型')):
+            with self.subTest(body=body), self.assertRaisesRegex(ValueError, error):
+                add_graph(self.base, graph_source('Demo', 'server', '        ' + body))
+
+    def test_edit_cannot_send_another_direction_or_drop_the_declaration(self):
+        code = graph_source('Demo', 'server', '        发送信号(self.game, 信号名="回合", 积分=1)')
+        data, _ = add_graph(self.base, code)
+        words = Words.read(data)
+        graph, = words.contents['graphs']
+        text, _ = write(graph, words)
+        with self.assertRaisesRegex(ValueError, '不能用在服务器'):
+            edit(graph, text.replace('发送信号(', '向服务器节点图发送信号('), words)
+        with self.assertRaisesRegex(ValueError, '绑定工程声明'):
+            edit(graph, text.replace('信号名="回合", 积分=1', ''), words)
 
 
 class DynamicNodeTests(unittest.TestCase):

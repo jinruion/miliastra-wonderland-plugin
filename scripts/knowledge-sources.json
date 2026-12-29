@@ -163,7 +163,7 @@
     "media_review": {
       "path": "scripts/media-review.json",
       "kind": "third_party_catalogue_comparison",
-      "sha256": "62d23f3fc8f0b219ffca0c21d314aec6af85aa3155cc0dadea9f12d5993f06f1",
+      "sha256": "294ca1f0aaa6ee314c533099774c04ae44559af832fe65c1281f8b6d075bf970",
       "version": "7.3",
       "scope": "image IDs and dimensions, historical scene effects and unversioned UI effects",
       "official_origin_verified": false

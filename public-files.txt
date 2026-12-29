@@ -426,6 +426,7 @@ scripts/miliastra/storage.py
 scripts/miliastra/storage_history.py
 scripts/miliastra/storage_trial.py
 scripts/miliastra/storage_v3.py
+scripts/model_dimensions.py
 scripts/model_looks.py
 scripts/model_preview.py
 scripts/model_web.py

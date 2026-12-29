@@ -103,6 +103,34 @@ class SceneDiagnosticsTests(unittest.TestCase):
         self.assertEqual(gap['kind'], 'gap')
         self.assertAlmostEqual(gap['position_m'][0], -.28)
 
+    def test_bridge_support_is_independent_of_speed_and_stride_alignment(self):
+        from miliastra.play.minds import WALK, RUN
+        from miliastra.play.world import World
+
+        start, end = (-2, 1, 0), (2, 1, 0)
+        for offset, gap in ((.04, .004), (.05, .004), (.04, 0)):
+            self.place([cube(-1.5+offset, 1, 3, .5), cube(1.5+offset+gap, 1, 3, .5)])
+            route = self.check(1)['routes'][0]
+            self.assertEqual([r['kind'] for r in route['findings']], ['gap'] if gap else [])
+            for speed in (WALK, RUN):
+                with self.subTest(offset=offset, gap=gap, speed=speed):
+                    world = World(self.path.read_bytes(), players=1, scripts=False)
+                    actor = world._unit(999998, 'creature', None, {}, pos=start)
+                    nav = world.space.navigation()
+                    self.assertEqual(nav.trace(start, end)[1], 'gap' if gap else 'clear')
+                    self.assertEqual(nav.ground.advance(start, 2, 0)[1], 'gap' if gap else 'clear')
+                    self.assertEqual(nav.path(start, end)[1], 'disconnected' if gap else 'clear')
+                    done = []
+                    world.space.walk(actor, end, speed, then=lambda: done.append(True))
+                    world.run(3)
+                    self.assertEqual(done, [] if gap else [True])
+                    self.assertAlmostEqual(actor.pos[0], start[0] if gap else end[0], delta=.05)
+
+        # A short segment can touch both banks exactly without any support in between.
+        self.place([cube(-1.5, 1, 3, .5), cube(1.5625, 1, 3, .5)])
+        nav = World(self.path.read_bytes(), players=1, scripts=False).space.navigation()
+        self.assertEqual(nav.trace((0, 1, 0), (.0625, 1, 0))[1], 'gap')
+
     def test_step_headroom_and_body_at_boundary(self):
         self.place([cube(0, .45)])
         self.assertEqual(self.check()['routes'][0]['status'], 'clear_static')

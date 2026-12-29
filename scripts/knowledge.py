@@ -388,6 +388,10 @@ def fingerprints(sources):
                 for start, end, *attrs in doc['image_spans']:
                     for ident in range(start, end + 1):
                         add(f'image/{ident}', attrs)
+                for kind, index in doc['facets'].items():
+                    add(f'{kind}/tags', index['tags'])
+                    for ident, *facts in index['rows']:
+                        add(f'{kind}/{ident}', facts)
                 for key in ('summary', 'sources', 'baseline_sha256'):
                     for name_key, details in doc[key].items():
                         add(f'{key}/{name_key}', details)
@@ -550,7 +554,8 @@ def main(argv=None):
     add_project(q)
     sub.add_parser('sources')
     sub.add_parser('snapshot')
-    sub.add_parser('coverage', help='显示当前版本核对覆盖率和待核实项')
+    coverage = sub.add_parser('coverage', help='显示当前版本核对覆盖率和待核实项')
+    coverage.add_argument('--editor-save', action='append', type=Path, help='独立样本的另存文件，可重复指定')
     inspector = sub.add_parser('inspect-editor', help='只读比对本地 Windows 7.3 GIL 的构建与结构')
     inspector.add_argument('gil', type=Path)
     diff = sub.add_parser('diff')
@@ -559,8 +564,12 @@ def main(argv=None):
     a = p.parse_args(argv)
     if a.operation == 'coverage':
         from platform_maintenance import report
-        print(json.dumps(report(), ensure_ascii=False, indent=2))
-        return 0
+        result = report()
+        if a.editor_save:
+            from sample_level73 import calibrate
+            result['editor_comparison'] = calibrate(a.editor_save)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return int(result.get('editor_comparison', {}).get('status') == 'failed')
     if a.operation == 'inspect-editor':
         from editor_comparison import compare_editor
         print(json.dumps(compare_editor(a.gil.read_bytes()), ensure_ascii=False, indent=2))

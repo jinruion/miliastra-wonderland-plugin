@@ -8,7 +8,7 @@ from level_authoring import initial_level, set_section
 from miliastra.native.core import inspect, model
 from miliastra.native.level_rules import set_level_settings
 from miliastra.native.new_graph import add_graph
-from sample_level73 import audit_save, build, GRAPH, inspect_sample, sample
+from sample_level73 import audit_save, build, calibrate, GRAPH, inspect_sample, sample
 
 
 class Level73Tests(unittest.TestCase):
@@ -56,6 +56,41 @@ class Level73Tests(unittest.TestCase):
         self.assertFalse(report['checks']['check_in_graph'])
         self.assertNotIn('内容不可出现在报告里', json.dumps(report, ensure_ascii=False))
         self.assertEqual(path.read_bytes(), changed)
+
+    def test_comparison_is_redacted_and_distinguishes_build_from_payload(self):
+        from level_authoring import integer, pack
+        from level_inventory import container, unique
+
+        # Generated mutations exercise reporting only. They are never installed as evidence.
+        source = sample()
+        fake = source.replace(b'OSRELWin7.3.0', b'CNRELWin7.3.0')
+        header, rows = container(fake)
+        name = set_section(fake, 2, b'private-identifier')
+        original = pack(b''.join(r[3] for r in reversed(rows)), header[1:4])
+        drift = set_section(fake, 38, unique(rows, 38) + integer(999, 1))
+        variant = set_section(fake, 10, unique(rows, 10) + integer(999, 1))
+        inputs = []
+        for n, data in enumerate((source, fake, name, original, drift, variant, variant, b'malformed')):
+            path = self.out.parent / f'private-file-{n}.gil'
+            path.write_bytes(data)
+            inputs.append(path)
+        report = calibrate(inputs)
+        self.assertEqual(report['status'], 'failed')
+        self.assertEqual(report['distinct_matches'], 1)
+        results = report['samples']
+        self.assertEqual([r['origin'] for r in results[:4]], ['identical_to_generated', 'build_metadata_only',
+                                                              'no_sample_sections_changed', 'build_metadata_only'])
+        self.assertEqual(results[4]['scene_differences'], ['flags'])
+        self.assertIn('sample_scene', results[4]['failed_checks'])
+        self.assertEqual(results[5]['scene_differences'], [])
+        self.assertEqual(results[6]['duplicate_of'], 6)
+        self.assertEqual(results[7]['reason'], 'unreadable_or_incompatible')
+        self.assertEqual(report['candidate_builds'][0]['changed_sections'], {'changed/10': [6], 'changed/29': [6]})
+        self.assertFalse(report['trusted_baseline_updated'])
+        self.assertNotIn('private-', json.dumps(report))
+        self.assertEqual(inputs[2].read_bytes(), name)
+        self.assertEqual(report['host'], 'not_checked')
+        self.assertEqual(report['editor_import'], 'not_checked')
 
     def test_unrelated_or_inconsistent_files_cannot_pass(self):
         source = sample()

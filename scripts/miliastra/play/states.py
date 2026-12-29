@@ -79,6 +79,18 @@ class States:
         position = add(anchor, turned(rotation, row.get('offset_m', NOWHERE)))
         self.world.space.move(unit, position, joined(rotation, row.get('rotation_deg', NOWHERE)))
 
+    def pace(self, unit):
+        """Report the effective horizontal movement of a bound character."""
+        _, row, _ = self.active[unit]
+        if unit.down or not unit.alive or row['kind'] != 'move':
+            return [0., NOWHERE]
+        dx, _, dz = sub(row['position_m'], unit.pos)
+        away = math.hypot(dx, dz)
+        if away <= row['radius_m']:
+            return [0., NOWHERE]
+        speed = self.world.combat.speed(unit, row['speed_mps'])
+        return [speed, (dx/away*speed, 0., dz/away*speed)]
+
     def walk(self, unit, row, dt):
         """Drive horizontal inputs, not a teleport. Stop at unsupported or unknown ground."""
         from miliastra.play.ground import Ground, STRIDE
@@ -103,7 +115,7 @@ class States:
                 break
             share = min(step, STRIDE * k) / away
             ax, az = x + share * dx, z + share * dz
-            stand, reason, _ = self.ground.stand(ax, az, stand)
+            stand, reason, _ = self.ground.advance((unit.pos[0], stand, unit.pos[2]), ax, az)
             if stand is None:
                 break
             self.world.space.move(unit, (ax, stand + .02, az), facing((dx, 0, dz)))

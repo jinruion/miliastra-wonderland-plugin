@@ -142,7 +142,7 @@ def native_part(query, label, box):
     target = [hi-lo for lo, hi in zip(*box)]
     if min(target) < 1e-6:
         return None, {'reason': '输入没有完整三维尺寸'}
-    matches = []
+    matches, skipped = [], []
     for item in json.loads(path.read_text(encoding='utf-8'))['assets']:
         ident, name = item['id'], item['name'].casefold()
         info = sizes.get(ident)
@@ -159,12 +159,20 @@ def native_part(query, label, box):
         distortion = max(scale)/min(scale)
         if distortion > 1.5 or min(scale) < .1 or max(scale) > 10:
             continue
+        if automatic and 'review_bounds' in info:
+            skipped.append(ident)
+            continue
         position = [x-s*y for x, s, y in zip(box[0], scale, info['lo'])]
         item_score = (name != query, distortion, sum(abs(math.log(s)) for s in scale), ident)
         matches.append((item_score, item['name'], scale, position))
     if not matches:
+        if skipped:
+            return None, {'reason': '候选模型的目录尺寸和包围盒不一致，保留白盒拟合',
+                          'skipped_dimension_conflicts': sorted(skipped)}
         return None, {'reason': '名称或长宽高比例没有合适的目录项，保留白盒拟合'}
     (_, distortion, _, ident), name, scale, position = min(matches)
     return {'template_id': ident, 'name': name, 'scale': scale, 'position_m': position,
             'solid': False}, {'template_id': ident, 'name': name, 'matches': len(matches),
+                             'size_basis': sizes[ident].get('size_basis', 'catalogue'),
+                             'dimension_conflict': 'review_bounds' in sizes[ident],
                              'distortion': round(distortion, 4), 'dimensions_verified': False}

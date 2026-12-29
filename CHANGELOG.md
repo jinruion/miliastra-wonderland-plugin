@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+- [场景检查和离线寻路](references/editor/native-scene.md)统一核对角色边界与桥面接缝，修复状态移动时速度读数为零的问题。模型可按包围盒设定尺寸，自动拟合会避开尺寸有争议的模型。
+- [Graph Code](references/graph-code/graph-authoring.md) 新增六种依赖关卡声明的节点，检查和构建报告会列出实际使用的端口类型。
+- [界面转换](references/assets/native-assets.md)可发现描边文案超限和动效用途不符。[特效检索](references/platform/resource-catalogue.md)可按标签筛选，另存的 7.3 独立样本可[批量比对](docs/contributing/platform-maintenance.md)。
+
 - 构建和审计会拦截误用在旧版关卡中的 7.3 节点。新增 132 个造物及操控节点的[调用签名](references/graph-code/graph-authoring.md)，查询可区分同名节点的适用图。
 - [离线试玩](references/workflows/game-systems.md#模拟玩家请求)可测试昵称、好友、通知、镜像存档与离场结算。客户端会检查玩家凭证的使用方向和描边文案长度。
 - [场景诊断](references/editor/native-scene.md#核对步行路线和负载)可定位桥缝、窄墙和移动平台风险，支持导入实测碰撞盒和负载记录。资源查询新增九种人物体型的动作时长、7.3 图片编号和特效比对结果。

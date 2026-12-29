@@ -2,6 +2,7 @@
 
     python scripts/sample_level73.py build <new-directory>
     python scripts/sample_level73.py audit <saved-copy.gil>
+    python scripts/sample_level73.py calibrate <saved-copy.gil> [<another-save.gil> ...]
 
 Only the generated fixture is simulated. A file can attest to its recorded build and
 retained settings, never to an actual import, player login, or runtime execution.
@@ -11,6 +12,7 @@ import json
 from pathlib import Path
 
 from authoring_io import output_directory, sha, write_json
+from check_editor_samples import scene_fields
 from editor_comparison import compare_editor
 from level_authoring import initial_level
 from level_inventory import container, fields, unique, vals
@@ -73,8 +75,19 @@ def graph_body(contents, graph):
     return source.partition('\nclass ')[2]
 
 
-def payload(data):
-    return b''.join(raw for n, _, _, raw in container(data)[1] if n not in (29, 43))
+def sections(data):
+    """Ignore top-level serialization order. Keep order within each repeated field."""
+    result = {}
+    for n, _, _, raw in container(data)[1]:
+        result.setdefault(n, []).append(raw)
+    return result
+
+
+def differences(data, reference):
+    actual, baseline = sections(data), sections(reference)
+    return {'added': sorted(actual.keys() - baseline.keys()),
+            'removed': sorted(baseline.keys() - actual.keys()),
+            'changed': sorted(k for k in actual.keys() & baseline.keys() if actual[k] != baseline[k])}
 
 
 def inspect_sample(data, reference):
@@ -128,17 +141,29 @@ def build(out):
     return result
 
 
-def audit_save(path):
-    data = Path(path).read_bytes()
-    reference = sample()
+def inspect_save(data, reference):
     result = inspect_sample(data, reference)
+    diff = differences(data, reference)
+    changed = set().union(*diff.values())
     if data == reference:
         origin = 'identical_to_generated'
-    elif payload(data) == payload(reference):
+    elif not changed:
+        origin = 'reordered_fields_only'
+    elif changed <= {29, 43}:
         origin = 'build_metadata_only'
+    elif not changed.intersection({4, 5, 6, 7, 9, 10, 11, 14, 15, 25, 36, 38, 50, 54, 55}):
+        origin = 'no_sample_sections_changed'
     else:
         origin = 'different_payload'
-    result.update(origin=origin, simulation={'status': 'not_checked'})
+    # The fixture intentionally moves the default spawn. Compare it against the
+    # generated sample, not the empty-level baseline of compare_editor().
+    expected = scene_fields(container(reference)[1])
+    compared = result['editor_record']['scene']['status'] == 'compared'
+    actual = scene_fields(container(data)[1]) if compared else {}
+    drift = [k for k in expected if k not in ('editor', 'version') and expected[k] != actual.get(k)]
+    result.update(origin=origin, sections=diff, sample_scene_differences=drift if compared else None,
+                  simulation={'status': 'not_checked'})
+    result['checks']['sample_scene'] = compared and not drift
     # Even a matching Windows build label alone cannot establish provenance.
     result['checks']['cn_windows_record'] = result['editor_record']['region'] == 'CN'
     result['checks']['independent_payload'] = origin == 'different_payload'
@@ -147,14 +172,63 @@ def audit_save(path):
     return result
 
 
+def audit_save(path):
+    return inspect_save(Path(path).read_bytes(), sample())
+
+
+def calibrate(paths):
+    """Group candidate round trips by build without registering any as trusted saves."""
+    reference = sample()
+    groups, seen, rows = {}, {}, []
+    for index, path in enumerate(paths, 1):
+        try:
+            data = Path(path).read_bytes()
+            digest = sha(data)
+            if digest in seen:
+                rows.append({'index': index, 'duplicate_of': seen[digest], 'status': 'duplicate'})
+                continue
+            report = inspect_save(data, reference)
+        except (ValueError, OSError, IndexError, KeyError, TypeError, OverflowError, RecursionError):
+            rows.append({'index': index, 'status': 'failed', 'reason': 'unreadable_or_incompatible'})
+            continue
+        seen[digest] = index
+        editor = report['editor_record']
+        row = {'index': index, 'status': report['status'], 'origin': report['origin'],
+               'editor': editor['editor'], 'sections': report['sections'],
+               'scene_differences': report['sample_scene_differences'],
+               'failed_checks': [key for key, ok in report['checks'].items() if not ok]}
+        rows.append(row)
+        if row['status'] != 'passed':
+            continue
+        key = (editor['editor'], *editor['build'])
+        group = groups.setdefault(key, {'editor': editor['editor'], 'build': editor['build'],
+                                        'indices': [], 'changed_sections': {}})
+        group['indices'].append(index)
+        for kind, fields in row['sections'].items():
+            for field in fields:
+                group['changed_sections'].setdefault(f'{kind}/{field}', []).append(index)
+    passed = sum(r['status'] == 'passed' for r in rows)
+    return {'schema': 1, 'layer': 'static', 'scope': 'sample_comparison_only',
+            'status': 'passed' if passed and all(r['status'] != 'failed' for r in rows) else 'failed',
+            'reference_sha256': sha(reference), 'distinct_matches': passed, 'samples': rows,
+            'candidate_builds': list(groups.values()), 'trusted_baseline_updated': False,
+            'simulation': {'status': 'not_checked'}, 'editor_import': 'not_checked', 'host': 'not_checked'}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('build', 'audit'))
-    parser.add_argument('path', type=Path)
+    actions = parser.add_subparsers(dest='action', required=True)
+    for action in ('build', 'audit'):
+        actions.add_parser(action).add_argument('path', type=Path)
+    actions.add_parser('calibrate', help='逐个比较独立样本的另存文件，按构建号汇总差异').add_argument(
+        'paths', nargs='+', type=Path)
     args = parser.parse_args()
     try:
-        result = (build if args.action == 'build' else audit_save)(args.path)
-    except (ValueError, OSError, IndexError, KeyError, TypeError):
+        if args.action == 'calibrate':
+            result = calibrate(args.paths)
+        else:
+            result = (build if args.action == 'build' else audit_save)(args.path)
+    except (ValueError, OSError, IndexError, KeyError, TypeError, OverflowError, RecursionError):
         # Avoid including arbitrary paths, user strings or serialized records in a shareable report.
         message = ('请指定尚不存在且可写的输出目录，并检查样本生成环境。' if args.action == 'build'
                    else '无法核对存档。请确认输入为独立样本在 Windows 7.3 编辑器中的另存文件。')

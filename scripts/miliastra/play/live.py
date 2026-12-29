@@ -216,13 +216,8 @@ def steer(game, player, goal):
         return straight
 
     def check(at, tx, tz):
-        n = max(1, math.ceil(math.hypot(tx - at[0], tz - at[2]) / .10))
-        height = at[1]
-        for k in range(1, n + 1):
-            height, _, _ = ground.stand(at[0] + (tx - at[0]) * k / n, at[2] + (tz - at[2]) * k / n, height)
-            if height is None:
-                return None
-        return tx, height, tz
+        height, _, _ = ground.advance(at, tx, tz)
+        return None if height is None else (tx, height, tz)
 
     start = (x, y, z)
     if check(start, *goal):

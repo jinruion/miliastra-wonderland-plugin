@@ -12,6 +12,10 @@ python scripts/qianxing.py assets ui-convert client/asset.gia --to asset-group -
 python scripts/qianxing.py assets ui-convert group/asset.gia --to server-control --out server
 ```
 
+`ui-check` 检查现有客户端 GIA，`ui-convert` 检查转换后的客户端 GIA。7.3 开启描边时，每个文本框最多显示 2166 字。超限时返回码为 2，保留转换结果，`text_outline.issues` 列出控件编号和字数。同格式可关闭描边后复查。跨格式转换尚不支持写回关闭描边的设置，请先拆分文案并恢复默认描边。`structure_status` 单独记录结构检查结果。静态检查无法判断运行时脚本替换的文案。
+
+动画的 `animation_references` 按控件列出编号及用途。结果为 `scope_mismatch` 时核对界面和全屏动效是否选反，`unlisted` 表示未收录。目录匹配不证明该动效在游戏中可见。
+
 三个目标格式可双向转换，输出 `asset.gia`。支持多个同格式的单层组，图片、文本与普通动画需居中锚定。跨组共享子控件、重复编号或缺失引用会中止整包。跨客户端边界时反转控件顺序，按四种设备分别换算位移。转到服务端时父级位移会并入子级，往返后父级结构可能不同。回读检查控件编号、顺序、图文属性、遮罩、设备布局及模式。服务端控件模板无法保留遮罩，需要明确指定 `--drop-mask`，报告会保留丢失提示。普通动画保留资源号与播放设置。标准全屏动画和独立动画模板支持服务端与客户端互转，无法直接转为素材组。动画资源本身需要在目标环境可用。不转换脚本、嵌套层级、未知图片设置或非默认父级旋转与缩放。静态回读通过后仍需编辑器确认外观。
 
 ## 核对界面格式

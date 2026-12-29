@@ -1,6 +1,5 @@
 """Check paths in a saved GIL. Keep geometry, supplied observations and runtime claims separate."""
 from collections import Counter, defaultdict
-from dataclasses import dataclass
 import json
 from math import isfinite
 from pathlib import Path
@@ -8,7 +7,7 @@ from pathlib import Path
 from authoring_io import canonical, schema, sha
 from level_authoring import editor_record_from_root
 from level_inventory import container, fields, vals
-from miliastra.play.ground import FOOT
+from miliastra.play.ground import FOOT, Surface, outside
 from model_preview import _rotate
 from .model_gia import SHAPES
 from .scene import GIL_HEADER, spatial_objects, vector
@@ -96,33 +95,6 @@ def _models(parts, observations, version):
             indexed[key]['collision_geometry'] = 'caller_boxes'
         indexed[key]['caller_measurement'] = measured
     return indexed
-
-
-@dataclass
-class Surface:
-    """Footprint in XZ, height interval in Y. Unknown shapes only raise review flags."""
-    source: dict
-    low: float
-    high: float
-    axes: tuple
-    uncertain: str = ''
-
-    def interval(self, start, end, offset=(0., 0.), margin=0.):
-        """Clip the entire segment so a narrow seam between two samples is still visible."""
-        near, far = 0., 1.
-        for a, b, center, half in self.axes:
-            d = (start[0]+offset[0])*a + (start[2]+offset[1])*b - center
-            v = (end[0]-start[0])*a + (end[2]-start[2])*b
-            w = half + margin
-            if v == 0:
-                if abs(d) > w + 1e-7:
-                    return None
-                continue
-            enter, leave = sorted(((-w-d)/v, (w-d)/v))
-            near, far = max(near, enter), min(far, leave)
-            if near >= far:
-                return None
-        return near, far
 
 
 def _bounds(source, low, high, uncertain=''):
@@ -216,11 +188,9 @@ def _sweep(surfaces, start, end):
         if not body:
             continue
         # The expanded rectangle is conservative at corners. Only the nine exact foot traces carry weight.
-        traces = [(j, surface.interval(start, end, p)) for j, p in enumerate(FOOT)]
-        for lane, interval in [(-1, body), *traces]:
-            if interval:
-                events[interval[0]].append((i, lane, True))
-                events[interval[1]].append((i, lane, False))
+        for lane, interval in surface.contacts(start, end, body):
+            events[interval[0]].append((i, lane, True))
+            events[interval[1]].append((i, lane, False))
         if rise:
             for y in (surface.high-STEP, surface.high+STEP, surface.low-HEIGHT):
                 t = (y-start[1])/rise
@@ -269,8 +239,7 @@ def _route(row, surfaces, scene, incomplete):
             raise ValueError('步行路线相邻点需要水平位移')
         if scene is not None:
             for point in (start, end):
-                limits = (abs(point[0])+RADIUS, max(abs(point[1]), abs(point[1]+HEIGHT)), abs(point[2])+RADIUS)
-                if any(d > w/2 for d, w in zip(limits, scene['size_m'])):
+                if outside(scene, point):
                     findings.append({'segment': n, 'kind': 'boundary', 'position_m': point})
                     break
         seen = set()

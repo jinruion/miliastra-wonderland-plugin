@@ -157,6 +157,18 @@ class HybridFitTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '碰撞'):
             fit(raw, '.json', native_match='auto', collision='exact')
 
+    def test_automatic_matching_skips_conflicting_display_meshes(self):
+        cells = [[x, y, z, [1, 2, 3]] for x in range(6) for y in range(4) for z in range(20)]
+        raw = source(cells, name='木质吊桥')
+        _, report = roundtrip(raw, native_match='auto')
+        self.assertEqual(report['native_parts'], 0)
+        self.assertEqual(report['native_match']['skipped_dimension_conflicts'], [20001522])
+        _, report = roundtrip(raw, native_match='木质吊桥')
+        self.assertEqual(report['native_parts'], 1)
+        self.assertTrue(report['native_match']['dimension_conflict'])
+        self.assertEqual(report['native_match']['size_basis'], 'bounds')
+        self.assertFalse(report['native_match']['dimensions_verified'])
+
     def test_separate_irregular_components_use_independent_pitches(self):
         parts = []
         for i, size in enumerate([1., .03]):

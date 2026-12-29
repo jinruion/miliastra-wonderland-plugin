@@ -8,7 +8,9 @@
 
 在国服 Windows 编辑器中导入这份独立样本，另存到新文件，再运行 `python -B scripts/sample_level73.py audit 另存.gil`。审计核对构建记录、图、挂载、阵营和点位。原样复制或仅改版本字段无法通过。通过仅说明另存后的结构与预期一致，实际多人进关、权限、通知和搭乘平台要分别记录。不要上传带有账号或工程信息的原始文件。
 
-用 `python -B scripts/media_review.py` 查看目录差异，`--sources` 列出五份公开 JSON 的来源和指纹，`--verify 目录` 按这些文件名重新比较本地副本。无需图片或音频文件。人物动作的 437 条表格记录由 `check_resource_sources.py` 对照固定版本的奇匠学院镜像复核。
+若有多份另存结果，用 `python -B scripts/sample_level73.py calibrate A.gil B.gil` 分别核对。也可给 `qianxing.py knowledge coverage` 或 `platform_maintenance.py` 重复传入 `--editor-save 文件`。报告按输入序号列出顶层字段的新增、移除和变化，比较样本自己的出生点、场景和关卡设置，按构建号汇总通过的不同文件。重复文件只计一次，坏文件不影响其他文件检查。只改名称、只改版本或只重排顶层字段均不能作为另存依据。不会执行输入脚本或更新内置构建号。该报告仅用于静态复核，不能证明文件来自编辑器。
+
+用 `python -B scripts/media_review.py` 查看目录差异，`--sources` 列出五份公开 JSON 的来源和指纹，`--verify 目录` 按这些文件名重新比较本地副本。在线核对也会比对这些 JSON 的摘要。`effect_changes` 分开列出场景特效和界面动效的增删、标签变化及与历史观察的差异。来源没有版本或尚未更新时，保留原记录。无需图片或音频文件。人物动作的 437 条表格记录由 `check_resource_sources.py` 对照固定版本的奇匠学院镜像复核。
 
 ## 每周和发版前的核对
 

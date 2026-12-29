@@ -60,6 +60,7 @@ class TerrainTests(unittest.TestCase):
         self.assertEqual(error.exception.diagnostics[0]['scene_range']['outside'][0]['kind'], 'terrain')
 
     def test_produce_and_walk_920_metres(self):
+        from miliastra.native.scene_settings import set_scene_size
         from miliastra.play.book import Book
         from miliastra.play.routes import Run
         from production_core import produce
@@ -85,8 +86,11 @@ class TerrainTests(unittest.TestCase):
         bounds = report['evidence']['level_generation']['scene_range']
         self.assertEqual(bounds['size_m'], [1000]*3)
         self.assertEqual(bounds['terrain'][0]['min_m'], [-465, -2.5, -5])
-        old = Run(Book(initial_level('short')))
-        self.assertEqual(old.walk(old.world.players[0], [92, 1.25])['reason'], 'gap')
+        short = initial_level('short')
+        old = Run(Book(short))
+        self.assertEqual(old.walk(old.world.players[0], [92, 1.25])['reason'], 'boundary')
+        widened = Run(Book(set_scene_size(short, 500)))
+        self.assertEqual(widened.walk(widened.world.players[0], [92, 1.25])['reason'], 'gap')
         run = Run(Book(raw))
         player = run.world.players[0]
         run.world.space.teleport(player, (-460, 0., 1.25))

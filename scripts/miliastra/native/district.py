@@ -56,7 +56,7 @@ def _members(objects, path):
         label = f'{path}[{i}]'
         instance = isinstance(obj, dict) and 'model' in obj
         common = ('key', 'name', 'position_m')
-        allowed = (*common, 'rotation_deg', 'model', 'placement') if instance else ('key', *PART_KEYS, 'size_m')
+        allowed = (*common, 'rotation_deg', 'model', 'placement') if instance else ('key', *PART_KEYS, 'size_m', 'size_basis')
         _fields(obj, allowed, common, label)
         key = _key(obj['key'], label + '.key')
         _key(obj['name'], label + '.name')

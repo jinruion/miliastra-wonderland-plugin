@@ -162,11 +162,15 @@ def check(source, bindings_path=None, job_path=None):
                     if source.read_bytes() not in [path.read_bytes() for path in composites.values()]:
                         declare_composites(data, [source], names, change, platform_version=target)
                 else:
-                    contents = {graph['name'] for graph in model(data)['graphs']}
-                    if meta['graph_name'] in contents:      # The level already has an earlier version of this graph.
+                    contents = model(data)
+                    if any(graph['name'] == meta['graph_name'] for graph in contents['graphs']):
                         code = re.sub(r'(graph_name:[ \t]*)\S[^\n]*', r'\1' + '检查中', code, count=1)
-                    add_graph(data, change(code, source), names=names, category=graphs.get(source, {}).get('category'),
-                              platform_version=target)
+                    prepared, made = add_graph(data, change(code, source), names=names, category=graphs.get(source, {}).get('category'),
+                                               platform_version=target)
+                    if contents['definitions']:
+                        from miliastra.native.graph_words import Words
+                        graph = next(g for g in model(prepared)['graphs'] if g['id'] == made['graph_id'])
+                        meta['project_ports'] = Words(contents, names).project_ports(graph)
             except SourceError as exc:
                 diagnostics = rows_of(exc, source)
             except Problem as exc:
@@ -201,6 +205,8 @@ def check(source, bindings_path=None, job_path=None):
         report['official_node_references'] = meta['official_node_references']
     if 'node_reviews' in meta:
         report['node_reviews'] = meta['node_reviews']
+    if meta.get('project_ports'):
+        report['project_ports'] = meta['project_ports']
     if report['diagnostics']:
         from preflight_advice import graph_advice
         graph_advice(report['diagnostics'], meta.get('node_reviews', ()))

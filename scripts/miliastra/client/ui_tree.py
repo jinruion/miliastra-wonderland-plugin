@@ -55,8 +55,13 @@ def text_settings(t):
 
 def outlined_text(data):
     """Inspect saved text boxes, including unmounted templates, without running Lua."""
+    return outlined_records(ui_records(data).items())
+
+
+def outlined_records(records):
+    """GIL control records and the inner objects of client GIA share text settings."""
     checked, issues = 0, []
-    for guid, raw in ui_records(data).items():
+    for guid, raw in records:
         held = details(raw)
         if 75 not in held or 81 in held:
             continue

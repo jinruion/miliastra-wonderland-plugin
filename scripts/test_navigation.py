@@ -83,6 +83,34 @@ class NavigationTests(unittest.TestCase):
         wall.solid = False
         self.assertEqual(len(self.space.navigation().path(self.start, self.goal)[0]), 2)
 
+    def test_body_not_just_pivot_must_fit_the_scene(self):
+        from level_authoring import initial_level, set_section
+        from miliastra.native.scene_settings import set_scene_size
+
+        data = initial_level('边界')
+        start, end = (45, 0, 0), (49.7, 0, 0)
+        for raw, reason in ((data, 'boundary'), (set_section(data, 11, b''), 'unknown'),
+                            (set_section(data, 7, b''), 'gap'),
+                            (set_scene_size(data, 500), 'clear')):
+            with self.subTest(reason):
+                w = World(raw, players=1, scripts=False)
+                actor = w._unit(999998, 'creature', None, {}, pos=start)
+                target = w.players[0].here()
+                w.space.move(target, end)
+                frame = SimpleNamespace(inst=SimpleNamespace(unit=actor, context={'target': target}))
+                self.assertEqual(path_available(w, frame, None), reason == 'clear')
+                self.assertEqual(actor.navigation_status, reason)
+                done = []
+                w.space.walk(actor, end, 4.5, then=lambda: done.append(True))
+                w.run(2)
+                self.assertEqual(done, [True] if reason == 'clear' else [])
+                self.assertEqual(actor.pos, end if done else start)
+        nav = World(data, players=1, scripts=False).space.navigation()
+        self.assertEqual(nav.path(start, (49.65, 0, 0))[1], 'clear')
+        self.assertEqual(nav.path(end, start)[1], 'boundary')
+        self.assertEqual(nav.probe(0, -49.7, 0)[1], 'boundary')
+        self.assertEqual(nav.probe(0, 0, 48.3)[1], 'boundary')
+
     def test_moving_wall_cancels_path_and_never_fires_arrival(self):
         actor = self.world._unit(999998, 'creature', None, {}, pos=(-3, 4.8, 0))
         self.space.walk(actor, self.goal, 3, then=lambda: self.fail('blocked actor arrived'))
@@ -95,11 +123,13 @@ class NavigationTests(unittest.TestCase):
         self.assertEqual(actor.navigation_status, 'obstacle')
 
     def test_elevations_and_bounded_tiles(self):
+        from miliastra.native.scene_settings import preset_box
         from miliastra.play.navigation import Navigation
         from miliastra.play.ground import Ground
 
         class Decks(Ground):
             def __init__(self, radius, heights):
+                self.scene = preset_box(1000)
                 self.land, self.unbounded = {}, set()
                 self.parts = [((-radius, h-.5, -radius), (radius, h, radius), (0, h-.25, 0),
                                [(1, 0, radius), (0, 1, radius)], i, None, False) for i, h in enumerate(heights)]

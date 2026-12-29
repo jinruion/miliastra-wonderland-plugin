@@ -273,6 +273,8 @@ def listed_models(version, inputs, existing):
     The rows are editor observations collected upstream, not native samples, so they
     carry selection 'catalogue_listed' and their dimensions stay unverified.
     """
+    from model_dimensions import measured_bounds
+
     raw = LISTED_MODELS.read_bytes()
     record = read_json(LISTED_MODELS.with_name('SOURCE.json'))['files'][LISTED_MODELS.name]
     if sha(raw) != record['sha256']:
@@ -307,13 +309,7 @@ def listed_models(version, inputs, existing):
         })
         box = boxes.get(str(ident))
         if box:
-            # Same Blender Z-up to native Y-up conversion as the scene preview.
-            low, high = ([box[key][i] for i in (0, 2, 1)] for key in ('lo', 'hi'))
-            extent = [round(b - a, 6) for a, b in zip(low, high)]
-            rows[-1]['bounds'] = {
-                'min_m': low, 'max_m': high, 'size_m': extent, 'up_axis': 'Y', 'source': source,
-                'delta_from_catalogue_m': [round(a - b, 6) for a, b in zip(extent, size)] if size else None,
-            }
+            rows[-1]['bounds'] = {**measured_bounds(box, size), 'source': source}
     return rows
 
 
@@ -617,7 +613,8 @@ def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, cat
     elif resource_type in (*media, 'icon', 'ui_effect'):
         matches.sort(key=lambda row: (row['version'] != version, row['id']))
     # Keep verified and project rows ahead of search-only hits on the first page.
-    matches.sort(key=lambda row: row['evidence'] == 'third_party_preview')
+    matches.sort(key=lambda row: row['evidence'] == 'third_party_preview'
+                 or row.get('applicability') == 'historical_candidate')
     # Count every match, before pagination. A query target never upgrades an observation.
     coverage = {}
     for row in matches:

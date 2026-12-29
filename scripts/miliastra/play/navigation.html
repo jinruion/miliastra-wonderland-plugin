@@ -28,7 +28,7 @@ const el=id=>document.getElementById(id), data=JSON.parse(el('data').textContent
 let grid,x0,z0,unit,cells,origin,bounds,layer;
 const map=el('map'), ctx=map.getContext('2d');
 const codes=Object.keys(data.cell_codes).sort((a,b)=>data.cell_codes[a]-data.cell_codes[b]);
-const labels={gap:'无支撑',isolated:'未连通',reachable:'可通行',low_ceiling:'净空不足',narrow:'狭窄',obstacle:'障碍',step:'高差',unknown:'未知',unexplored:'未检查',budget:'超出预算',clear:'可达',disconnected:'未连通',origin:'起点',path:'路线'};
+const labels={gap:'无支撑',isolated:'未连通',reachable:'可通行',low_ceiling:'净空不足',narrow:'狭窄',obstacle:'障碍',step:'高差',boundary:'超出场景范围',unknown:'未知',unexplored:'未检查',budget:'超出预算',clear:'可达',disconnected:'未连通',origin:'起点',path:'路线'};
 const cell=p=>[(p[0]-x0)/unit,(p[2]-z0)/unit];
 const area=el('area'),floorSelect=el('floor'),views=[data.grid,...data.grid.tiles];
 area.add(new Option(data.grid.overview?'采样概览':'全图',0));

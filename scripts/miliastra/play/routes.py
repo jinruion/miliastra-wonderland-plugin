@@ -14,7 +14,7 @@ from miliastra.play.values import NOWHERE
 
 ACTIONS = ('to', 'walk', 'wait', 'press', 'reconnect', 'leave')
 WHY = {'obstacle': '挡住去路', 'gap': '脚下没有足够的支撑', 'step': '地面高差超出可迈范围', 'missed': '到了地方却没有进入区域',
-       'unknown': '无法确定碰撞或地形，需在编辑器中检查',
+       'unknown': '无法确定碰撞或地形，需在编辑器中检查', 'boundary': '角色超出场景生效范围',
        'teleported': '途中被传送走了', 'settled': '途中关卡已经结算'}
 RESULTS = {4101: 'win', 4102: 'lose'}
 
@@ -226,7 +226,7 @@ class Run:
             if standing is None:
                 self.blocked = {'blocked_at_m': [round(character.pos[0], 3), round(character.pos[2], 3)], 'blocked_by': ground.named(under)}
                 return status
-        ay, status, under = ground.stand(ax, az, standing)
+        ay, status, under = ground.advance((character.pos[0], standing, character.pos[2]), ax, az)
         if ay is None:
             self.blocked = {'blocked_at_m': [round(ax, 3), round(az, 3)], 'blocked_by': ground.named(under)}
             return status
@@ -265,10 +265,11 @@ class Run:
             reached = character in area[0].inside[area[1]]
             if not reached and status == 'clear':
                 status = 'missed'
-        movement = {'reached': reached, 'reason': status, **(self.blocked if status in ('gap', 'step', 'obstacle', 'unknown') else {}),
+        movement = {'reached': reached, 'reason': status, **(self.blocked if status in ('gap', 'step', 'obstacle', 'unknown', 'boundary') else {}),
                     'surfaces': sorted({ground.shapes[ident]['name'] for ident in self.carried})}
         if status == 'unknown':
-            movement['ground'] = '物件的碰撞范围或开关无法确认' if self.blocked['blocked_by'] else '地形有坡或水面'
+            movement['ground'] = ('场景范围无法确认' if ground.scene is None else
+                                  '物件的碰撞范围或开关无法确认' if self.blocked['blocked_by'] else '地形有坡或水面')
         if ground.near_hosts:
             movement['nearby_solid_hosts'] = ground.named(ground.near_hosts)
         self.log('walk', player=player.number, target=where, reached=reached, reason=status)

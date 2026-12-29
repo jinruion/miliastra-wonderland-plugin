@@ -14,10 +14,20 @@ CATEGORIES = {'Execution': '执行节点', 'Query': '查询节点', 'Arithmetic'
 LISTED = {'server': {'server'}, 'client': {'filter', 'skill', 'control_skill',
                                            'creation_decision', 'creation_skill', 'creation_status'}}
 RETURNS = {200000, 200122}      # Graph Code writes these as `return`.
-# Signals and structures take their further ports from a declaration, which the code names here.
-DECLARED = {300000: '信号名', 300001: '信号名', 300002: '结构体名', 300003: '结构体名', 300004: '结构体名'}
-# Written by the name of a signal or structure, or not writable yet because no sample shows what they are bound to.
-UNLISTED = {300005, 200124, 200160, 200161, 200236, 200237, 833}
+# These IDs select a palette entry. The graph stores its project declaration instead.
+DECLARED = {
+    **dict.fromkeys((200124, 300000, 300001, 300005), '信号名'),
+    **dict.fromkeys((200160, 200161, 200236, 200237, 300002, 300003, 300004), '结构体名'),
+}
+DECLARED_OUTPUTS = {200161, 200237, 300001, 300003}
+
+
+def query_only_reason(row):
+    if not row.get('graphs'):
+        return '原生表未标明适用图类型。需要可用图类型及对应编辑器样本，不能按客户端或服务端推定。'
+    if row['id'] == 833:
+        return '消息队列要求整份结构体。缺少原生类型绑定，需包含图文组模板及已连接数据端口的编辑器另存样本。'
+    return None
 
 
 def identifier(text):
@@ -125,7 +135,7 @@ def library():
     """Every node exposed as a Graph Code call."""
     result = []
     for ident, row in nodes().items():
-        if not LISTED[row['side']] & set(row['graphs']) or ident in UNLISTED:
+        if not LISTED[row['side']] & set(row['graphs']) or query_only_reason(row):
             continue
         code = row.get('code', {})
         entry = {
@@ -137,7 +147,11 @@ def library():
             entry[key + 's'], enums, types = ports(row, side)
             entry.update({f'{key}_{name}': found for name, found in (('enum_options', enums), ('types', types)) if found})
         if ident in DECLARED:
-            entry['inputs'].insert(len(flow_names(row, 'in')), (DECLARED[ident], '字符串'))
+            label = DECLARED[ident]
+            entry['inputs'].insert(len(flow_names(row, 'in')), (label, '字符串'))
+            entry['project_binding'] = {'keyword': label, 'dynamic_ports': 'outputs' if ident in DECLARED_OUTPUTS else 'inputs'}
+            note = f'通过{label}选择工程声明。实际端口以 graph_check 返回的 project_ports 为准。'
+            entry['description'] = (entry['description'] + '\n' + note).strip()
         if ident in PAYLOAD_PORTS:
             if ident == RECEIVE_MIRROR:
                 note = '镜像存档字典标注为“玩家凭证-结构体:名称字典”，使用当前启用的镜像存档结构体。'

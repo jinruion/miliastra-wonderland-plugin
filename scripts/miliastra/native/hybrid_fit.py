@@ -362,7 +362,9 @@ def fit(raw, suffix, *, budget=MAX_PARTS, tolerance=.04, resolution=48, collisio
         native, match = native_part(native_match, name if voxels else label or '', box)
         if native:
             direct.append(native)
-            warnings.append('原生模型使用目录尺寸和枢轴，预览为替身，导入后请核对外形。')
+            if match['dimension_conflict']:
+                warnings.append('模型的目录尺寸和包围盒不一致，本次按包围盒拟合。')
+            warnings.append('原生模型预览为替身，导入后请核对外形、大小和枢轴。')
         else:
             warnings.append(match['reason'])
     if not direct and voxels:

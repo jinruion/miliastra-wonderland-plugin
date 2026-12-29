@@ -137,7 +137,7 @@ def node_diff(before, after):
 
 def report():
     """Offline coverage, with the actual unresolved IDs, independent of network checks."""
-    from graph_language import library
+    from graph_language import library, query_only_reason
     from node_table import nodes
     from person_actions import presets
     from media_review import summary as media_summary
@@ -161,17 +161,18 @@ def report():
         raise ValueError('Resource evidence digest mismatch')
     media = read_json(RESOURCE_EVIDENCE)
     measured = {r['id']: r['bounds'] for r in search(resource_type='model')['resources'] if 'bounds' in r}
-    size_conflicts = [key for key, box in measured.items()
-                      if any(abs(n) > .001 for n in (box['delta_from_catalogue_m'] or []))]
+    size_conflicts = sorted(key for key, box in measured.items() if box['conflict_axes'])
     models = read_json(REVIEW.with_name('scene-model-candidates.json'))['template_id_observations'][DEFAULT_VERSION]
     sources = {v: dict(Counter(r['source_version'] for r in selected_documents(v).values())) for v in COMMITS}
     conflicts = [key for key in expected
                  if documents[key]['versions'][DEFAULT_VERSION].get('summary_kind') == 'conflicting_source']
+    query_only = sorted(set(nodes()) - {row['id'] for row in library()})
     return {
         'schema': 1, 'version': DEFAULT_VERSION, 'scope': 'static', 'documents': len(expected),
         'official_ids_and_titles': len(official['documents']), 'documents_by_source': sources,
         'nodes': {**coverage(review), 'graph_code': len(library()),
-                  'query_only': sorted(set(nodes()) - {row['id'] for row in library()})},
+                  'query_only': query_only,
+                  'query_only_reasons': {str(i): query_only_reason(nodes()[i]) for i in query_only}},
         'person_actions': sum(1 for _ in presets()),
         'media_review': media_summary(),
         'resource_evidence': {
@@ -180,6 +181,7 @@ def report():
             'image_index_rows': len(media['image']['rows']), 'image_version': media['image']['source']['source_version'],
             'ui_effect_index_rows': len(media['ui_effect']['rows']), 'ui_effect_version': media['ui_effect']['source']['source_version'],
             'static_model_ids_7_3': len(models['record_ids']), 'measured_model_bounds': len(measured),
+            'model_size_comparison': dict(Counter(row['comparison'] for row in measured.values())),
             'scene_effects_by_source': search(resource_type='effect', limit=1)['matches_by_source_version'],
             'runtime': 'not_checked',
         },
@@ -188,7 +190,10 @@ def report():
         'character_ids': len(index['character_ids'][DEFAULT_VERSION]['rows']),
         'editor': {'OSRELWin7.3.0': len(SAMPLES), 'CNRELWin7.3.0': 0},
         'pending': {'nodes': pending, 'conflicting_documents': conflicts,
-                    'model_size_delta_over_1mm': sorted(size_conflicts),
+                    'model_size_delta_over_1mm': size_conflicts,
+                    'model_size_review': [{'id': key, **{k: measured[key][k] for k in
+                                           ('comparison', 'conflict_axes', 'delta_from_catalogue_m')}}
+                                          for key in size_conflicts],
                     'editor': ['CNRELWin7.3.0', 'notification_bindings:4553,4556'],
                     'runtime': 'editor_import_and_playtest'},
     }
@@ -261,6 +266,20 @@ def resource_revision(kind):
             'modified': value['sha'] != expected}
 
 
+def review_media(directory):
+    """Download only the fixed public JSON metadata. Never follow URLs in the files."""
+    import media_review
+
+    folder = directory / 'catalogues'
+    folder.mkdir(exist_ok=True)
+    for name, url in media_review.SOURCES.items():
+        (folder / name).write_bytes(fetch(url))
+    baseline, actual = media_review.pinned(), media_review.compare(folder)
+    return {'modified': baseline != actual, 'effect_changes': media_review.changes(baseline, actual),
+            'modified_files': [name for name in media_review.SOURCES
+                               if baseline['sources'][name] != actual['sources'][name]]}
+
+
 def online(directory):
     result = report()
     inputs = {f'knowledge{v.replace(".", "")}.zip': archive_url(c) for v, c in COMMITS.items()}
@@ -312,6 +331,10 @@ def online(directory):
             resources[kind] = resource_revision(kind)
         except (OSError, HTTPException, KeyError, TypeError, ValueError) as exc:
             failures[kind] = type(exc).__name__
+    try:
+        resources['media'] = review_media(directory)
+    except (OSError, HTTPException, KeyError, IndexError, TypeError, ValueError) as exc:
+        failures['media'] = type(exc).__name__
     nodes = upstream.get('miliastra-search', {})
     node_changes = any(changed(nodes[key]) for key in ('nodes', 'kernels', 'enums') if key in nodes)
     result['upstream'] = upstream
@@ -330,8 +353,15 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--online', action='store_true', help='Check pinned data and compare public upstream sources')
     group.add_argument('--archives', type=Path, help='Check pinned ZIPs, nodes.json and test/cases offline')
+    parser.add_argument('--editor-save', action='append', type=Path, help='核对本地独立样本另存结果，可重复指定')
     parser.add_argument('--out', type=Path)
     args = parser.parse_args()
+    if args.out:
+        dest = args.out.resolve()
+        if (args.out.suffix.lower() in ('.gil', '.gia') or dest.suffix.lower() in ('.gil', '.gia')
+                or any(dest == path.resolve() or (dest.exists() and path.exists() and dest.samefile(path))
+                       for path in args.editor_save or ())):
+            parser.error('报告不能覆盖输入样本或关卡文件')
     if args.online:
         with TemporaryDirectory() as tmp:
             data = online(Path(tmp))
@@ -339,14 +369,22 @@ def main():
         data = report()
         if args.archives:
             data['verified'] = pinned(args.archives)
+    if args.editor_save:
+        from sample_level73 import calibrate
+        data['editor_comparison'] = calibrate(args.editor_save)
     output = json.dumps(data, ensure_ascii=False, indent=2) + '\n'
     if args.out:
-        args.out.write_text(output, encoding='utf-8')
+        with TemporaryDirectory(dir=args.out.parent) as staging:
+            candidate = Path(staging) / 'report.json'
+            candidate.write_text(output, encoding='utf-8')
+            candidate.replace(args.out)
         print(f"{data['version']} documents={data['documents']} nodes={data['nodes']['by_status']}")
         if data.get('impact'):
             print('::warning::Upstream changes require review. See the platform report.')
     else:
         print(output, end='')
+    if data.get('editor_comparison', {}).get('status') == 'failed':
+        raise SystemExit('Editor sample comparison failed. See the platform report.')
     if data['pending'].get('source_errors'):
         raise SystemExit('Live source checks incomplete. See the platform report.')
 
