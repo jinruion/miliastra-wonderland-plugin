@@ -57,6 +57,7 @@ def _choose(parts, budget, keep):
 def _tier_scene(stage, spec, extra, distances):
     """Far is a subset of near. Store common pieces once and toggle only the difference."""
     from .region_switch import validate_regions
+    from platform_version import DEFAULT_VERSION
     from scene_authoring import _part_spec
 
     if not extra or any(p['solid'] for p in extra):
@@ -75,7 +76,7 @@ def _tier_scene(stage, spec, extra, distances):
                 'near': near, 'far': []}]
     validate_regions(regions)
     write_json(stage / 'tiers.json', {'schema': 1, 'elements': all_elements})
-    write_json(stage / 'scene.json', {'schema': 1, 'version': '7.2', 'mode': 'beyond',
+    write_json(stage / 'scene.json', {'schema': 1, 'version': DEFAULT_VERSION, 'mode': 'beyond',
                                       'models': 'tiers.json', 'objects': objects, 'regions': regions})
     write_json(stage / 'game.json', {'schema': 'miliastra-game/v1', 'name': '远近景', 'scene': 'scene.json'})
 

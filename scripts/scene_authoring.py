@@ -6,15 +6,24 @@ from pathlib import Path
 
 from authoring_io import finish, output_directory, resolve, schema, sha, write_json
 from miliastra.native.scene import OBJECT_ID_END, OBJECT_ID_START, read_gia, static_gia, static_objects, vector
+from platform_version import DEFAULT_VERSION
 
-VERSION = '7.2'
 MODE = 'beyond'
+
+
+def scene_target(version, mode):
+    from platform_schema import EDITOR_BUILDS
+    if not isinstance(version, str) or version not in EDITOR_BUILDS or mode != MODE:
+        raise ValueError(f'场景仅支持 {"、".join(EDITOR_BUILDS)} 超限模式（{MODE}），请核对版本和模式')
+    return version
 
 
 def scene_spec(path, *, allow_whitebox=False, motion_reports=None):
     path = Path(path).resolve()
     raw = path.read_bytes()
     spec = json.loads(raw.decode('utf-8-sig'))
+    if isinstance(spec, dict):
+        spec.setdefault('version', DEFAULT_VERSION)
     if isinstance(spec, dict) and spec.get('kind') == 'whitebox-pivot':
         if not allow_whitebox:
             raise ValueError('白盒枢轴草案请用 scene_preview。原生枢轴导出需要同版本、同模式的对照样本。')
@@ -38,8 +47,7 @@ def scene_spec(path, *, allow_whitebox=False, motion_reports=None):
     catalogues = spec.get('catalogues', [])
     if not isinstance(catalogues, list) or any(not isinstance(p, str) or not p for p in catalogues):
         raise ValueError('场景目录须是相对布局文件的路径')
-    if (spec['version'], spec['mode']) != (VERSION, MODE):
-        raise ValueError('静态场景只支持 7.2 超限模式')
+    scene_target(spec['version'], spec['mode'])
     inputs = {str(path): sha(raw)}
     if 'builder' in spec:
         builder = resolve(path.parent, spec['builder'])
@@ -261,7 +269,7 @@ def build(path, out):
             '# 地形预览\n\n请用 `produce` 将布局写入新建 GIL。地形不随 GIA 导出。\n'
             if not expected and not instances else
             '# 导入 3D 静态场景\n\n'
-            '在 7.2 超限模式的千星奇域编辑器中，通过「资产导入导出管理」加载 scene.gia，'
+            f'在 {spec["version"]} 超限模式的千星奇域编辑器中，通过「资产导入导出管理」加载 scene.gia，'
             '转存所选资产。检查模型、摆放、旋转和尺寸，按需要保存。'
             '导入后以实际存档中的对象身份为准。\n\n'
             '可编辑的布局见 scene.json。将它放回原场景配置所在目录，'
@@ -288,7 +296,7 @@ def sampled_catalogue(source, reference_directory, version, mode):
     source = Path(source).resolve()
     blob = source.read_bytes()
     records = {}
-    for obj in static_objects(blob):
+    for obj in static_objects(blob, version=version):
         records.setdefault(obj['template_id'], obj)
     if not records:
         raise ValueError('导出里没有带官方模板编号的普通静态物件')

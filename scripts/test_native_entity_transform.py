@@ -282,7 +282,7 @@ class EntityTransformTests(unittest.TestCase):
             sample.write_bytes(data)
             catalogue = outputs / 'models'
             staging = root / 'scratch' / 'delivery'
-            captured = capture_catalogue_bundle(sample, staging, '7.2', 'beyond', reference_directory=catalogue)
+            captured = capture_catalogue_bundle(sample, staging, '7.3', 'beyond', reference_directory=catalogue)
             staging.rename(catalogue)
             self.assertEqual(captured['inputs'], {str(sample): sha(data)})
             self.assertEqual(captured['templates'], [STONE])
@@ -290,7 +290,7 @@ class EntityTransformTests(unittest.TestCase):
             self.assertEqual((catalogue / source['path']).resolve(), sample)
 
             layout = project / 'layout.json'
-            configuration = {'schema': 1, 'version': '7.2', 'mode': 'beyond',
+            configuration = {'schema': 1, 'version': '7.3', 'mode': 'beyond',
                              'catalogues': ['../outputs/models/models.json'], 'offset_m': [-2, 0, 5],
                              'objects': [{'key': 'terrace', 'name': 'East terrace', 'template_id': STONE,
                                           'position_m': [2, 4, -6], 'rotation_deg': [0, 15, 0],

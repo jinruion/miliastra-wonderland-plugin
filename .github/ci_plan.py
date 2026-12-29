@@ -127,6 +127,19 @@ SUITES = {
     "test_play_page test_game_build test_interfaces": ("miliastra/client/regressions.py",),
     "test_client_types test_chinese_lookup": ("miliastra/client/luals.py", "miliastra/client/check.py"),
     "test_chinese_lookup": ("knowledge*", "platform-sources.json", "capabilit*"),
+    "test_platform_consistency": (
+        "platform*.py", "platform-sources.json", "knowledge*", "capabilit*", "node_contracts.py",
+        "node-contracts.json", "native-nodes.json", "resource_catalogue.py", "qianxing.py",
+        "miliastra/mcp/*", "mcp_worker.py", "check_*_sources.py", "validation-contract.json",
+    ),
+    "test_platform_resources": (
+        "platform*.py", "platform-sources.json", "check_resource_sources.py", "resource_catalogue.py",
+        "scene-model-candidates.json", "miliastra/native/lint.py",
+    ),
+    "test_scene_target": (
+        "platform*.py", "scene_authoring.py", "level_authoring.py", "game_build.py", "game_read.py", "game_update.py",
+        "miliastra/native/core.py", "miliastra/native/scene_settings.py", "check_editor_samples.py",
+    ),
     "test_playtest test_release_behaviors test_client_types": (
         "client_preview.py", "client_worker.mjs", "miliastra/client/runtime/*", "miliastra/client/draw.py",
         "miliastra/client/ui_tree.py", "client_simulator.*", "lua_host.*", "joint_simulator.py",

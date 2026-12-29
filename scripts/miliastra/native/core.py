@@ -484,9 +484,9 @@ def audit(data: bytes, strict: bool = True) -> dict[str, Any]:
     m = model(data)
     result = audit_model(m, sha(data), strict)
     # Advisories are reported beside the audit and never change its status.
-    from miliastra.native.lint import advise
-
     try:
+        from miliastra.native.lint import advise
+
         result.update(advise(m))
     except (ValueError, KeyError, TypeError, IndexError, RecursionError) as error:
         result.update(advisories=[], advisory_error=f'{type(error).__name__}: {error}')

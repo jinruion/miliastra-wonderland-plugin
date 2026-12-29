@@ -31,7 +31,7 @@
 
 ```json
 {
-  "schema": 1, "version": "7.2", "mode": "beyond", "models": "models.json",
+  "schema": 1, "version": "7.3", "mode": "beyond", "models": "models.json",
   "objects": [
     {"key": "detail", "name": "近塔", "model": "tower", "position_m": [0, 3, 10]},
     {"key": "distant", "name": "远塔", "model": "outline", "position_m": [0, 3, 10]}

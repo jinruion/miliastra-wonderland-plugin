@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, Stri
 from authoring_io import DiagnosticError, PLUGIN, read_json
 from miliastra.mcp.bridge import BUILTIN_OPERATIONS
 from runtime_policy import REQUIREMENTS
+from platform_version import DEFAULT_VERSION
 
 
 READ_ONLY = types.ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
@@ -108,7 +109,7 @@ def server(bridge):
     async def api_lookup(
         symbol: Annotated[str, Field(description='API 正式名称、英文片段或中文用途。')],
         ctx: Context,
-        version: Annotated[str | None, Field(description='可选的目标平台版本，用于选择对应的官方用法依据。')] = None,
+        version: TargetVersion = DEFAULT_VERSION,
     ) -> dict[str, Any]:
         """查客户端 Lua API 签名。已核对的成员给出官方用法、章节和来源版本。"""
         return await call('api_lookup',ctx,symbol=symbol,version=version)
@@ -134,21 +135,22 @@ def server(bridge):
         return await call('capabilities',ctx)
     @app.tool(structured_output=True, annotations=READ_ONLY)
     async def docs_search(
-        version: TargetVersion,
         query: Annotated[str, Field(description='中文提问、术语、文档 ID 或奇匠学院文章链接。')],
         ctx: Context,
+        version: TargetVersion = DEFAULT_VERSION,
     ) -> dict[str, Any]:
         """查询随包规则要点及官方链接。结果标为 index_only 时需查原文，无法访问时说明未查到规则依据。"""
         return await call('docs_search',ctx,version=version,query=query)
     @app.tool(structured_output=True, annotations=READ_ONLY)
     async def nodes_lookup(
         ctx: Context,
+        version: TargetVersion = DEFAULT_VERSION,
         query: Annotated[str, Field(description='节点名称、调用名称或端口关键词。留空列出节点。')] = '',
         scope: Annotated[str, Field(description='节点作用域，all 为全部，client 为客户端，server 为服务端。')] = 'all',
         limit: Annotated[StrictInt, Field(description='最多返回的节点数，范围 1 到 100。')] = 20,
     ) -> dict[str, Any]:
         """查节点签名和端口。需要确认平台版本时，读取结果中该节点的 port_evidence。"""
-        return await call('nodes_lookup',ctx,query=query,scope=scope,limit=limit)
+        return await call('nodes_lookup',ctx,version=version,query=query,scope=scope,limit=limit)
     @app.tool(structured_output=True, annotations=READ_ONLY)
     async def graph_check(
         input: Annotated[str, Field(description='待检查的节点图或复合节点定义 .py 文件。')],
@@ -178,16 +180,16 @@ def server(bridge):
         return await call('graph_build', ctx, spec=spec, output=output, sha256=sha256)
     @app.tool(structured_output=True, annotations=READ_ONLY)
     async def resources_lookup(
-        version: TargetVersion,
         ctx: Context,
+        version: TargetVersion = DEFAULT_VERSION,
         query: Annotated[str, Field(description='资源名称、编号或分类关键词。')] = '',
-        mode: TargetMode = 'beyond',
+        mode: TargetMode | None = None,
         limit: Annotated[int, Field(description='最多返回的资源数，范围 1 到 100。')] = 20,
         catalogue: Annotated[str | None, Field(description='补充查询的本地资源目录 JSON 路径。')] = None,
         catalogue_sha256: Annotated[str | None, Field(description='catalogue 文件的 SHA-256 校验值。')] = None,
         resource_type: Annotated[str | None, Field(description='资源类型，例如 model、sound、effect 或 image。')] = None,
     ) -> dict[str, Any]:
-        """按目标版本和模式查询模型、模板、音效或特效。可读取额外的本地资源目录。"""
+        """按目标版本查询模型、角色、模板、音效或特效。默认查模型，省略模式时不筛选经典或超限。"""
         return await call('resources_lookup',ctx,version=version,query=query,mode=mode,limit=limit,
                           catalogue=catalogue,catalogue_sha256=catalogue_sha256,resource_type=resource_type)
     @app.tool(structured_output=True, annotations=READ_ONLY)

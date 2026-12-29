@@ -3,7 +3,9 @@ from pathlib import Path
 from unicodedata import normalize
 import argparse,gzip,json,re
 from authoring_io import schema,sha,read_json,resolve
+from check_resource_sources import CHARACTER_TABLE
 from platform_profiles import selection,CATALOGUE
+from platform_version import DEFAULT_VERSION
 
 
 MODEL_SELECTIONS = ('native_verified', 'catalogue_listed', 'preview_only', 'whitebox_recipe')
@@ -41,7 +43,7 @@ def media_observations(version, resource_type, inputs):
         for ident, name, category, *observed in batch['rows']:
             row = {
                 'type': resource_type, 'id': ident, 'name': name, 'category': category,
-                'version': source_version, 'requested_version': version,
+                'version': source_version, 'source_version': source_version, 'requested_version': version,
                 'applicability': ('historical_observation' if source_version != version else
                                   'observation_for_requested_version'),
                 'mode': None, 'dimensions': None, 'dependencies': None,
@@ -54,7 +56,8 @@ def media_observations(version, resource_type, inputs):
                 row['name_truncated'] = observed[1]
                 row['source'] = {**source, 'frame_sha256': observed[2]}
             rows.append(row)
-    return rows
+    # A caller's explicitly declared entry wins, then the closest observation in the lineage.
+    return sorted(rows, key=lambda row: lineage.index(row['version']))
 
 
 def two_d_index(version, resource_type, inputs):
@@ -73,6 +76,8 @@ def two_d_index(version, resource_type, inputs):
     inputs[str(TWO_D_INDEX / name)] = digest
     source = {'repository': 'https://github.com/HarukaTea/miliastra-2d-lua-skill', 'source': manifest['source'],
               'upstream_path': manifest['files'][name]['upstream_path'], 'source_version': TWO_D_SOURCE_VERSION,
+              'blob_sha': manifest['files'][name]['git_blob_sha1'],
+              'version_basis': 'reported_icon_set' if resource_type == 'image' else 'configuration_snapshot_date',
               'sha256': digest, 'path': 'vendor/miliastra-2d-lua-skill/' + name}
     lines = gzip.decompress(raw).decode('utf-8').splitlines()
     header = lines[0].split('\t')
@@ -80,6 +85,7 @@ def two_d_index(version, resource_type, inputs):
     for line in lines[1:]:
         cells = dict(zip(header, line.split('\t')))
         row = {'type': resource_type, 'version': TWO_D_SOURCE_VERSION, 'requested_version': version,
+               'source_version': TWO_D_SOURCE_VERSION,
                'applicability': ('historical_observation' if TWO_D_SOURCE_VERSION != version else
                                  'observation_for_requested_version'),
                'mode': None, 'dimensions': None, 'dependencies': None, 'evidence': 'third_party_index',
@@ -128,7 +134,7 @@ def model_row(row, directory, version, inputs, samples):
 
         key = (path, digest)
         if key not in samples:
-            samples[key] = {record['template_id'] for record in static_objects(raw)}
+            samples[key] = {record['template_id'] for record in static_objects(raw, version=version)}
         if ident not in samples[key]:
             raise ValueError('Model template is absent from native static sample: ' + str(ident))
     elif 'line' in source and (type(source['line']) is not int
@@ -199,19 +205,21 @@ def listed_models(version, inputs, existing):
         rows.append({
             'type': 'model', 'id': ident, 'name': item['name'], 'category': item['group'],
             'mode': None, 'dimensions': [float(v) for v in size] if size else None,
-            'dependencies': None, 'selection': 'catalogue_listed', 'version': version,
+            'dependencies': None, 'selection': 'catalogue_listed', 'version': None,
             'candidate_for_version': version, 'evidence': 'third_party_catalogue',
             'dimensions_evidence': 'third_party_catalogue' if size else 'not_checked',
             'dimensions_verified': False,
-            'source': {'path': str(LISTED_MODELS), 'sha256': record['sha256'], 'url': LISTED_SOURCE},
+            'source': {'path': str(LISTED_MODELS), 'sha256': record['sha256'], 'url': LISTED_SOURCE,
+                       'blob_sha': record['git_blob_sha1'], 'source_version': None,
+                       'version_basis': 'mixed_catalogue_without_per_model_version'},
         })
     return rows
 
 
-def catalogue(version, extensions=(), *, include_model_candidates=False):
+def catalogue(version=DEFAULT_VERSION, extensions=(), *, include_model_candidates=False):
     samples = {}
     index, _, documents, digest = selection(version)
-    document = documents['mh4imrrhzdzi']
+    document = documents[CHARACTER_TABLE]
     characters = index['character_ids'][document['source_version']]
     if characters['source_sha256'] != document['source_sha256'] or not characters['rows']:
         raise ValueError('Character IDs differ from the recorded document source')
@@ -219,7 +227,7 @@ def catalogue(version, extensions=(), *, include_model_candidates=False):
     provenance = {k: document[k] for k in ('path', 'sha256', 'source_kind', 'source_version',
                    'source_sha256', 'inherited', 'applicability', 'mirror_url', 'commit') if k in document}
     rows = [
-        {'type':'character','id':ident,'name':name,'version':version,'mode':'classic',
+        {'type':'character','id':ident,'name':name,'version':document['source_version'],'mode':'classic',
          'dimensions':None,'dependencies':None,'evidence':'documented',
          'source':{**provenance, 'source_line':line, 'url':document['official_url']}}
         for ident, name, line in characters['rows']
@@ -248,19 +256,34 @@ def catalogue(version, extensions=(), *, include_model_candidates=False):
             inputs[str(source_path)]=sha(source_raw)
             rows.append({**row,'version':version,'evidence':'declared','source':{**source,'path':str(source_path)}})
     if include_model_candidates:
-        rows.extend(listed_models(version, inputs, {row['id'] for row in rows if row['type'] == 'model'}))
         raw = MODEL_CANDIDATES.read_bytes()
         inputs[str(MODEL_CANDIDATES)] = sha(raw)
+        candidates = json.loads(raw)
+        observations = candidates['template_id_observations'].get(version)
+        for model in listed_models(version, inputs, {row['id'] for row in rows if row['type'] == 'model'}):
+            # A template in a saved GIL says nothing about the catalogue's size or mode metadata.
+            if observations and str(model['id']) in observations['record_ids']:
+                model['template_id_evidence'] = {
+                    **{k: v for k, v in observations.items() if k != 'record_ids'},
+                    'source_version': version, 'record_id': observations['record_ids'][str(model['id'])],
+                }
+            rows.append(model)
         existing = {row['id'] for row in rows if row['type'] == 'model' and row['id'] is not None}
-        for model in json.loads(raw)['models']:
+        for model in candidates['models']:
             if model.get('id') not in existing:
                 rows.append({
-                    **model, 'type': 'model', 'id': model.get('id'), 'mode': None,
+                    **model, 'type': 'model', 'id': model.get('id'), 'mode': None, 'version': None,
                     'dimensions': None, 'dependencies': None, 'candidate_for_version': version,
                     'evidence': 'declared', 'dimensions_evidence': 'not_checked', 'dimensions_verified': False,
                 })
     seen=set()
     for row in rows:
+        row['requested_version'] = version
+        row['source_version'] = row['version']
+        if row['evidence'] == 'documented':
+            row['applicability'] = document['applicability']
+        else:
+            row['applicability'] = 'unversioned_candidate' if row['version'] is None else 'caller_declared'
         identity=(row['type'],row['id'] if row['id'] is not None else row['name'])
         if identity in seen:raise ValueError('Duplicate resource identity: '+str(identity))
         seen.add(identity)
@@ -269,7 +292,8 @@ def catalogue(version, extensions=(), *, include_model_candidates=False):
             deps=[(d['type'],d['id'])for d in row['dependencies']]
             if len(deps)!=len(set(deps)):raise ValueError('Duplicate resource dependency')
             if set(deps)-seen:raise ValueError('Missing resource dependency')
-    return {'schema':2,'version':version,'resources':sorted(rows,key=lambda r:(r['type'],r['id'] is None,r['id'] or 0,r['name'])),'inputs':inputs,
+    return {'schema':2,'version':version,'requested_version':version,
+            'resources':sorted(rows,key=lambda r:(r['type'],r['id'] is None,r['id'] or 0,r['name'])),'inputs':inputs,
             'scope':('versioned_resource_metadata_and_model_candidates' if include_model_candidates else
                      'documented_characters_and_explicit_resource_metadata'),'complete_platform_catalogue':False,'host':'not_checked'}
 
@@ -343,7 +367,7 @@ def check_client(report,resources):
             'native_resource_references':'not_checked','editor':'not_checked','host':'not_checked'}
 
 
-def search(version, query='', resource_type=None, mode=None, catalogues=(), limit=None):
+def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, catalogues=(), limit=None):
     if mode not in (None, 'classic', 'beyond'):
         raise ValueError('Resource search mode must be classic or beyond')
     if not isinstance(query, str) or type(limit) not in (int, type(None)) or limit is not None and limit < 1:
@@ -363,7 +387,7 @@ def search(version, query='', resource_type=None, mode=None, catalogues=(), limi
                 existing[row['type'], row['id']] = row
                 result['resources'].append(row)
             elif 'description' in row and 'description' not in known:
-                # Keep the earlier observation and attach the listening note as a search aid.
+                # Preserve the selected evidence and attach the listening note as a search aid.
                 known.update(description=row['description'], description_basis=row['description_basis'],
                              description_source=row['source'])
         result['scope'] = 'resource_metadata_and_editor_observations'
@@ -383,6 +407,12 @@ def search(version, query='', resource_type=None, mode=None, catalogues=(), limi
     ]
     if media:
         matches.sort(key=lambda row: (row['version'] != version, row['id']))
+    # Count every match, before pagination. A query target never upgrades an observation.
+    coverage = {}
+    for row in matches:
+        key = row['source_version'] or 'unknown'
+        coverage[key] = coverage.get(key, 0) + 1
+    result['matches_by_source_version'] = coverage
     result['resources'] = matches[:limit]
     result['matches'] = len(matches)
     return result
@@ -390,7 +420,7 @@ def search(version, query='', resource_type=None, mode=None, catalogues=(), limi
 
 def main(argv=None):
     parser=argparse.ArgumentParser();sub=parser.add_subparsers(dest='operation',required=True)
-    query=sub.add_parser('search');query.add_argument('query',nargs='?',default='');query.add_argument('--version',required=True);query.add_argument('--catalogue',action='append',default=[])
+    query=sub.add_parser('search');query.add_argument('query',nargs='?',default='');query.add_argument('--version',default=DEFAULT_VERSION);query.add_argument('--catalogue',action='append',default=[])
     query.add_argument('--type',dest='resource_type');query.add_argument('--mode',choices=['classic','beyond']);query.add_argument('--limit',type=int)
     verify=sub.add_parser('check');verify.add_argument('spec');verify.add_argument('--out')
     args=parser.parse_args(argv)

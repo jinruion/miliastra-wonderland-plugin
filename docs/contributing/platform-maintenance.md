@@ -12,6 +12,21 @@
 
 来源和实现影响涉及公开测试时，在 [公开验证清单](../../scripts/validation-contract.json) 登记实际存在的用例。从 `scripts/` 目录用 `python -B -m unittest MODULE.CLASS.METHOD` 运行推荐用例。仓库检查会核对引用的文件和方法。 [本地检查](development.md#按改动选检查)
 
+## 重现 7.3 核对
+
+默认资料版本由 [platform_version.py](../../scripts/platform_version.py) 提供。插件版本、资料目标、存档的构建号、资源采样版本分别维护。切换目标时逐条核对，保留原有版本记录。
+
+从 1475505 的 Miliastra-knowledge 分别下载固定快照 [7.1](https://github.com/1475505/Miliastra-knowledge/archive/c1e4a2c7227cfe2fa3fc617d20d269e216d886ef.zip)、[7.2](https://github.com/1475505/Miliastra-knowledge/archive/dd18f256cc7915c531ec80084f3b76df409fe2f2.zip)、[7.3](https://github.com/1475505/Miliastra-knowledge/archive/56d264d3f60229379f0c9e29558a68f59d9b8822.zip)，在仓库外分别存为 `knowledge71.zip`、`knowledge72.zip`、`knowledge73.zip`。另取 [miliastra-search 固定快照](https://github.com/klee-windtrace/miliastra-search/tree/21abb15f16f5462bb52e3eb7528efb7bbe00d94c) 作为样本目录。
+
+```text
+python -B scripts/check_platform_sources.py --archives ARCHIVE_DIR
+python -B scripts/check_editor_samples.py MILIASTRA_SEARCH_DIR
+```
+
+第一条命令按奇匠学院 ID 核对综合指南及客户端条目，不包含目录文件和独立案例教程。原文统一为 UTF-8、LF，去掉首尾空白后补一个换行计算 SHA-256。比较正文时另去掉元数据。旧版对照选择历史配置实际指向的版次，变化可能早于 7.3。举例来说，预瞄准的“获取类型”在 7.2 镜像已经存在，旧索引仍指向 7.1。
+
+对照范围还包括节点输入输出、Lua 声明与字段权限、角色编号、容量和运动器兼容表。脚本检查来源和数据，说明文字的含义仍须逐篇审读。第二条命令检查六份国际服 Windows 存档的已知字段，不覆盖国服导入和运行。日常 CI 使用随包摘要和跨入口回归，无需下载镜像。
+
 ## 兼容与迁移
 
 既有配置、已交付的信号和存档按各自 schema 及项目规则读取。字段含义或必填项发生变化时，按目标版本设计显式选择或迁移，产物另存并附差异。 [能力登记](../../scripts/capability_index.py)

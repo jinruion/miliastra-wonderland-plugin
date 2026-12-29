@@ -38,7 +38,7 @@
 
 内置的[音效与特效图鉴](references/platform/resource-catalogue.md#查询音效特效和界面图片)筛选并归一化了 8itlab 和贡献者采集的面板名称、编号、类别及标示时长。目录保留固定提交、来源与版本依据。随包内容为文字观察，米哈游保留音频、图像和游戏素材的权利。 [上游第三方声明](https://github.com/8itlab/genshin-miliastra-mcp/blob/70470757d6fcb319c5afec13b178c87f2d8d54b3/THIRD_PARTY_NOTICES.md) · [上游 MIT 许可](references/platform/8itlab-MIT.txt)
 
-`native_audit` 的交叉引用提示和编辑器上限沿用 [miliastra-search](https://github.com/klee-windtrace/miliastra-search/tree/d264ea5695ae508ed67434a97e761a2f40a8099d) 的规则名称、判定方式和游戏 7.1.0 上限数值，在本插件的原生模型上重新实现，未打包其代码。miliastra-search 采用 0BSD 许可。 [上游许可](https://github.com/klee-windtrace/miliastra-search/blob/d264ea5695ae508ed67434a97e761a2f40a8099d/LICENSE) · [本插件实现](scripts/miliastra/native/lint.py)
+`native_audit` 的交叉引用提示参考了 [miliastra-search](https://github.com/klee-windtrace/miliastra-search/tree/d264ea5695ae508ed67434a97e761a2f40a8099d) 的规则名称与判定方式，在本插件的原生模型上重新实现。容量取自[奇匠学院编辑项范围限制](https://act.mihoyo.com/ys/ugc/tutorial/detail/mh74ae9fsg8i)，由 [1475505 的 7.3 资料镜像](https://github.com/1475505/Miliastra-knowledge/tree/56d264d3f60229379f0c9e29558a68f59d9b8822/official/guide)复核。感谢 klee-windtrace 提供[六份 7.3 国际服样本](https://github.com/klee-windtrace/miliastra-search/tree/21abb15f16f5462bb52e3eb7528efb7bbe00d94c/test/cases)，用于核对新关卡版本字段、部分场景参数与模板编号。未打包上游代码或这些存档。miliastra-search 采用 0BSD 许可。 [上游许可](https://github.com/klee-windtrace/miliastra-search/blob/d264ea5695ae508ed67434a97e761a2f40a8099d/LICENSE) · [本插件实现](scripts/miliastra/native/lint.py)
 
 预览里官方物件的轮廓和颜色（`scripts/scene-model-looks.json`）由 `scripts/model_looks.py` 从 genshin-miliastra-mcp 在编辑器里实拍的物件缩略图量得（[上游目录](https://github.com/8itlab/genshin-miliastra-mcp/tree/70470757d6fcb319c5afec13b178c87f2d8d54b3/src/scene/thumbs)，MIT）。随包的只有每种物件八段宽度和颜色的数值，不含缩略图本身；缩略图和游戏素材的权利归米哈游。
 

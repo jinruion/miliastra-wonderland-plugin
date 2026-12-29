@@ -31,8 +31,8 @@ TASK_ENTRYPOINTS = {
         'steps': ['核对本次作品和版本', '按行为、位置与引用确认目标。需要时再查平台约束'],
         'cli': [
             'project search INPUT QUERY',
-            'docs search --version VERSION QUERY',
-            'platform profile --version VERSION --mode MODE',
+            'docs search QUERY [--version VERSION]',
+            'platform profile --mode MODE [--version VERSION]',
         ],
         'mcp': ['project_inspect', 'docs_search'],
     },
@@ -135,7 +135,7 @@ TASK_ENTRYPOINTS = {
         'steps': ['查物件目录或从当前版本样本取模板', '用白盒零件建模、摆布景，看四视图草图',
                   '单独导出 GIA，或与关卡一起 produce 成一个 GIL'],
         'cli': [
-            'resources search QUERY --type model --version VERSION',
+            'resources search QUERY --type model [--version VERSION]',
             'scene catalogue SAMPLE --version VERSION --mode MODE --out MODELS.json',
             'scene model MODEL.json|BUILD.py --out DIR',
             'scene fit MODEL.obj|MODEL.glb|VOXELS.json --out DIR',

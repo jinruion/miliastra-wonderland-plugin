@@ -7,7 +7,8 @@ import json
 
 from authoring_io import PLUGIN, sha
 from graph_language import identifier, library, table_line
-from node_table import TABLE, nodes
+from node_table import TABLE, nodes, table
+from platform_version import DEFAULT_VERSION
 
 
 REGISTRY = PLUGIN / 'scripts/node-contracts.json'
@@ -18,27 +19,34 @@ GRAPH_KINDS = {'server': '服务器节点图', 'filter': '过滤器节点图', '
 def node_contracts():
     raw = REGISTRY.read_bytes()
     data = json.loads(raw.decode('utf-8-sig'))
-    if data['schema'] != 1:
+    if data['schema'] != 2:
         raise ValueError('Unknown supported node contract schema')
     source = {'path': REGISTRY.relative_to(PLUGIN).as_posix(), 'sha256': sha(raw)}
-    contracts = {(row['scope'], row['call']): {**row, 'contract': source} for row in data['nodes']}
+    contracts = {(row['scope'], row['call']): {
+        **row, 'contract': source, 'source_sha256': data['source_sha256'][row['document_id']],
+    } for row in data['nodes']}
     if len(contracts) != len(data['nodes']):
         raise ValueError('Node contract scope and call must be unique')
     return contracts
 
 
-def port_evidence(scope, call):
+def port_evidence(scope, call, *, version=None):
     from platform_profiles import documents
 
-    contract = node_contracts()[(scope, call)]
-    document = documents(contract['platform_version'])[contract['document_id']]
-    if document['source_sha256'] != contract['source_sha256'] or document['inherited']:
-        raise ValueError(f'{document["source_version"]} {call} port evidence differs from its contract')
+    return _port_evidence(node_contracts()[(scope, call)], documents(DEFAULT_VERSION if version is None else version))
+
+
+def _port_evidence(contract, records):
+    document = records[contract['document_id']]
+    revision = document['source_version']
+    location = contract['revisions'].get(revision)
+    if not location or document['source_sha256'] != contract['source_sha256'].get(revision):
+        raise ValueError(f'{revision} {contract["call"]} port evidence differs from its contract')
     return {
         **{key: document[key] for key in ('id', 'path', 'sha256', 'source_kind', 'official_url',
-                                         'source_version', 'source_sha256')},
-        'source_section': contract['section'],
-        'source_line': contract['source_line'],
+                                         'requested_version', 'source_version', 'source_sha256', 'inherited')},
+        'source_section': location['section'],
+        'source_line': location['line'],
         'scope': 'documented_value_ports',
         'usage': contract['usage'],
         'contract': dict(contract['contract']),
@@ -109,21 +117,25 @@ def _matches(query, scope):
     return sorted(direct or embedded, key=lambda row: row[0])
 
 
-def catalog(query='', scope='all', limit=20):
+def catalog(query='', scope='all', limit=20, *, version=None):
+    from platform_profiles import documents
+
     if not isinstance(query, str) or scope not in ('all', 'client', 'server') or type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError('Node query requires a string, all/client/server scope and a limit from 1 to 100')
+    target = DEFAULT_VERSION if version is None else version
+    records = documents(target)
     matches = _matches(query, scope)
     nodes = []
     for _, entry, digest in matches[:limit]:
         node = deepcopy(entry)
-        node.update(source={'source_kind': 'node_table', 'path': node['implementation'],
+        node.update(source={'source_kind': 'node_table', 'path': node['implementation'], 'game': table()['game'],
                             'line': node['implementation_line'], 'sha256': digest},
                     platform_version=None, platform_applicability='not_checked', editor='not_checked', host='not_checked')
         key = node['scope'], node['call']
         if key in node_contracts():
-            node['port_evidence'] = port_evidence(*key)
+            node['port_evidence'] = _port_evidence(node_contracts()[key], records)
         nodes.append(node)
-    result = {'matches': len(matches), 'nodes': nodes}
+    result = {'requested_version': target, 'matches': len(matches), 'nodes': nodes}
     if not nodes:
         result['hint'] = '可换用节点名称中的短词或别名，也可用 scope=all 同时查客户端和服务端。'
     return result

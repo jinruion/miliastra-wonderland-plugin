@@ -391,7 +391,7 @@ def _update(description, previous, out, destination, base, review, decisions):
     from game_build import BASELINE, NATIVE_FIELDS, expand, keep_baseline
     from game_changes import resolved, touched_since
     from game_existing import KNOWN, delete as delete_existing, opened, write as write_existing
-    from level_authoring import replace_lua, with_template_alias
+    from level_authoring import editor_record, replace_lua, with_template_alias
     from miliastra.native.bindings import Bindings, bindings_for_gil
     from miliastra.native.components import Problem
     from miliastra.native.core import apply, audit
@@ -403,6 +403,9 @@ def _update(description, previous, out, destination, base, review, decisions):
     snapshot = read_snapshot(previous)
     parent = snapshot[0]['level.gil']
     original = raw = base_path.read_bytes() if base else parent
+    editor = editor_record(raw)
+    if base and editor.get('platform_version') != editor_record(parent).get('platform_version'):
+        raise UpdateRefused('底稿与原关卡的平台版本不一致，请用 game read 重新读入底稿后再续改。')
     original_sha = sha(raw)
     work = Path(tempfile.mkdtemp(prefix='game-update-'))
     try:
@@ -419,7 +422,7 @@ def _update(description, previous, out, destination, base, review, decisions):
             candidate['intent'] = {**earlier['intent'], **candidate.get('intent', {})}
         if review:
             candidate, applied = apply_review(candidate, previous, review, read_json(baseline / 'game.json'), raw)
-        expand(description, source, baseline, candidate=candidate)
+        expand(description, source, baseline, candidate=candidate, existing_editor=editor)
         result = plan(baseline, source, raw)
         changes, blocked = result['changes'], result['blocked']
         if blocked:

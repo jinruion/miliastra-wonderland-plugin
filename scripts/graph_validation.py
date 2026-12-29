@@ -25,6 +25,7 @@ def rows_of(exc, source):
 def check_timer_calls(tree, path, inputs):
     """Check literal sequences only where the supported document profiles agree."""
     from platform_profiles import CATALOGUE, DOCUMENTS, _profile, timer_number, timer_sequence_checks
+    from platform_version import DEFAULT_VERSION
 
     calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
              and isinstance(node.func, ast.Name) and node.func.id == '启动定时器']
@@ -41,7 +42,8 @@ def check_timer_calls(tree, path, inputs):
         return {'status': 'not_checked', 'message': '文件中有同名定义，无法将调用确定为服务端「启动定时器」节点。'}
     limits = set()
     sources = []
-    for version in read_json(CATALOGUE)['profiles']:
+    profiles = read_json(CATALOGUE)['profiles']
+    for version in profiles:
         # A plain Graph Code file has no declared target mode or platform version.
         for mode in ('classic', 'beyond'):
             context, rules, _, _, docs = _profile(version, mode)
@@ -50,6 +52,9 @@ def check_timer_calls(tree, path, inputs):
             if rules.get('timer') != 'enabled':
                 return {'status': 'not_checked', 'message': '部分资料版本尚未确认定时器规则，请按目标版本核对。'}
             limits.add((context['limits']['timer_sequence'], context['limits']['timer_interval_seconds']))
+        # Cross-check older modes for safety, but cite the current guide in the diagnostic.
+        if version != DEFAULT_VERSION:
+            continue
         for ident in (DOCUMENTS['timer'], DOCUMENTS['creature']):
             document = docs[ident]
             sources.append({k: document[k] for k in (
@@ -97,6 +102,7 @@ def check_timer_calls(tree, path, inputs):
                                     'sources': [doc for doc in sources if doc['id'] in check['source_ids']]})
     status = 'failed' if diagnostics else 'not_checked' if any(r['status'] == 'not_checked' for r in rows) else 'passed'
     return {'status': status, 'scope': 'literal_start_timer_sequences',
+            'requested_version': DEFAULT_VERSION, 'compared_versions': list(profiles),
             'calls': rows, 'sources': sources, 'diagnostics': diagnostics}
 
 

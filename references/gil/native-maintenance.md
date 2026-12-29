@@ -30,9 +30,9 @@ scripts/miliastra/native/ports.py按声明判断端口存在性，不能以实�
 
 - **图变量**按普通图核对。`declared-but-unused` 表示未发现按字面名称读写的节点，存在动态名称时附 `note`。`used-but-undeclared` 表示按字面名称读写了本图未声明的变量。复合节点内的读写计入每个调用图的使用记录。
 - **信号与未调用的复合节点**只在完整 GIL 中检查。提示包括 `signal-sent-never-listened`、`signal-listened-never-sent`、`signal-never-used` 和 `composite-never-called`。旧 GIL 没有登记客户端发送端时，沿用资源审计核实的声明和对端关系。
-- **节点数量**在 GIL 和 GIA 中按自身节点加上每次调用展开后的数量计算。`limits.graph_nodes.largest` 列出可计算的普通图前五名，超限时提示 `graph-node-count-exceeded`。`composite-circular-call` 列出参与循环的复合节点。直接或间接依赖循环的普通图列在 `limits.graph_nodes.undetermined` 中，`effective_nodes` 为 `null`，不参与排名和超限判断。
+- **节点数量**在 GIL 和 GIA 中分别检查普通图和复合节点。普通图按自身节点加上每次调用展开后的数量估算，编辑器的实际计数方法仍待实测。`limits.graph_nodes.largest` 列出可计算的普通图前五名，超限时提示 `graph-node-count-exceeded`。`composite-circular-call` 列出参与循环的复合节点。直接或间接依赖循环的普通图列在 `limits.graph_nodes.undetermined` 中，`effective_nodes` 为 `null`，不参与排名和超限判断。每个复合节点单独检查内部直接节点数，超过 `limits.graph_nodes.composite_max` 时提示 `composite-node-count-exceeded`。
 
-GIL 另记信号名与复合节点数量，超限时追加 `*-count-exceeded`。规则名称与参考上限沿用 [miliastra-search](https://github.com/klee-windtrace/miliastra-search/tree/d264ea5695ae508ed67434a97e761a2f40a8099d)（0BSD）列出的 7.1.0 数据，每图 3000 个节点、99 个信号、1000 个复合节点。检查使用[本插件的原生模型](../../scripts/miliastra/native/lint.py)，暂不支持节点注释里的屏蔽写法。
+上限取自当前平台资料，已按 7.3 [编辑项范围限制](https://act.mihoyo.com/ys/ugc/tutorial/detail/mh74ae9fsg8i) 核对。单张节点图最多 3000 个节点，复合节点内部最多 5000 个节点。完整 GIL 另查每关最多 99 个信号和 1000 个复合节点，超限时追加 `*-count-exceeded`。`limit_evidence` 记录来源摘要、镜像行号和计数方法。规则名称参考 [miliastra-search](https://github.com/klee-windtrace/miliastra-search/tree/d264ea5695ae508ed67434a97e761a2f40a8099d)（0BSD），检查使用[本插件的原生模型](../../scripts/miliastra/native/lint.py)，暂不支持节点注释里的屏蔽写法。
 
 节点的编号、名称、端口、枚举选项和泛型内核只有一份资料，即[节点表](../../scripts/native-nodes.json)（游戏 7.3.0，832 种节点）。查询、编译和审计都读它，由 [node_table.py](../../scripts/node_table.py) 提供。它由 [prepare_node_table.py](../../scripts/prepare_node_table.py) 从 [miliastra-search](https://github.com/klee-windtrace/miliastra-search) 的节点数据生成，保留其[许可声明](../platform/miliastra-search.LICENSE.txt)。更新时换上新的上游数据重新生成，再用编辑器保存的关卡核对端口。
 

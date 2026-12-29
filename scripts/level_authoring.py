@@ -4,6 +4,7 @@ from pathlib import Path
 import argparse,hashlib,json,math,re,struct
 from level_inventory import GIL_HEADER,calibrated_container,fields,vals,unique,container
 import platform_schema as platform
+from platform_version import DEFAULT_VERSION
 
 SCHEMA='miliastra-level-spec/v1'
 SCHEMAS=(SCHEMA,'qianxing-level-spec/v1')  # the earlier name still reads
@@ -247,6 +248,25 @@ def replace_lua(data: bytes, mapping: str, code: bytes) -> bytes:
     return result
 
 
+def _matching_build(label, version):
+    return (re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version) is not None
+            and re.search(r'(?<![0-9.])' + re.escape(version) + r'\Z', label) is not None)
+
+
+def editor_record(data):
+    """Read the saved version even when the level uses an older, non-generatable build."""
+    _, root = container(data)
+    try:
+        build = fields(unique(root, 29, default=b''))
+        label = unique(build, 1, default=b'').decode('ascii')
+        version = unique(root, 43, default=b'').decode('ascii')
+    except ValueError:
+        return {}  # optional metadata must not prevent reading an existing project
+    if not _matching_build(label, version):
+        return {}
+    return {'platform_version': version.rsplit('.', 1)[0], 'editor_build': label}
+
+
 def inspect_bindings(data):
  records=ui_records(data);known={unique(fs,501,0):fs for fs in records};scripts=script_records(data);script_ids={s['id'] for s in scripts};templates=[];bindings=[];diagnostics=[];names={}
  if len(known)!=len(records):diagnostics.append('控件GUID重复')
@@ -289,7 +309,7 @@ def inspect_bindings(data):
     for ref in [ref for group in vals(script,502) for ref in vals(fields(group),1)]:
      sid=unique(fields(ref),1,0);bindings.append({'control_guid':gid,'control_name':names[gid],'script_guid':sid,'mapping_found':sid in script_ids})
      if sid not in script_ids:diagnostics.append('控件引用不存在的脚本映射：'+str(sid))
- return {'schema':'miliastra-client-bindings/v1','scripts':scripts,'controls':[{'guid':g,'name':names[g],'parent':unique(fs,504,0)} for g,fs in known.items()],'templates':templates,'script_bindings':bindings,'diagnostics':diagnostics,'editor_import_tested':False,'host_tested':False}
+ return {'schema':'miliastra-client-bindings/v1',**editor_record(data),'scripts':scripts,'controls':[{'guid':g,'name':names[g],'parent':unique(fs,504,0)} for g,fs in known.items()],'templates':templates,'script_bindings':bindings,'diagnostics':diagnostics,'editor_import_tested':False,'host_tested':False}
 
 def register_script(data,name,code,display_name=None,script_id=None):
  if not isinstance(name,str) or not name.endswith('.lua') or not name.strip():raise ValueError('脚本映射名须为完整文件名，例如 main.lua')
@@ -341,8 +361,8 @@ def bind_script(data,control_guid,script_id):
  return result
 
 @lru_cache(maxsize=4)
-def _initial_level_fields(width, height, offsets=None):
-    # Each map size shares the same immutable payload between GIL creations.
+def _initial_level_fields(width, height, offsets, platform_version):
+    # Keep the editor build in the cache key, even for identical maps.
     sections = {n: encode(getattr(platform, name)) for n, name in platform.PLATFORM_SECTIONS.items()}
     origin = msg(1, flt(1, -547.5) + flt(2, -2.5) + flt(3, -547.5)) + msg(2)
     enabled = integer(2, 1)
@@ -353,7 +373,8 @@ def _initial_level_fields(width, height, offsets=None):
     cells = b''.join(msg(4, integer(1, ((110 + z) << 16) | (110 + x)) + enabled) for z, x in offsets)
     map_record = integer(1, 0x40000001) + msg(2, text(1, 'Map')) + msg(3, origin) + cells
     sections[7] = msg(1, map_record)
-    sections[43] = platform.VERSION_TEXT
+    settings, sections[43] = platform.editor_fields(platform_version)
+    sections[29] = encode(settings)
     head = platform.EDITOR_HEADER
     before = (
         3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
@@ -371,11 +392,11 @@ def check_editor_version(data):
     build = fields(unique(root, 29, default=b''))
     label = unique(build, 1, default=b'').decode('utf-8', 'replace')
     version = unique(root, 43, default=b'').decode('utf-8', 'replace')
-    if not version or not label.endswith(version):
+    if not _matching_build(label, version):
         raise ValueError(f'关卡版本号不一致：字段 29 为 {label or "空"}，字段 43 为 {version or "空"}')
 
 
-def initial_level(identifier, map_size=(20, 20), *, terrain_layout=None):
+def initial_level(identifier, map_size=(20, 20), *, terrain_layout=None, platform_version=DEFAULT_VERSION):
     if not isinstance(identifier, str) or not identifier.strip():
         raise ValueError('存档标识不能为空')
     if not isinstance(map_size, (list, tuple)) or len(map_size) != 2:
@@ -386,7 +407,9 @@ def initial_level(identifier, map_size=(20, 20), *, terrain_layout=None):
     if terrain_layout is not None:
         from miliastra.native.terrain_layout import terrain_cells
         offsets = tuple(terrain_cells(terrain_layout))
-    body, tail = _initial_level_fields(*map_size, offsets)
+    if not isinstance(platform_version, str):
+        raise ValueError('platform_version 须为版本字符串')
+    body, tail = _initial_level_fields(*map_size, offsets, platform_version)
     data = pack(integer(1, platform.EDITOR_HEADER[1]) + text(2, identifier) + body + tail)
     if terrain_layout is not None:
         from miliastra.native.scene_settings import fit_scene_range
@@ -404,12 +427,13 @@ def with_template_alias(code,alias,indices):
  return prefix+code
 
 def compile_spec(spec,base,*,root_preamble=b''):
- if not isinstance(spec,dict) or set(spec)-{'schema','id','scripts','root_script','templates','map_size','terrain_layout','scene_size_m','hide_hud'} or spec.get('schema') not in SCHEMAS:raise ValueError('需要miliastra-level-spec/v1，存在未知或缺失字段')
+ if not isinstance(spec,dict) or set(spec)-{'schema','id','platform_version','scripts','root_script','templates','map_size','terrain_layout','scene_size_m','hide_hud'} or spec.get('schema') not in SCHEMAS:raise ValueError('需要miliastra-level-spec/v1，存在未知或缺失字段')
  scripts=spec.get('scripts',[])
  if not isinstance(scripts,list):raise ValueError('scripts须为列表')
  if 'terrain_layout' in spec and ('map_size' in spec or spec['terrain_layout'] is None):
   raise ValueError('terrain_layout 须为对象，不能同时指定 map_size')
- data=initial_level(spec.get('id','qianxing_level'),spec.get('map_size',[20,20]),terrain_layout=spec.get('terrain_layout'))
+ target=spec.get('platform_version',DEFAULT_VERSION)
+ data=initial_level(spec.get('id','qianxing_level'),spec.get('map_size',[20,20]),terrain_layout=spec.get('terrain_layout'),platform_version=target)
  sources={};script_ids={};script_sources={};aliases={}
  if 'scene_size_m' in spec:
   from miliastra.native.scene_settings import set_scene_size

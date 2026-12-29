@@ -165,6 +165,7 @@ class RigTests(unittest.TestCase):
                                            'scene': {'spec': 'scene.json'}})
             produce(root / 'job.json', root / 'out')
             data = (root / 'out/level.gil').read_bytes()
+            self.assertEqual(read_json(root / 'out/client-bindings.json')['editor_build'], 'CNRELWin7.2.0')
             folder = root / 'out/scene'
             manifest = read_json(folder / 'level-placement.json')
             reports = read_json(folder / 'motion-readback.json')['models']

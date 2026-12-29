@@ -65,9 +65,8 @@ def author_objects(data, op, base):
         sample = data
     else:
         schema(op, ('op', 'source', 'version', 'mode', key_field), ('source','version','mode',key_field))
-        from scene_authoring import MODE, VERSION
-        if (op['version'],op['mode'])!=(VERSION,MODE):
-            raise ValueError('Native object authoring uses a 7.2 beyond model witness')
+        from scene_authoring import scene_target
+        scene_target(op['version'], op['mode'])
         sample = resolve(base,op['source']).read_bytes()
     header,source_root = container(sample)
     if header[1:4]!=GIL_HEADER:

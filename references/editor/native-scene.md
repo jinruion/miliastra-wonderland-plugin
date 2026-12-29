@@ -8,11 +8,11 @@
 
 ## 查找模型并搭建静态场景
 
-使用专用 Python 运行命令。场景以千星奇域 7.2 超限模式为生成目标。源文件来自同版本、同模式的编辑器导出。选取小型布景中实际用到的原生物件并导出 GIA，或提供含这些静态物件的 GIL 副本。目录生成会核对物件、定位器和原生模板 ID；版本和模式由提供样本的人确认。
+使用专用 Python 运行命令。场景默认使用千星奇域 7.3 超限模式。旧布局可显式写 `version: "7.2"`。导入说明和资源目录按布局版本生成。静态 GIA 不写关卡版本号，生成 GIL 时参见[原生格式校准](../gil/native-authoring.md#版本与校准范围)。源文件来自同版本、同模式的编辑器导出。选取小型布景中实际用到的原生物件并导出 GIA，或提供含这些静态物件的 GIL 副本。目录生成会核对物件、定位器和原生模板 ID。GIL 有版本文本时，生成和读取目录都会核对声明版本与存档是否一致。未带版本的样本及模式由提供者确认。
 
 ```text
-python scripts/qianxing.py scene catalogue scene-sample.gia --version 7.2 --mode beyond --out models.json
-python scripts/qianxing.py resources search 围墙 --type model --version 7.2 --mode beyond --catalogue models.json
+python scripts/qianxing.py scene catalogue scene-sample.gia --version 7.3 --mode beyond --out models.json
+python scripts/qianxing.py resources search 围墙 --type model --version 7.3 --mode beyond --catalogue models.json
 ```
 
 在 MCP 中先用 `scene_catalogue` 提供原生样本、摘要、版本和模式，生成 `models.json`。文件会记录采样原文件的摘要和路径。样本与目录文件在同一驱动器上时，记录相对路径。移动目录文件时保留它与样本的相对位置。接着调用 `resources_lookup`，传入 `version`，按需给 `query`、`mode` 和 `catalogue`。结果中的 `selection` 用于选择资源。
@@ -28,7 +28,7 @@ python scripts/qianxing.py resources search 围墙 --type model --version 7.2 --
 ```json
 {
   "schema": 1,
-  "version": "7.2",
+  "version": "7.3",
   "mode": "beyond",
   "catalogues": ["models.json"],
   "offset_m": [0, 0, 0],
@@ -66,7 +66,7 @@ python scripts/qianxing.py inspect scene-output/scene.gia
 不提供样本时，`resources search` 和 `resources_lookup` 也会查随包的物件目录。目录取自 [genshin-miliastra-mcp](https://github.com/8itlab/genshin-miliastra-mcp/blob/70470757d6fcb319c5afec13b178c87f2d8d54b3/src/scene/asset-catalog.json)，基础数据来自 qianxing-format-docs（CC BY 4.0），收录建筑装饰、自然景观、建筑构件和白盒几何体共 2,232 个模板的 ID、名称和分类，其中 2,123 个附有尺寸。
 
 ```text
-python scripts/qianxing.py resources search 围墙 --type model --version 7.2
+python scripts/qianxing.py resources search 围墙 --type model --version 7.3
 ```
 
 这些条目的 `selection` 为 `catalogue_listed`，`scene build` 可以直接使用，结果的 `catalogue_listed_templates` 列出用到的目录模型。尺寸为第三方记录，`dimensions_verified` 保持 `false`，`size_m` 按记录尺寸换算缩放。版本与模式未经样本核对，导入后在编辑器中确认外观、尺寸和朝向。
@@ -219,7 +219,7 @@ python scripts/qianxing.py scene model tower.py --out tower-output
 整片场景也可以写成建模脚本。布局里写 `"builder": "garden.py"`，脚本生成的每个零件都成为独立的静态物件，`objects` 可以省略，写了就追加在脚本物件之后。官方模型用 `fit(...)` 放置：它按 `measured_bounds_seed.json` 里的实测包围盒把模型底面落到地面，不必自己换算枢轴。
 
 ```json
-{"schema": 1, "version": "7.2", "mode": "beyond", "builder": "garden.py"}
+{"schema": 1, "version": "7.3", "mode": "beyond", "builder": "garden.py"}
 ```
 
 场景先定主视角和路线，再放体块，最后才补植物和小物件，做法见随包技能的[场景构图](../../vendor/miliastra-crazyworld/references/scenic-composition.md)和[原生模型搭配](../../vendor/miliastra-crazyworld/references/scenic-prefab-recipes.md)。
@@ -242,7 +242,7 @@ python scripts/qianxing.py scene model tower.py --out tower-output
 
 ```json
 {
-  "schema": 1, "version": "7.2", "mode": "beyond", "models": "models.json",
+  "schema": 1, "version": "7.3", "mode": "beyond", "models": "models.json",
   "objects": [
     {"key": "ground", "name": "地面", "shape": "cube", "position_m": [0, -0.25, 0], "scale": [24, 0.5, 24], "color": "#6E9B5B"},
     {"key": "wall", "name": "石质围墙", "template_id": 20001117, "position_m": [9, 0, 0]},
@@ -290,7 +290,7 @@ python scripts/qianxing.py scene model tower.py --out tower-output
 
 | 操作 | 对象与参数 | 可写章节 |
 | --- | --- | --- |
-| `place_static_scene` | 以 `source` 选择已生成的静态 GIA，按 `prototypes` 复用同模型实例，指定 `version:"7.2"`、`mode:"beyond"` 和可选整体 `offset_m`。 | 5、6 |
+| `place_static_scene` | 以 `source` 选择已生成的静态 GIA，按 `prototypes` 复用同模型实例，指定 `version:"7.3"`、`mode:"beyond"` 和可选整体 `offset_m`。 | 5、6 |
 | `duplicate_entities` | `copies` 逐项给 `key`、`name`、`source_entity_id` 和可选变换。保留原模板与已有图挂载。适用于已校准的普通实例。 | 5、6 |
 | `arrange_instances` | 以布局键创建和更新同一批实例。支持显式物件和等距直线阵列。见[重复布设](#重复布设)。 | 5、新建时加 6 |
 | `place_model_instances` | 从同版本模式的 `source` GIL 中选择普通原生平台模型实例。每个 `instances` 条目填写 `key`、`name`、`model_entity_id`、`position_m`。 | 5、6 |
@@ -301,13 +301,13 @@ python scripts/qianxing.py scene model tower.py --out tower-output
 | `append_decorations` | `section:4` 与 `entity_id` 选择已有装饰列表的动态白盒或空模型元件。`parts` 每项给 `shape_id`、`name`、局部 `position_m`，可选 `rotation_deg`、`scale`、`color_rgb`、`solid`。 | 4、27 |
 | `set_decoration` | `section`、`entity_id`、`decoration_id` 唯一定位现有零件，再给要改的局部变换或 `color_rgb`。 | 27 |
 | `add_box_trigger` | `entity_id` 选择已有图组件、尚无触发器的普通动态场景对象。可传 `section:4` 编辑模板。设置 `size_m` 和可选 `offset_m`。触发器 ID 为 1，匹配进入的角色实体。 | 4 或 5 |
-| `add_native_movers` | `entity_id` 与 `version:"7.2"`、`mode:"beyond"`。 `motions` 填有名称的直线运动或路径，路径项可给 `waypoints:[{position_m,rotation_deg,seconds}]` 和 `loop`。 `position_m` 为初始物件的相对偏移。跟随组件用 `native_components` 的 `follow`，由节点图指定跟随谁。 | 4 或 5 |
+| `add_native_movers` | `entity_id` 与 `version:"7.3"`、`mode:"beyond"`。 `motions` 填有名称的直线运动或路径，路径项可给 `waypoints:[{position_m,rotation_deg,seconds}]` 和 `loop`。 `position_m` 为初始物件的相对偏移。跟随组件用 `native_components` 的 `follow`，由节点图指定跟随谁。 | 4 或 5 |
 | `set_linear_motion` | `entity_id`、`motion_id` 选择已有的直线运动器，显式给 `version`、`mode`、`seconds` 与 `displacement_m`。保留运动器身份和启动设置。 | 5 |
 | `set_native_preset_state` | `section`、`entity_id` 与 `state_id` 选择模型已有的状态记录，写入对应模型的 `value`。取值以该模型预设为准。运行时可用实体创建图设置初始模型显示，并用同一组节点切换可见性。 | 4 或 5 |
 | `set_scene_camera` | `camera_id` 选择已有模板，给 `distance_m` 或 `fov_deg`。更新已校准的关联距离，保留镜头类型和安装关系。 | 18 |
 | `set_scene_point` | `point_id` 选择已有预设点或被出生点引用的预设点，给 `position_m` 或 `rotation_deg`。 | 11 |
 | `add_scene_points` | 为 `points` 的每项填写 `name`、`position_m`、可选 `rotation_deg` 和 `point_id`。添加后可绑定为复苏检查点。 | 11 |
-| `set_terrain_cells` | `terrain_id`、`version:"7.2"`、`mode:"beyond"`。`cells` 每项提供 `index:[x,z]` 和可选矩形另一角 `to:[x,z]`，以及要改的层数、材质、水体、路径或直线斜坡。 | 7 |
+| `set_terrain_cells` | `terrain_id`、`version:"7.3"`、`mode:"beyond"`。`cells` 每项提供 `index:[x,z]` 和可选矩形另一角 `to:[x,z]`，以及要改的层数、材质、水体、路径或直线斜坡。 | 7 |
 | `native_sky` | 改关卡的天空，或用 `environment_id` 改指定的一个；写 `name` 时新建一个。可设 `hour`、`follow_clock`、`stars`、`milky_way`、`clouds`。 | 6、15 |
 | `set_point_light` | `light_id`，提供 `position_m`、`radius_m`、`range_m`、`intensity` 中要改的值。环境与光源的既有链接保留。 | 15 |
 | `add_point_light` | `name`、`position_m` 创建点光源，登记到关卡的天空或 `environment_id` 指定的环境。可设 `radius_m`、`range_m`、`intensity`。 | 6、15 |
@@ -317,12 +317,12 @@ python scripts/qianxing.py scene model tower.py --out tower-output
 
 ### 重复布设
 
-在已有 7.2 超限 GIL 中选择可复制的普通静态实例或机关作为原型。使用 `inspect` 的 `scene` 部分或 `project inspect --scope scene` 取得 `source_entity_id`。在 schema 2 原生补丁中加入 `{"op":"arrange_instances","source":"layout.json"}`，并按需允许字段 5 和 6。路径相对补丁文件，MCP 内联补丁的路径相对工程根。
+在已有 7.3 超限 GIL 中选择可复制的普通静态实例或机关作为原型。使用 `inspect` 的 `scene` 部分或 `project inspect --scope scene` 取得 `source_entity_id`。在 schema 2 原生补丁中加入 `{"op":"arrange_instances","source":"layout.json"}`，并按需允许字段 5 和 6。路径相对补丁文件，MCP 内联补丁的路径相对工程根。
 
 ```json
 {
   "schema": 1,
-  "version": "7.2",
+  "version": "7.3",
   "mode": "beyond",
   "offset_m": [2, 0, 0],
   "objects": [
@@ -354,7 +354,7 @@ python scripts/qianxing.py scene model tower.py --out tower-output
 {
   "schema": 1,
   "kind": "whitebox-pivot",
-  "version": "7.2",
+  "version": "7.3",
   "mode": "beyond",
   "groups": [
     {

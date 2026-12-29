@@ -17,6 +17,17 @@ import sync_runtime
 
 
 class WorkflowPolicy(unittest.TestCase):
+    def test_platform_changes_check_shared_target_and_evidence(self):
+        tests, release_candidate = ci_plan.plan("pull_request", ["scripts/platform_version.py"])
+        self.assertFalse(release_candidate)
+        self.assertLessEqual({"test_platform_consistency", "test_platform_resources", "test_scene_target"},
+                             set(tests.split()))
+        for name in ("platform-sources.json", "node-contracts.json", "knowledge-sources.json",
+                     "resource_catalogue.py", "miliastra/mcp/service.py"):
+            with self.subTest(name=name):
+                tests, _ = ci_plan.plan("pull_request", ["scripts/" + name])
+                self.assertIn("test_platform_consistency", tests.split())
+
     def test_preview_is_independent_and_uses_the_triggering_run(self):
         folder = ci_plan.ROOT / ".github/workflows"
         ci = (folder / "ci.yml").read_text(encoding="utf-8")
@@ -115,7 +126,7 @@ class CiPlan(unittest.TestCase):
             selected, _ = ci_plan.plan("pull_request", paths + ["scripts/test_components.py"])
             self.assertEqual(selected.split(), ["test_components", ci_plan.MCP_CAPABILITIES])
             self.assertEqual(ci_plan.plan("pull_request", paths + ["scripts/mcp_worker.py"]),
-                             ("test_mcp_native_workflow", False))
+                             ("test_mcp_native_workflow test_platform_consistency", False))
 
     def test_pr_matrix_runs_each_selector_in_one_nonempty_group(self):
         tests, packages = ci_plan.plan("pull_request", [
@@ -157,14 +168,14 @@ class CiPlan(unittest.TestCase):
         self.assertFalse(packages)
         self.assertEqual(set(selected.split()), expected | {ci_plan.MCP_CAPABILITIES})
         mixed, _ = ci_plan.plan("pull_request", [component, "scripts/mcp_worker.py", "scripts/test_game_build.py"])
-        self.assertEqual(mixed.split(), sorted(expected | {"test_mcp_native_workflow"}))
+        self.assertEqual(mixed.split(), sorted(expected | {"test_mcp_native_workflow", "test_platform_consistency"}))
 
     def test_targeted_suites_and_shared_code(self):
         paths = ["scripts/miliastra/client/regressions.py", "scripts/test_components.py", "README.md"]
         self.assertEqual(ci_plan.plan("pull_request", paths), ("test_components test_game_build test_interfaces test_play_page", False))
         cases = {
             "scripts/validation_evidence.py": {"test_mcp_native_workflow", "test_release_behaviors"},
-            "scripts/level_authoring.py": {"test_game_existing", "test_release_behaviors", "test_scene_terrain"},
+            "scripts/level_authoring.py": {"test_game_existing", "test_release_behaviors", "test_scene_target", "test_scene_terrain"},
             "scripts/miliastra/native/lod_depth.mjs": {"test_scene_lod", "test_scene_district", "test_region_switch",
                                                       "test_native_entity_transform", "test_native_lint",
                                                       "test_creator_journeys", "test_game_versions", "test_game_existing"},
@@ -204,7 +215,7 @@ class CiPlan(unittest.TestCase):
             self.assertEqual(ci_plan.plan("pull_request", [path]), ("test_agent_protocols", False))
         paths = ["scripts/mcp_worker.py", "scripts/miliastra/client/regressions.py", "scripts/mcp_launcher.cjs"]
         self.assertEqual(ci_plan.plan("pull_request", paths),
-                         ("test_agent_protocols test_game_build test_interfaces test_mcp_native_workflow test_play_page", False))
+                         ("test_agent_protocols test_game_build test_interfaces test_mcp_native_workflow test_platform_consistency test_play_page", False))
 
     def test_overlapping_suites_preserve_game_regressions(self):
         for path, expected in {

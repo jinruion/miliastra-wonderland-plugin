@@ -82,7 +82,7 @@ async function check(ctx) {
   assert.equal(capabilities.version, bundle.version);
   assert.ok(lookup.nodes.some(node => node.name === '创建实体' && node.scope === 'server'
     && node.inputs.some(([name]) => name === '目标GUID') && node.outputs.some(([name]) => name === '流程出')
-    && node.port_evidence?.source_version === '7.1'));
+    && node.port_evidence?.source_version === '7.3'));
   return {version: bundle.version, command: 'success', skills, details, mcp: 'server-node-lookup'};
 }
 

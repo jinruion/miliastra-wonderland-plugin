@@ -5,6 +5,7 @@ from pathlib import Path
 from unicodedata import normalize
 import argparse, json, re
 from authoring_io import PLUGIN, read_json, sha
+from platform_version import DEFAULT_VERSION
 
 REGISTRY = PLUGIN / 'scripts/knowledge-sources.json'
 HAN = re.compile(r'[\u3400-\u4dbf\u4e00-\u9fff]+')
@@ -88,14 +89,15 @@ def client_enum_symbols():
             for kind, names in catalogue['enums'].items()}
 
 
-def search_api_text(query, limit=20):
+def search_api_text(query, limit=20, *, version=None):
     """Search the bundled API index for the text-only API command."""
     if type(limit) != int or not 1 <= limit <= 100:
         raise ValueError('limit must be 1..100')
     terms = query.casefold().split()
     if not terms:
         raise ValueError('API query cannot be empty')
-    record = sources()['client_api']
+    document, _ = _api_document(version)
+    record = {**sources()['client_api'], 'related_official_document': document}
     if record['integrity'] != 'passed':
         raise ValueError('Client API source changed; review source registry before use')
     source = PLUGIN / record['path']
@@ -125,29 +127,62 @@ def search_api_text(query, limit=20):
     }
 
 
-def official_api_usage(version=None):
-    """Only expose guidance reviewed against this exact source revision."""
+def _api_document(version):
+    """Select provenance and usage from the same document revision."""
     from platform_profiles import selection
 
     sources = read_json(REGISTRY)['sources']
     pinned = sources['client_api']['related_official_document']
-    index, _, selected, digest = selection(pinned['source_version'] if version is None else version)
+    target = DEFAULT_VERSION if version is None else version
+    index, _, selected, digest = selection(target)
     if digest != sources['platform_catalogue']['sha256']:
         raise ValueError('平台资料索引的 SHA-256 校验值与登记值不一致，请核对插件安装文件。')
     ident = pinned['id']
     document = selected.get(ident)
     if document is None:
-        return {}
+        return None, {}
+    if target == DEFAULT_VERSION and (
+            document['source_version'] != pinned['source_version'] or document['source_sha256'] != pinned['sha256']):
+        raise ValueError('客户端 API 的默认版本与核对过的官方文档不符，请检查版本和 SHA-256。')
     rules = index['documents'][ident].get('verified_api_usage', {}).get(document['source_sha256'], {})
-    source = {key: document[key] for key in ('id', 'official_url', 'source_version', 'source_sha256', 'inherited')}
-    return {name: {**source, 'requested_version': version, **rule} for name, rule in rules.items()}
+    source = {key: document[key] for key in (
+        'id', 'official_url', 'requested_version', 'source_version', 'source_sha256', 'inherited')}
+    return {**source, 'sha256': source['source_sha256']}, {name: {**rule, **source} for name, rule in rules.items()}
+
+
+def official_api_usage(version=None):
+    """Only expose guidance reviewed against this exact source revision."""
+    return _api_document(version)[1]
+
+
+def _annotate_members(matches, source, review):
+    """Tie declarations to the reviewed pair of files, leaving inferred types unchanged."""
+    document = source['related_official_document']
+    if not document or (source['sha256'], document['source_sha256']) != (
+        review['index_sha256'], review['source_sha256']
+    ):
+        return
+    for row in matches:
+        for scope in ('declared_signature', 'field_type_access_tweenable', 'lifecycle_parameters', 'enum_values'):
+            line = review[scope].get(row['symbol'])
+            if line is None:
+                continue
+            evidence = {'scope': scope, 'source_line': line, 'source_version': document['source_version']}
+            if scope == 'enum_values':
+                # This revision lists the values consecutively in the same order as the local index.
+                evidence['source_end_line'] = line + len(row['values']) - 1
+                for member in row.get('matched_values', ()):
+                    member['source_line'] = line + row['values'].index(member['value'])
+            row['member_evidence'] = evidence
+            break
 
 
 def api(symbol, *, version=None):
     if not isinstance(symbol, str) or not symbol.strip():
         raise ValueError('Nonempty API query required')
-    guidance = official_api_usage(version)
+    document, guidance = _api_document(version)
     cat, source = client_catalogue(include_search_details=True, official_rules=guidance)
+    source = {**source, 'related_official_document': document}
     query = normalize('NFKC', symbol).strip().casefold().replace(':', '.')
     han = HAN.findall(query)
     names = set(FORMAL_NAME.findall(query))
@@ -247,6 +282,8 @@ def api(symbol, *, version=None):
     ))
     exact = [row for rank, row in ranked if rank[0] == 0]
     matches = exact or [row for _, row in ranked[:20]]
+    registry = read_json(REGISTRY)
+    _annotate_members(matches, source, registry['reviewed_api_members'])
     matched_names = {
         part
         for row in matches
@@ -254,7 +291,7 @@ def api(symbol, *, version=None):
     }
     conflicts = [
         entry
-        for entry in read_json(REGISTRY)['conflicts']
+        for entry in registry['conflicts']
         if any(
             query in name.casefold() or name.casefold() in query or name.casefold() in matched_names
             for name in entry['symbols']
@@ -264,6 +301,7 @@ def api(symbol, *, version=None):
         'schema': 1,
         'status': 'passed' if matches else 'not_checked',
         'query': symbol,
+        'requested_version': DEFAULT_VERSION if version is None else version,
         'matches': matches,
         'conflicts': conflicts,
         'scope': 'bundled API contract; documented is not editor or host verified',

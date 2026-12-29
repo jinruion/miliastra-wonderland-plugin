@@ -91,10 +91,12 @@ def command_parser():
     plan.add_argument('--task-mode',choices=['feature','fix','ui','assets','delivery'])
     plan.add_argument('--target-domain', choices=['editor','graph','client','gil','assets'], help='共享诊断的对象范围')
     find=sub.add_parser('nodes');find.add_argument('query',nargs='?',default='');find.add_argument('--scope',choices=['all','client','server'],default='all');find.add_argument('--limit',type=int,default=20)
+    find.add_argument('--version', help='选择值端口的资料版本，编译器节点表保持不变')
     view=sub.add_parser('inspect');view.add_argument('input');view.add_argument('--out');view.add_argument('--terrain-id',type=int,help='另读这块地形的栅格')
     make=sub.add_parser('build');make.add_argument('spec',help='节点图 .py，或多图构建配置 JSON；只出 GIA，写进 GIL 用 produce 的 graphs 阶段');make.add_argument('--out',required=True)
     production=sub.add_parser('produce');production.add_argument('spec');production.add_argument('--out',required=True)
     search=sub.add_parser('api');search.add_argument('query');search.add_argument('--limit',type=int,default=20)
+    search.add_argument('--version', help='选择客户端接口的资料版本')
     production.add_argument('--next',action='store_true',dest='next_output')
     production.add_argument('--summary',action='store_true')
     view.add_argument('--collection',action='store_true')
@@ -144,11 +146,11 @@ def main(argv=None):
             if a.summary:value=produce_summary(value)
         elif a.command=='api':
             from knowledge import search_api_text
-            value=search_api_text(a.query,a.limit)
+            value=search_api_text(a.query,a.limit,version=a.version)
         elif a.command=='plan':value=route(a.kind,a.interface,a.multiplayer,a.format,a.task_mode,a.target_domain)
         elif a.command=='nodes':
             from node_contracts import catalog
-            value=catalog(a.query,a.scope,a.limit)
+            value=catalog(a.query,a.scope,a.limit,version=a.version)
         elif a.command=='build':
             from node_build import build
             value=build(a.spec,a.out,gia_only=True)

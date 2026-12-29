@@ -44,6 +44,7 @@ description: "做、改、查原神千星奇域（UGC）作品时用。从一句
 
 ## 查资料和排错
 
+- docs_search、api_lookup、nodes_lookup、resources_lookup 默认查 7.3。已有工程面向旧版时，四个入口传同一个 version。区分 requested_version 和每条证据的 source_version，旧资源和版本未知的样本需单独确认。
 - 节点签名和 API 只说明编译器接受什么，游戏里的表现以目标版本的官方说明为准。docs_search 只返回索引时，打开官方链接核对。打不开就说明未查到规则依据，不凭记忆补充。
 - 报错先用 [diagnose](../../references/workflows/project-diagnosis.md) 或 [logs_diagnose](../../references/workflows/log-diagnostics.md) 定位，再修改和复检。
 

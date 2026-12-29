@@ -1,6 +1,6 @@
 # 千星奇域平台资料
 
-用 MCP 的 `docs_search` 按目标版本查资料条目和官方链接，用 `api_lookup` 查 Lua 签名，用 `resources_lookup` 查资源和模型样本。同名节点文档可用节点名称或章节词定位。 [版本和平台配置](platform-profiles.md) · [资源目录](resource-catalogue.md)
+`docs_search` 查资料与官方链接，`api_lookup` 查 Lua 接口，`nodes_lookup` 查节点与值端口，`resources_lookup` 查资源和模型样本。四个入口默认面向 7.3，指定 `version` 可回查 7.1 或 7.2。判断一项资料的出处时看 `source_version`，音效、图标等可能仍来自旧样本。同名节点文档可用节点名称或章节词定位。 [版本和平台配置](platform-profiles.md) · [资源目录](resource-catalogue.md)
 
 客户端 Lua 可离线查接口符号、字段权限和枚举。完整平台规则请查对应的奇匠学院页面。 [客户端 API 索引](client-api.md) · [来源与冲突处理](sources-and-conflicts.md) · [知识查询](knowledge-reliability.md)
 

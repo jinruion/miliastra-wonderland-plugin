@@ -1,5 +1,6 @@
 """Versioned document selection and explicit platform configuration checks."""
 from pathlib import Path
+from platform_version import DEFAULT_VERSION
 from unicodedata import normalize
 import argparse,difflib,json,math,re,sys
 from authoring_io import DiagnosticError,PLUGIN,read_json,sha,schema,canonical
@@ -25,7 +26,7 @@ LINK_URL = re.compile(r'https?://[^\s<>)）]+')
 MARKDOWN_HEADING = re.compile(r'^\s*#{1,6}\s+\**\s*(?:\d+[.、]\s*)?')
 
 
-def selection(version):
+def selection(version=DEFAULT_VERSION):
     raw=CATALOGUE.read_bytes()
     index=json.loads(raw.decode('utf-8-sig'))
     if index['schema']!=2:raise ValueError('Unknown platform source catalogue schema')
@@ -62,7 +63,7 @@ def selection(version):
     return index,lineage,result,catalogue_evidence['sha256']
 
 
-def documents(version):
+def documents(version=DEFAULT_VERSION):
     return selection(version)[2]
 
 
@@ -84,10 +85,12 @@ def _content(record, source_root=None):
     body = '\n'.join([f"# {record['title']}", *notes, *(f"## {name}" for name in labels)])
     if notes:
         result['notes'] = notes
+        if record.get('summary_kind') == 'conflicting_source':
+            result['knowledge_status'] = 'review_required'
     else:
         result['knowledge_status'] = 'index_only'
         result['content_hint'] = '此条仅提供索引。请打开 official_url 查阅原文，无法访问时请说明未查到规则依据。'
-    return {**result, 'content_kind': 'bundled_index', 'content_scope': 'rule_notes' if notes else 'index_only',
+    return {**result, 'content_kind': 'bundled_index', 'content_scope': record.get('summary_kind', 'rule_notes') if notes else 'index_only',
             'content': body}
 
 
@@ -195,6 +198,21 @@ def search(version, query, limit=20, *, source_root=None):
     return result
 
 
+def _document_change(a, b):
+    if not a or not b:
+        return 'added' if not a else 'removed'
+    if a['source_sha256'] == b['source_sha256']:
+        return 'unchanged'
+    # A new mirror header or a fresh digest of an old article is not a body edit.
+    # Only use the comparison for the exact pair of source profiles it covers.
+    for current, baseline in ((a, b), (b, a)):
+        review = current.get('review', {})
+        if (review.get('baseline_version') == baseline['source_version']
+                and review.get('status') == 'same_body'):
+            return 'unchanged'
+    return 'changed'
+
+
 def difference(before,after,ident=None,*,source_root=None):
     left=documents(before);right=documents(after)
     if ident is not None and ident not in left and ident not in right:raise ValueError('Unknown document ID')
@@ -202,7 +220,7 @@ def difference(before,after,ident=None,*,source_root=None):
     source_root = Path(source_root).resolve(strict=True) if source_root else None
     for key in([ident]if ident else sorted(left.keys()|right.keys())):
         a=_content(left[key], source_root)if key in left else None;b=_content(right[key], source_root)if key in right else None
-        status='added'if a is None else'removed'if b is None else'unchanged'if a['source_sha256']==b['source_sha256']else'changed'
+        status = _document_change(a, b)
         row={'id':key,'title':(b or a)['title'],'status':status,'before':None if a is None else{k:v for k,v in a.items()if k!='content'},
              'after':None if b is None else{k:v for k,v in b.items()if k!='content'}}
         if ident:
@@ -211,7 +229,7 @@ def difference(before,after,ident=None,*,source_root=None):
                 d['content_kind'] == 'local_original' for d in (a, b) if d
             ) else 'available_content'
         rows.append(row)
-    return {'schema':2,'from':before,'to':after,'comparison':'source digests; text diffs use the available content',
+    return {'schema':2,'from':before,'to':after,'comparison':'source digests or reviewed mirror bodies; text diffs use the available content',
             'counts':{s:sum(r['status']==s for r in rows)for s in('added','removed','changed','unchanged')},'documents':rows}
 
 
@@ -273,7 +291,8 @@ def timer_sequence_checks(sequence, limits):
 
 
 def check(spec):
-    schema(spec,('schema','version','mode','objects','native_bindings'),('schema','version','mode','objects'))
+    schema(spec,('schema','version','mode','objects','native_bindings'),('schema','mode','objects'))
+    spec = {'version': DEFAULT_VERSION, **spec}
     context,rules,mover_conflicts,dependencies,docs=_profile(spec['version'],spec['mode']);limits=context['limits']
     objects=spec['objects']
     if not isinstance(objects,list):raise ValueError('Platform objects must be a list')
@@ -387,13 +406,13 @@ def check(spec):
 
 def main(argv=None):
     p=argparse.ArgumentParser();sub=p.add_subparsers(dest='operation',required=True)
-    s=sub.add_parser('search');s.add_argument('query');s.add_argument('--version',required=True);s.add_argument('--limit',type=int,default=20)
+    s=sub.add_parser('search');s.add_argument('query');s.add_argument('--version',default=DEFAULT_VERSION);s.add_argument('--limit',type=int,default=20)
     s.add_argument('--source-root', type=Path)
-    s=sub.add_parser('show');s.add_argument('id');s.add_argument('--version',required=True)
+    s=sub.add_parser('show');s.add_argument('id');s.add_argument('--version',default=DEFAULT_VERSION)
     s.add_argument('--source-root', type=Path)
     s=sub.add_parser('diff');s.add_argument('--from',dest='before',required=True);s.add_argument('--to',dest='after',required=True);s.add_argument('--id')
     s.add_argument('--source-root', type=Path)
-    s=sub.add_parser('profile');s.add_argument('--version',required=True);s.add_argument('--mode',choices=['classic','beyond'],required=True)
+    s=sub.add_parser('profile');s.add_argument('--version',default=DEFAULT_VERSION);s.add_argument('--mode',choices=['classic','beyond'],required=True)
     s=sub.add_parser('check');s.add_argument('spec');s.add_argument('--gil')
     a=p.parse_args(argv)
     if a.operation=='search':value=search(a.version,a.query,a.limit,source_root=a.source_root)

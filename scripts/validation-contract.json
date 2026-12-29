@@ -64,6 +64,10 @@
     },
     "platform": {
       "cases": [
+        "test_platform_consistency.py::PlatformConsistencyTests.test_reviewed_guide_coverage",
+        "test_platform_consistency.py::PlatformConsistencyTests.test_cli_and_mcp_choose_the_same_version",
+        "test_platform_resources.py::ResourceTests.test_character_table_rows_and_line_numbers",
+        "test_scene_target.py::SceneTargetTests.test_build_pairs_and_cache_are_target_specific",
         "test_chinese_lookup.py::ChineseLookupTests.test_versioned_documents_found_after_keyword_retry",
         "test_chinese_lookup.py::ChineseLookupTests.test_document_questions_keep_relevant_passages_and_version_evidence",
         "test_chinese_lookup.py::ChineseLookupTests.test_compiler_calibration_and_document_provenance",
