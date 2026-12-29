@@ -52,6 +52,8 @@ def literal(token, number):
     """A value the table itself gives, such as the operator a comparison node carries."""
     name = plain(token)
     kind = CLASSES[name]
+    if name == 'Flt':
+        return integer(1, kind) + descriptor(name) + msg(104, msg_float(1, number) if number else b'')
     if name == 'Vec':
         return integer(1, kind) + descriptor(name) + msg(107, vector(number))
     return integer(1, kind) + descriptor(name) + msg(100 + kind, integer(1, number) if number else b'')

@@ -23,7 +23,7 @@ export function normalizeCase(raw) {
     const kind = String(row.kind || '');
     if (!EVENTS.has(kind)) throw new Error(`events[${i}] 的类型 ${kind || '(空)'} 不支持`);
     const p = { ...(row.payload || {}) };
-    for (const key of ['type', 'x', 'y', 'deltaX', 'deltaY', 'typeName', 'key', 'name', 'entityType', 'value', 'params', 'target']) if (p[key] === undefined && row[key] !== undefined) p[key] = row[key];
+    for (const key of ['type', 'x', 'y', 'deltaX', 'deltaY', 'typeName', 'key', 'name', 'entityType', 'value', 'params', 'types', 'target']) if (p[key] === undefined && row[key] !== undefined) p[key] = row[key];
     if (kind === 'pointer') { p.x = finite(p.x, 'pointer.x'); p.y = finite(p.y, 'pointer.y'); p.type = String(p.type || 'click'); }
     if (kind === 'key') { p.typeName = String(p.typeName || p.key || ''); if (!p.typeName) throw new Error('key 事件需要 typeName'); }
     if (kind === 'click' && !p.name) throw new Error('click 事件需要控件名');
@@ -118,7 +118,7 @@ export class Session {
     else if (event.kind === 'click') this.click(p.name);
     else if (event.kind === 'pause') rt.paused = true;
     else if (event.kind === 'resume') rt.paused = false;
-    else if (event.kind === 'serverSet') { (rt.serverVars[p.entityType] ??= {})[p.name] = p.value; rt.notifyVarHandlers(p.entityType, p.name); }
+    else if (event.kind === 'serverSet') { (rt.serverVars[p.entityType] ??= {})[p.name] = rt.serverValue(p.value, p.type); rt.notifyVarHandlers(p.entityType, p.name); }
     else if (event.kind === 'serverSend') rt.sendClientSignal(p.name, p.params || [], p.types || []);
   }
 
@@ -129,6 +129,7 @@ export class Session {
 
   snapshot({ paint: withPaint = false, inspect = false } = {}) {
     const rt = this.rt;
+    rt.checkOutlines();
     const vars = Object.fromEntries(Object.entries(rt.serverVars).map(([scope, bag]) => [scope, Object.fromEntries(Object.entries(bag).map(([k, v]) => [k, { value: v }]))]));
     return {
       running: true, time: rt.time, frame: rt.frame, canvasId: this.canvas.id, canvasWidth: rt.width, canvasHeight: rt.height,

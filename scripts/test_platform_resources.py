@@ -45,12 +45,13 @@ class ResourceTests(unittest.TestCase):
                 catalogue(extensions=[file])
 
     def test_historical_observations_have_no_current_write_evidence(self):
-        for kind, coverage in [('image', {'7.1': 1543}), ('sound', {'7.1': 1997, '7.3': 50}),
+        for kind, coverage in [('image', {'7.1': 1543, '7.3': 187}), ('sound', {'7.1': 1997, '7.3': 50}),
                                ('effect', {'7.1': 405, '7.2': 26})]:
             with self.subTest(kind=kind):
                 result = search(resource_type=kind, limit=1)
                 self.assertEqual(result['matches_by_source_version'], coverage)
-                (row,) = (search(query='10002', resource_type='sound') if kind == 'sound' else result)['resources']
+                sample = {'image': '100001', 'sound': '10002', 'effect': '2'}[kind]
+                (row,) = search(query=sample, resource_type=kind)['resources']
                 self.assertEqual(row['requested_version'], '7.3')
                 self.assertEqual(row['source_version'], row['source']['source_version'])
                 self.assertEqual(row['applicability'], 'historical_observation')

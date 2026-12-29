@@ -131,18 +131,23 @@ def check(source, bindings_path=None, job_path=None):
         digest = sha(original)
         inputs.bind(source, digest, 'graph_check')
         code = original.decode('utf-8-sig')
-        meta = metadata(source, code, inputs=inputs, allow_composite=True)
-        data, root, graphs = EMPTY, None, {}
+        data, root, graphs, target = EMPTY, None, {}, None
         with tempfile.TemporaryDirectory(prefix='gc-') as cache:
             if job_path is not None:
                 from graph_resources import prepare_check_context
 
-                root, graphs, job_bindings, baseline_path, pending_bindings = prepare_check_context(
+                root, graphs, job_bindings, baseline_path, pending_bindings, target = prepare_check_context(
                     Path(job_path).resolve(), Path(cache), inputs)
                 bindings_path = bindings_path or job_bindings
                 if baseline_path is not None:
                     data = baseline_path.read_bytes()
                     inputs.bind(baseline_path, sha(data), 'graph_bindings')
+            meta = metadata(source, code, inputs=inputs, allow_composite=True,
+                            category=graphs.get(source, {}).get('category'))
+            if target is not None:
+                from level_authoring import editor_record
+                if editor_record(data).get('platform_version') not in (None, target):
+                    raise ValueError('指定的 platform_version 与 base_gil 记录的版本不一致。')
             bindings = Bindings()
             if bindings_path is not None:
                 bindings_path = Path(bindings_path).resolve()
@@ -150,17 +155,18 @@ def check(source, bindings_path=None, job_path=None):
                 inputs.bind(bindings_path, binding_digest, 'graph_bindings')
                 binding_identity = 'not_checked' if data is EMPTY else 'passed'
             change = lambda text, path: expand_graph(text, path, bindings)
-            data, names, composites = declare(data, root, [code], change)
+            data, names, composites = declare(data, root, [code], change, platform_version=target)
             diagnostics = []
             try:
                 if 'graph_id' not in meta:
                     if source.read_bytes() not in [path.read_bytes() for path in composites.values()]:
-                        declare_composites(data, [source], names, change)
+                        declare_composites(data, [source], names, change, platform_version=target)
                 else:
                     contents = {graph['name'] for graph in model(data)['graphs']}
                     if meta['graph_name'] in contents:      # The level already has an earlier version of this graph.
                         code = re.sub(r'(graph_name:[ \t]*)\S[^\n]*', r'\1' + '检查中', code, count=1)
-                    add_graph(data, change(code, source), names=names, category=graphs.get(source, {}).get('category'))
+                    add_graph(data, change(code, source), names=names, category=graphs.get(source, {}).get('category'),
+                              platform_version=target)
             except SourceError as exc:
                 diagnostics = rows_of(exc, source)
             except Problem as exc:

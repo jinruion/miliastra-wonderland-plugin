@@ -58,12 +58,14 @@ async function regressions(play, cases, diagnostics) {
       const { render_checks: drawn, ...test } = spec;
       const result = await play.runCase(test);
       const lua = luaErrors(play);
+      const outline = play.rt.logs.find(log => log.code === 'text_outline.length');
       row.executed = result.results.length;
       const index = result.results.findIndex(r => !r.ok);
       if (index >= 0) {
         const f = failureAt(result.results[index], test);
         row.failure = { index: index + 1, at: f.at, kind: f.kind, target: f.target, field: f.field, message: f.message, expected: f.expected, actual: f.actual };
       } else if (lua.status !== 'passed') row.failure = { message: lua.errors[0]?.message || '无法核对 Lua 执行状态' };
+      else if (outline) row.failure = { target: outline.target, message: outline.text, actual: outline.actual, expected: outline.maximum };
       else if (!result.passed || row.executed !== row.expected || !row.executed) row.failure = { message: '未完整执行用例中的全部断言' };
       else if (drawn) { row.status = 'drawing'; row.render_checks = drawn; row.snapshot = play.snapshot({ paint: true }); }
       else row.status = 'passed';
@@ -97,6 +99,10 @@ export async function run(job) {
   if (play.rt) {
     lua = luaErrors(play);
     if (lua.status === 'failed') diagnostics.push({ code: 'lua_error', message: lua.errors[0].message, error_count: lua.errors.length });
+    for (const log of play.rt.logs) if (log.code === 'text_outline.length') {
+      diagnostics.push({ code: log.code, target: log.target, control: log.control, time: log.time, frame: log.frame,
+        message: log.text, actual: log.actual, maximum: log.maximum });
+    }
   }
   const snap = play.rt ? play.snapshot({ paint: true, inspect: true }) : null;
   return {

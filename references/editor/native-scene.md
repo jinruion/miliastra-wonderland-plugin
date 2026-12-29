@@ -449,3 +449,24 @@ end
 GIA 构建回读对象、模型定位器、静态标记及 float32 变换。GIL 修改的范围由计划绑定，已知配置逐项回读。平台编辑器中的摆放、保存和游戏内交互各自记录。组合的子零件、地形曲面及光照预览以游戏为准。原生场景生成模板、动态元件组、带曲线天空和转角斜坡需要各自的格式对照。
 
 文件字段与模式的依据见[官方实体摆放](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhnffmieeqbg)、[官方模型配置](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhrutdio6904)、[8itlab 物件封装](https://github.com/8itlab/genshin-miliastra-mcp/blob/70470757d6fcb319c5afec13b178c87f2d8d54b3/src/scene/blocks.mjs)、[8itlab 场景记录](https://github.com/8itlab/genshin-miliastra-mcp/blob/70470757d6fcb319c5afec13b178c87f2d8d54b3/src/scene-save.mjs)和 [XingGou 静态 GIA](https://github.com/Crazyfourrrrrrrrrrr/XingGou/blob/5e05593e1c392c2a65885317111a1fa8425f7854/core/static_gia.py)。
+
+## 核对步行路线和负载
+
+运行 `python scripts/qianxing.py scene diagnose level.gil`，先读出关卡摘要、范围、已摆放模型和碰撞风险。加 `--evidence observations.json` 导入同一关卡的测量记录。MCP 可把同一对象传给 `level_inspect.scene_evidence`，空对象只读静态结果。将示例中的摘要换成首次读出的 `input_sha256`。三个数组均可省略。
+
+```json
+{
+  "schema": 1,
+  "input_sha256": "替换为关卡的 SHA-256",
+  "routes": [{"name": "过桥", "points_m": [[0, 0, 0], [5, 0, 0]]}],
+  "loads": [{"kind": "client", "metric": "内存", "unit": "MB", "value": 120,
+             "limit": 100, "position_m": [1, 0, 0], "time_s": 5}],
+  "models": [{"template_id": 20001035, "method": "编辑器量尺",
+              "size_m": [1, 2, 3],
+              "collision_boxes": [{"center_m": [0, 1, 0], "size_m": [1, 2, 3]}]}]
+}
+```
+
+示例数值只演示格式。模型必须已在该关卡放置，尺寸与相对原点的局部碰撞盒分别填写。目录外观尺寸不能证明碰撞形状。[负载计算](https://act.mihoyo.com/ys/ugc/tutorial/detail/mho2hirgodxi)记录先整理为上述格式。按 `static`、`client`、`server` 和指标、单位对比峰值，`loads.over_limit` 可定位超限样本。当前没有原生日志格式解析器。
+
+路线使用脚底世界坐标，逐段检查可支撑区域、台阶、桥缝、净空和边界。`review` 表示有风险，`partial` 表示几何或范围不完整，`clear_static` 只覆盖已知的静态几何和返回的探针尺寸。移动平台给出扫掠风险，角色能否随平台移动仍需实机验证。

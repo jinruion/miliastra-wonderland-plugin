@@ -221,7 +221,7 @@ def usual_goals(book):
     return {name: {'text': words} for name, goal in WON.items() if (words := [one for one in goal['text'] if any(one in source for source in sources)])}
 
 
-def examine(raw, goals=None, seconds=900.0, budget=45.0, players=None, ways=WAYS, strict=False):
+def examine(raw, goals=None, seconds=900.0, budget=45.0, players=None, ways=WAYS, strict=False, simulation=None):
     """Play the level RAW and return the report as plain data.
 
     GOALS: how to tell an ending the level does not settle itself, {'win': {'text': '胜利'}}. SECONDS: the longest play,
@@ -239,7 +239,8 @@ def examine(raw, goals=None, seconds=900.0, budget=45.0, players=None, ways=WAYS
         if plays and left < 1:
             break
         known = len(memory.ran) + len(memory.sights)
-        play = Play(book, memory, manner, seed=number, players=players, seconds=seconds, strict=strict, goals=goals, wall=max(2.0, min(left, budget / (8 if manner == 'waits' else 3)))).run()
+        play = Play(book, memory, manner, seed=number, players=players, seconds=seconds, strict=strict, goals=goals, simulation=simulation,
+                    wall=max(2.0, min(left, budget / (8 if manner == 'waits' else 3)))).run()
         plays.append(play)
         still = still + 1 if len(memory.ran) + len(memory.sights) == known else 0
         tried = {one.manner for one in plays}
@@ -268,6 +269,13 @@ class Report:
         order = {'error': 0, 'warning': 1, 'note': 2}
         self.found.sort(key=lambda row: order[row['level']])
         flows = [site for plan in self.reading.graphs for site in plan.flow_sites()]
+        left_out = list(LEFT_OUT) + self._unknown()
+        if any(p.world.interaction.events for p in self.plays):
+            left_out.append('真实账号、服务端权限和通知数据量')
+        if any(site.number in (863, 864) for site in self.reading.sites):
+            left_out.append('物件原始材质参数和实际渲染效果')
+        if any(p.world.states.effects for p in self.plays):
+            left_out.append('真实挂接点、坐姿动画和移动手感')
         return {
             'plays': [self._play(play) for play in self.plays],
             'endings': self.endings,
@@ -275,14 +283,15 @@ class Report:
             'native_buttons': list(self.button_checks.values()),
             'nodes': {'ran': sum(bool(site.runs) for site in flows), 'all': len(flows)},
             'unseen': self.unseen,
-            'left_out': list(LEFT_OUT) + self._unknown(),
+            'left_out': left_out,
         }
 
     def _play(self, play):
         done = play.hands[0].done
         world = play.world
         return {'manner': play.manner, 'players': len(world.players), 'seconds': round(world.now, 1), 'ending': play.ending(),
-                'steps': [f'{at:g} 秒 {what}' for at, what in (done if len(done) <= 24 else done[:16] + done[-8:])]}
+                'steps': [f'{at:g} 秒 {what}' for at, what in (done if len(done) <= 24 else done[:16] + done[-8:])],
+                **({'simulated_replies': world.interaction.events} if world.interaction.events else {})}
 
     def _unknown(self):
         found = sorted({name for plan in self.reading.graphs for name in plan.unknown})
@@ -305,10 +314,14 @@ class Report:
                 self.endings[name] = {'reached': False, 'why': why}
                 self.add('error' if hard else 'warning', 'unreached_ending', f"没有玩出{NAMES[name]}：{why}")
         ends = [site for site in self.reading.sites if site.name == '结算关卡']
-        if not self.expected and not ends and not reached:
-            self.add('warning', 'no_ending', '关卡里没有「结算关卡」节点，也没有写明怎样算赢和输，玩不到结局')
-        elif not ends and not self.goals:
-            self.add('warning', 'no_ending', '设置了结算状态，但是没有「结算关卡」节点，关卡不会结束')
+        if not self.goals and not any(site.runs for site in ends):
+            reason = '试玩没有触发「结算关卡」节点' if ends else '关卡里没有「结算关卡」节点'
+            # mhx1du08nhwo: the last departure settles even if a settlement graph never ran.
+            # Stopping a play on a time budget is not a departure or proof of a win.
+            if self.book.version == '7.3':
+                self.add('note', 'no_ending', reason + '。最后一名玩家离开时会自动结算，离线试玩未验证离场结果')
+            elif not ends:
+                self.add('warning', 'no_ending', reason + '，未验证主动结算')
         idle = [play for play in self.plays if play.manner == 'waits']
         if len(self.plays[0].world.players) == 1 and any('win' in play.endings() for play in idle):
             self.add('warning', 'idle_win', '什么都不做也会赢')
@@ -487,13 +500,15 @@ def told(report):
     for name, row in report['endings'].items():
         lines.append(f"{NAMES[name]}：" + (f"玩到了，{row['seconds']:g} 秒" if row['reached'] else f"没有玩到，{row['why']}"))
     for row in report['problems']:
+        if row['kind'] == 'no_ending' and row['level'] == 'note' and not row.get('before'):
+            lines.append(row['text'])
         if row['level'] != 'note' and row['kind'] != 'unreached_ending' and not row.get('before'):
             lines.append(f"{'错误' if row['level'] == 'error' else '注意'}：" + (f"{row['where']}，" if row.get('where') else '') + row['text'])
     passed = [row['name'] for row in report.get('routes', ()) if row['status'] == 'passed']
     if passed:
         lines.append(f"路线：{'、'.join(f'「{name}」' for name in passed[:6])}{f' 等 {len(passed)} 条' if len(passed) > 6 else ''}走通了")
     old = sum(row['level'] != 'note' and bool(row.get('before')) and row['kind'] != 'unreached_ending' for row in report['problems'])
-    small = sum(row['level'] == 'note' and not row.get('before') for row in report['problems'])
+    small = sum(row['level'] == 'note' and row['kind'] != 'no_ending' and not row.get('before') for row in report['problems'])
     if old:
         lines.append(f'改之前就有的问题 {old} 个，没有逐条列出')
     if small:

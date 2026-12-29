@@ -15,7 +15,7 @@ from miliastra.native.graph_types import Typed, generic_names, infer, literal_ty
 from miliastra.native.graph_words import COMPOSITE, MODIFY, SELECTORS, enum_text
 from node_table import options
 
-BRANCH, SWITCH = {2, 200056, 200125}, {3, 200264}
+BRANCH, SWITCH = {2, 200056, 200125}, {3, 200127, 200264}
 RANGES, WALKS = {5: (0, 1), 200079: (0, 1), 509: (0, 1), 200055: (1, 0)}, {509, 200055}  # node -> body, after
 BREAKS = {6, 200080}
 RETURNS = {200000, 200122}

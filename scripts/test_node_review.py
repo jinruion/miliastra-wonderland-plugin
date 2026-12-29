@@ -20,7 +20,7 @@ class NodeReviewTests(unittest.TestCase):
         self.assertEqual(set(data['rows']), {str(key) for key in nodes()})
         self.assertEqual((len(data['documents']), data['sections']), (33, 1311))
         self.assertEqual(coverage(data)['by_status'],
-                         {'matched': 649, 'partial': 154, 'conflict': 5, 'ambiguous': 6, 'unmatched': 18})
+                         {'matched': 651, 'partial': 157, 'ambiguous': 6, 'unmatched': 18})
         docs = documents('7.3')
         for ident, row in data['rows'].items():
             detail = reviewed_ports(int(ident), docs)
@@ -77,31 +77,27 @@ class NodeReviewTests(unittest.TestCase):
         self.assertEqual(node['port_review']['references'][0]['parameter_header_line'], 28)
         self.assertNotIn('coverage', catalog('打印字符串', version='7.2'))
         self.assertNotIn('port_evidence', catalog('打印字符串', version='7.2')['nodes'][0])
-        for query, expected in (('取余运算', 'partial'), ('双分支', 'ambiguous'), ('200050', 'conflict')):
+        for query, expected in (('取余运算', 'partial'), ('双分支', 'ambiguous'), ('200050', 'partial')):
             row = catalog(query, limit=1)['nodes'][0]
             self.assertEqual(row['port_review']['status'], expected)
             self.assertNotIn('port_evidence', row)
-        # Two entries share a name. Their graphs expose different lists of input pins.
-        only, = catalog('200302', 'client')['table_only_nodes']
-        self.assertEqual(only['port_review']['status'], 'matched')
+        only, = catalog('200236', 'client')['table_only_nodes']
         self.assertFalse(only['graph_code'])
         self.assertNotIn('signature', only)
-        self.assertNotIn('table_only_nodes', catalog('200302', 'server'))
+        self.assertNotIn('table_only_nodes', catalog('200236', 'server'))
 
-    def test_equal_titles_keep_callable_status_independent_of_document_match(self):
+    def test_equal_titles_distinguish_palettes_and_sources(self):
         title = nodes()[200302]['zh']
-        result = catalog(title, 'client', limit=1)
+        result = catalog(title, 'client')
         self.assertEqual(result['matches'], 2)
-        compiled, = result['nodes']
-        self.assertEqual(compiled['type_id'], 200110)
-        self.assertIn('generate', compiled['actions'])
-        self.assertEqual(compiled['port_review']['status'], 'conflict')
-        native, = result['table_only_nodes']
-        self.assertEqual(native['type_id'], 200302)
-        self.assertEqual(native['actions'], ['query'])
-        self.assertEqual(native['port_review']['status'], 'matched')
-        self.assertNotIn('signature', native)
-        self.assertEqual(catalog('２００３０２', 'client')['nodes'][0]['port_evidence'], native['port_evidence'])
+        normal, creation = result['nodes']
+        self.assertEqual((normal['type_id'], creation['type_id']), (200110, 200302))
+        self.assertTrue(normal['graph_code'] and creation['graph_code'])
+        self.assertTrue(set(normal['graph_categories']).isdisjoint(creation['graph_categories']))
+        self.assertEqual(normal['port_review']['reasons'], ['undocumented_enum_slots'])
+        self.assertEqual(creation['port_review']['status'], 'matched')
+        self.assertEqual(catalog('２００３０２', 'client')['nodes'][0]['port_evidence'], creation['port_evidence'])
+        self.assertEqual(catalog('200124')['nodes'][0]['port_review']['reasons'], ['project_defined_ports'])
 
     def test_graph_code_separates_usage_from_automatic_evidence_and_binds_sources(self):
         code = ('"""\ngraph_id: example\ngraph_type: server\ngraph_name: Example\n"""\n'

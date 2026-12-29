@@ -173,4 +173,24 @@ def prepare_check_context(job_path, workspace, inputs):
     inputs.merge({path:digest for path,digest in receipt.items() if not Path(path).is_relative_to(generated)},'graph_context')
     binding = resolve(graph_path.parent, graph['bindings']) if graph and graph.get('bindings') else None
     baseline = resolve(graph_path.parent, graph['base_gil']) if graph and graph.get('base_gil') else None
-    return project, graphs, binding, baseline, bool(job.get('native') or job.get('level') or 'storage' in job)
+    from platform_profiles import selection
+    from platform_version import DEFAULT_VERSION
+
+    targets = []
+    if graph and 'platform_version' in graph:
+        targets.append(graph['platform_version'])
+    if 'level' in job:
+        level = configuration(resolve(job_path.parent, job['level']['spec']))
+        scene = job.get('scene', {})
+        default = DEFAULT_VERSION
+        if scene and scene.get('into_level', True):
+            layout = configuration(resolve(job_path.parent, scene['spec']))
+            default = layout.get('version', DEFAULT_VERSION)
+            targets.append(default)
+        targets.append(level.get('platform_version', default))
+    for version in targets:
+        selection(version)
+    if len(set(targets)) > 1:
+        raise ValueError('关卡、布局与节点图指定的平台版本不一致。')
+    target = targets[0] if targets else None
+    return project, graphs, binding, baseline, bool(job.get('native') or job.get('level') or 'storage' in job), target

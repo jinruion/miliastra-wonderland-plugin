@@ -127,6 +127,32 @@
 | `level.settle_by` | `player` 或 `team`，按个人或队伍结算。写了 `teams` 时默认 `team`。 |
 | `level.start_hour`、`level.minutes_per_second` | 开局几点，每秒过几分钟。 |
 
+## 模拟玩家请求
+
+用 `python scripts/qianxing.py game play level.gil --players 2 --simulation players.json` 运行本地回包，或把以下对象传给 MCP 的 `simulate.simulation`。仅用虚构玩家，勿填写真实凭证。每次试玩单独维护好友、通知队列、频率窗口和存档快照，结束后丢弃。
+
+```json
+{
+  "schema": 1,
+  "players": {
+    "1": {"nickname": "甲", "friends": [2], "allow_upload": true},
+    "2": {"nickname": "乙", "saved": true}
+  },
+  "notifications": {"42": {"structure": 1077936133, "capacity": 2}},
+  "faults": {"慢请求": "timeout", "失败请求": "failure"},
+  "notification_sizes": {"超限测试": 1001},
+  "statuses": {
+    "101": {"kind": "lock"},
+    "102": {"kind": "sit", "socket_m": [0, 1, 0]},
+    "103": {"kind": "move", "position_m": [4, 0, 0], "speed_mps": 2, "radius_m": 0.1}
+  }
+}
+```
+
+按实际工程替换配置编号、结构体和状态 ID。默认没有好友，上传权限关闭。玩家可带 `mirror` 对象，字段须对应已启用的镜像模板。通知大小由调用者按请求名提供，未提供时无法核对实际编码大小。模拟数据无法替代[通知绑定和镜像模板](../gil/dynamic-nodes.md)。模型参数支持本地写后读回，未验证实际外观。
+
+查看 `plays[].simulated_replies`，或在路线 `expect` 中按 `replies` 核对请求名与回包码。用 `{"leave":true}` 模拟离场，最后一人离场的保底结算与主动胜负分开记录。离线限频按本次模拟中同类请求共享窗口，实际跨房间行为仍需联机验证。
+
 ## 镜头
 
 `cameras` 的每一项写 `key` 和 `mode`，其余不写时按编辑器新建这种镜头的数值：

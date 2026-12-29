@@ -34,6 +34,17 @@ def verify_resources(index, bodies):
             if number > len(lines) or phrase not in lines[number - 1].replace('_', ''):
                 raise ValueError(f'{ident} model rule changed at line {number}')
 
+    from person_actions import TABLE, FACTS, extract
+    if index['profiles'][DEFAULT_VERSION].get('rules', {}).get('person_model'):
+        import json
+        source = index['documents'][TABLE]['versions'][DEFAULT_VERSION]
+        raw = FACTS.read_bytes()
+        facts = json.loads(raw)
+        if (TABLE not in bodies or facts != extract(bodies[TABLE])
+                or facts['source_sha256'] != source['source_sha256']
+                or sha256(raw).hexdigest() != source['actions_sha256']):
+            raise ValueError('Recheck person preset states and cycle times')
+
     table = index['character_ids'][DEFAULT_VERSION]
     expected = index['documents'][CHARACTER_TABLE]['versions'][DEFAULT_VERSION]['source_sha256']
     rows = []

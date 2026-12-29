@@ -2,6 +2,14 @@
 
 维护对象包括平台资料索引、插件自有规则说明、Lua API 符号与已有样本支持的格式。先确认版本、模式及证据类型。资料版本未知时保留空值。 [来源判断](../../references/platform/knowledge-reliability.md)
 
+## 独立样本与资料复查
+
+运行 `python -B scripts/sample_level73.py build 新目录` 创建 7.3 测试关卡、Graph Code 和本地报告。样本设置 16 名玩家、30 个阵营和各 30 个出生点与复苏点。进场时只校验凭证节点的列表并打印固定文案。首次生成沿用有样本依据的国际服构建记录。
+
+在国服 Windows 编辑器中导入这份独立样本，另存到新文件，再运行 `python -B scripts/sample_level73.py audit 另存.gil`。审计核对构建记录、图、挂载、阵营和点位。原样复制或仅改版本字段无法通过。通过仅说明另存后的结构与预期一致，实际多人进关、权限、通知和搭乘平台要分别记录。不要上传带有账号或工程信息的原始文件。
+
+用 `python -B scripts/media_review.py` 查看目录差异，`--sources` 列出五份公开 JSON 的来源和指纹，`--verify 目录` 按这些文件名重新比较本地副本。无需图片或音频文件。人物动作的 437 条表格记录由 `check_resource_sources.py` 对照固定版本的奇匠学院镜像复核。
+
 ## 每周和发版前的核对
 
 `python -B scripts/qianxing.py knowledge coverage` 离线列出资料、Lua、节点、存档样本的覆盖范围和待核实编号。节点分母为原生底表中的全部类型，包括没有开放给 Graph Code 的类型。完整匹配只说明文档中的值端口与底表相符。

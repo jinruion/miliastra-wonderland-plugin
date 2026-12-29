@@ -9,6 +9,7 @@ from level_inventory import container, fields, unique, vals
 from miliastra.native.core import get
 from miliastra.native.section_views import CONTROL
 from miliastra.play.book import RAW
+from platform_limits import OUTLINE_CHARACTERS
 
 CANVASES = {'pc-16-9': (1600, 900), 'mobile-16-9': (1280, 720)}
 # The detail a control part holds tells its kind.
@@ -45,6 +46,29 @@ def _number(value):
 
 def whole(b, n, default=0):
     return get(b, n, 0, default)
+
+
+def text_settings(t):
+    text = get(get(t, 510, default=b''), 501, default=b'').decode('utf-8', 'replace')
+    return {'text': text, 'enableOutline': whole(t, 506) != 1}
+
+
+def outlined_text(data):
+    """Inspect saved text boxes, including unmounted templates, without running Lua."""
+    checked, issues = 0, []
+    for guid, raw in ui_records(data).items():
+        held = details(raw)
+        if 75 not in held or 81 in held:
+            continue
+        settings = text_settings(held[75])
+        checked += 1
+        count = len(settings['text'])
+        if settings['enableOutline'] and count > OUTLINE_CHARACTERS:
+            issues.append({'code': 'text_outline.length', 'control_guid': guid, 'actual': count,
+                           'maximum': OUTLINE_CHARACTERS,
+                           'message': f'控件 {guid} 开启描边时有 {count} 个字，超过 {OUTLINE_CHARACTERS}。请关闭描边或拆分文本。'})
+    return {'status': 'failed' if issues else 'passed' if checked else 'not_applicable',
+            'scope': 'saved_textboxes', 'checked': checked, 'issues': issues}
 
 
 def real(b, n, default=0.0):
@@ -88,9 +112,9 @@ def control(records, guid, device='pc', seen=None):
                 spec[field] = True
     elif kind == 'textbox':
         t = held[75]
-        spec.update(text=get(get(t, 510, default=b''), 501, default=b'').decode('utf-8', 'replace'), fontSize=whole(t, 512, 20) or 20,
+        spec.update(**text_settings(t), fontSize=whole(t, 512, 20) or 20,
                     minimumFontSize=whole(t, 513, 10) or 10, adaptiveFontSize=bool(whole(t, 502)), fontColor=whole(t, 504, 0xFFFFFFFF),
-                    bgColor=whole(t, 505), enableOutline=whole(t, 506) != 1, outlineColor=whole(t, 507, 0xFF000000),
+                    bgColor=whole(t, 505), outlineColor=whole(t, 507, 0xFF000000),
                     horizontalAlignment=ALIGN.get(whole(t, 508), 'Left'), verticalAlignment=VALIGN.get(whole(t, 509), 'Top'))
     elif kind == 'image':
         slot, look = held.get(84, b''), held.get(85, b'')

@@ -945,6 +945,7 @@ def main(argv=None):
     trying.add_argument('level', help='关卡 GIL，或者 build、update 的输出目录')
     trying.add_argument('--goals', help='怎样算赢和输的 JSON，默认用游戏描述里的 goals')
     trying.add_argument('--routes', help='要走的路线 JSON，默认用游戏描述里的 routes')
+    trying.add_argument('--simulation', help='离线试玩的玩家资料、通知模板、请求故障和状态效果 JSON')
     trying.add_argument('--players', type=int, help='几个人玩，默认按关卡要求的最少人数')
     trying.add_argument('--seconds', type=float, default=900, help='每一遍最多玩多久（关卡里的秒数）')
     trying.add_argument('--budget', type=float, default=45, help='一共最多花多久（秒）')
@@ -956,12 +957,14 @@ def main(argv=None):
     if args.operation == 'play' and args.open:
         from game_play import open_page
 
+        if args.simulation:
+            raise ValueError('--simulation 用于自动试玩和路线，不能与 --open 同用')
         return open_page(args.level, port=args.port, browser=not args.no_browser)
     if args.operation == 'play':
         from game_play import play
 
-        report = play(args.level, args.out, goals=args.goals, routes=args.routes, seconds=args.seconds, budget=args.budget, players=args.players)
-        return {key: report[key] for key in ('status', 'error', 'level', 'found', 'plays', 'nodes', 'left_out') if key in report}
+        report = play(args.level, args.out, goals=args.goals, routes=args.routes, seconds=args.seconds, budget=args.budget, players=args.players, simulation=args.simulation)
+        return {key: report[key] for key in ('status', 'error', 'level', 'found', 'plays', 'nodes', 'left_out', 'simulation') if key in report}
     if args.operation == 'feedback':
         from miliastra.client.feedback import review
         return review(args.folder, args.recording, args.out, compare=args.compare)

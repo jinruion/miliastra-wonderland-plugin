@@ -186,7 +186,7 @@ def server(bridge):
         limit: Annotated[int, Field(description='最多返回的资源数，范围 1 到 100。')] = 20,
         catalogue: Annotated[str | None, Field(description='补充查询的本地资源目录 JSON 路径。')] = None,
         catalogue_sha256: Annotated[str | None, Field(description='catalogue 文件的 SHA-256 校验值。')] = None,
-        resource_type: Annotated[str | None, Field(description='资源类型，例如 model、sound、effect、ui_effect、icon 或 image。')] = None,
+        resource_type: Annotated[str | None, Field(description='资源类型，例如 model、sound、effect、ui_effect、icon、image 或 person_action（按体型和动作查循环时长）。')] = None,
     ) -> dict[str, Any]:
         """按目标版本查询模型、角色、模板、音效或特效。不指定类型时跨类别检索，省略模式时沿用工程设置。"""
         return await call('resources_lookup',ctx,version=version,query=query,mode=mode,limit=limit,
@@ -197,9 +197,10 @@ def server(bridge):
         ctx: Context,
         sha256: OptionalInputChecksum = None,
         terrain_id: Annotated[StrictInt | None, Field(description='另读这块地形的栅格。')] = None,
+        scene_evidence: Annotated[dict[str, Any] | None, Field(description='GIL 场景诊断。空对象请求静态检查，或附 schema、input_sha256、models、loads、routes 核对模型、负载和路线。')] = None,
     ) -> dict[str, Any]:
         """查关卡：一次读出结构、节点图与挂载、对象和变量、场景布局和客户端绑定。"""
-        return await call('level_inspect',ctx,input=input,sha256=sha256,terrain_id=terrain_id)
+        return await call('level_inspect',ctx,input=input,sha256=sha256,terrain_id=terrain_id,scene_evidence=scene_evidence)
 
     @app.tool(structured_output=True, annotations=PROJECT_CODE)
     async def scene_preview(
@@ -308,6 +309,7 @@ def server(bridge):
     async def native_audit(
         input: Annotated[str, Field(description='待审计的原生文件路径。')],
         ctx: Context,
+        platform_version: Annotated[str | None, Field(description='核对节点适用版本，GIL 默认读存档版本，GIA 可指定目标版本。')] = None,
         sha256: OptionalInputChecksum = None,
     ) -> dict[str, Any]:
         """只读审计原生文件中的类型和引用，返回检查结果。
@@ -315,7 +317,7 @@ def server(bridge):
         advisories 列出不影响 status 的提示：未声明或未使用的图变量、只发不收的信号、
         未调用或循环调用的复合节点等；limits 给出编辑器上限余量。
         """
-        return await call('native_audit',ctx,input=input,sha256=sha256)
+        return await call('native_audit',ctx,input=input,sha256=sha256,platform_version=platform_version)
     @app.tool(structured_output=True, annotations=READ_ONLY)
     async def project_inspect(
         input: Annotated[str, Field(description='待查看的 GIL、GIA 或工程索引配置。')],
@@ -441,6 +443,7 @@ def server(bridge):
         recording: Annotated[str | None, Field(description='试玩页保存的反馈文件，用 preview=true 和原版 level/manifest.json 作 spec 重放。')] = None,
         recording_sha256: Annotated[str | None, Field(description='recording 文件的 SHA-256，提供记录时必填。')] = None,
         compare: Annotated[bool, Field(description='默认在原版复现。对照时 spec 用新版 level/manifest.json，只接受紧邻上一版的操作。')] = False,
+        simulation: Annotated[dict[str, Any] | None, Field(description='成品 GIL 离线试玩的虚构玩家、权限及服务回包数据。不要传真实凭证。')] = None,
         routes: Annotated[dict[str, Any] | None, Field(description='自动试玩成品 GIL 时一起走的具名路线：每条写 players 和 steps，步骤用 to、walk、wait、press、reconnect 和 expect，可加 faults 模拟消息丢失、重复或延迟。')] = None,
     ) -> Annotated[types.CallToolResult, dict[str, Any]]:
         """自动试玩关卡 GIL，报告走不到的结局、出错的节点和没有运行的图。给 routes 时同时走这些路线。也可检查 Lua 启动或按场景配置运行联合模拟。preview=true 时按预览配置绘制界面。联合模拟可用 screen 取画面，tap 点画面，expect 核对已绘制的文字，restart_client 重开客户端。截图本身不算通过。
@@ -448,7 +451,7 @@ def server(bridge):
         先展示附带的图，再说明检查结果或失败原因和下一步。失败时也可能附图，是否通过看 status。
         """
         response = await call('simulate', ctx, spec=spec, sha256=sha256, output=output, preview=preview,
-                              mapping=mapping, recording=recording, recording_sha256=recording_sha256, compare=compare, routes=routes)
+                              mapping=mapping, recording=recording, recording_sha256=recording_sha256, compare=compare, routes=routes, simulation=simulation)
         summary = None
         if routes is not None and 'routes' in response.get('result', {}):
             walked = response['result']['routes']

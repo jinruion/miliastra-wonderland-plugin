@@ -258,6 +258,13 @@ def check(
                 report['status'] = 'failed'
             elif templates['status'] == 'not_checked' and report['status'] != 'failed':
                 report['status'] = 'not_checked'
+    if kind == 'gil' and mapping is None:
+        from miliastra.client.ui_tree import outlined_text
+
+        report['text_outline'] = outlined_text(raw)
+        report['checks']['text_outline'] = report['text_outline']['status']
+        if report['checks']['text_outline'] == 'failed':
+            report['status'] = 'failed'
     if bodies:
         next_steps = []
         if kind == 'gil' and mapping is None and len(bodies) > 1:

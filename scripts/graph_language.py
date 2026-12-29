@@ -10,13 +10,14 @@ TYPES = {
     'Snapshot': '自定义变量快照', 'Enum': '枚举',
 }
 CATEGORIES = {'Execution': '执行节点', 'Query': '查询节点', 'Arithmetic': '运算节点', 'Trigger': '事件节点', 'Control': '流程控制节点'}
-# The graphs a lookup answers for. Nodes of the other kinds share these names and are found by the graph that uses them.
-LISTED = {'server': {'server'}, 'client': {'filter', 'skill'}}
+# Identical spellings in separate creation palettes can have different IDs and ports.
+LISTED = {'server': {'server'}, 'client': {'filter', 'skill', 'control_skill',
+                                           'creation_decision', 'creation_skill', 'creation_status'}}
 RETURNS = {200000, 200122}      # Graph Code writes these as `return`.
 # Signals and structures take their further ports from a declaration, which the code names here.
 DECLARED = {300000: '信号名', 300001: '信号名', 300002: '结构体名', 300003: '结构体名', 300004: '结构体名'}
 # Written by the name of a signal or structure, or not writable yet because no sample shows what they are bound to.
-UNLISTED = {300005, 200124, 200160, 200161, 833}
+UNLISTED = {300005, 200124, 200160, 200161, 200236, 200237, 833}
 
 
 def identifier(text):

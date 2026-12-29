@@ -42,7 +42,7 @@ def category_id(raw):
     return get(get(raw, 1, default=b''), 2, 0)
 
 
-def add_graph(data, code, replaces=None, names=None, category=None, number=None):
+def add_graph(data, code, replaces=None, names=None, category=None, number=None, *, platform_version=None):
     """The level with one more graph, or with the graph REPLACES written anew: (level, report). The code's first lines give its name and kind."""
     head = heading_of(code)
     kind = category_of(head, category)
@@ -61,7 +61,7 @@ def add_graph(data, code, replaces=None, names=None, category=None, number=None)
     locator = integer(1, 10000) + integer(2, stored) + integer(3, 21001) + integer(5, ident)
     record = msg(1, locator) + text(2, name) + (integer(100, 1) if client else b'')
     record = {'kind': 'ordinary', 'id': ident, 'name': name, 'raw': record, 'nodes': {}}
-    raw, report = edit(record, code, Words(contents, names), new=True)
+    raw, report = edit(record, code, Words(contents, names), new=True, platform_version=platform_version)
     _, root = container(data)
     rows = fields(unique(root, 10, default=b''))
     if replaces:

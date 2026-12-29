@@ -515,6 +515,10 @@ def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, cat
     if not isinstance(query, str) or type(limit) not in (int, type(None)) or limit is not None and limit < 1:
         raise ValueError('Resource search requires a string and a positive limit')
     result = catalogue(version, catalogues, include_model_candidates=resource_type in (None, 'model'))
+    if resource_type == 'person_action' and version == '7.3':
+        from person_actions import resources
+        result['resources'].extend(resources(result['inputs']))
+        result['scope'] = 'person_model_presets'
     media = ('sound', 'effect', 'image')
     existing = {(row['type'], row['id']): row for row in result['resources']}
     for kind, lookup in (('icon', component_icons), ('ui_effect', ui_effects)):
@@ -545,6 +549,9 @@ def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, cat
                         and known['evidence'] == 'third_party_editor_observation'):
                     known['identity_evidence'] = row['identity_evidence']
         result['scope'] = 'resource_metadata_and_editor_observations'
+    if version == '7.3' and resource_type in (None, 'image', 'effect', 'ui_effect'):
+        from media_review import enrich
+        enrich(result['resources'], resource_type, result['inputs'])
     normalized = normalize('NFKC', query).casefold().strip()
     terms = normalized.split()
     exact_id = re.fullmatch(r'[0-9]+', normalized) is not None
@@ -572,7 +579,7 @@ def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, cat
     from collections import Counter
     result['matches_by_type'] = dict(Counter(row['type'] for row in matches))
     result['matches_by_source_version'] = coverage
-    if resource_type == 'sound' and version == '7.3':
+    if resource_type in ('sound', 'image', 'effect', 'ui_effect') and version == '7.3':
         result['matched_identities_73'] = sum('identity_evidence' in row for row in matches)
     if resource_type in ('model', 'effect') and version == '7.3':
         _, _, documents, _ = selection(version)

@@ -722,6 +722,9 @@ def main(argv=None):
     preview_command.add_argument('input')
     preview_command.add_argument('--before')
     preview_command.add_argument('--out', required=True)
+    diagnostics = commands.add_parser('diagnose', help='检查现有 GIL 的模型、碰撞、路线和负载记录')
+    diagnostics.add_argument('input')
+    diagnostics.add_argument('--evidence', help='绑定当前关卡摘要的路线、实测模型和负载记录 JSON')
     pixel_command = commands.add_parser('pixel-art')
     pixel_command.add_argument('image')
     pixel_command.add_argument('--out', required=True)
@@ -797,6 +800,9 @@ def main(argv=None):
     elif args.operation == 'regions':
         from miliastra.native.scene_load import replay
         result = replay(args.input, args.frames, args.out)
+    elif args.operation == 'diagnose':
+        from miliastra.native.scene_diagnostics import diagnose
+        result = diagnose(args.input, args.evidence)
     elif args.operation == 'unpack':
         result = unpack(args.input, args.out, args.template_id)
     elif args.operation == 'catalogue':

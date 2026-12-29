@@ -21,7 +21,7 @@ OPERATIONS={'doctor':(), 'capabilities':(), 'docs_search':('query',),'api_lookup
             'produce':('spec','sha256','output'),'native_apply':('input','sha256','plan','plan_sha256','output')}
 
 READ_FILE_OPERATIONS={
-    'level_inspect':('sha256','terrain_id'),'native_audit':('sha256',),
+    'level_inspect':('sha256','terrain_id','scene_evidence'),'native_audit':('sha256','platform_version'),
     'project_inspect':('sha256','selector','transitive','scope','summary','query','kind','limit','near_m','radius_m'),
     'native_diff':('sha256','other_sha256','allowed_top_level_fields','scope'),
     'client_check':('sha256','contract','contract_sha256','mapping','check_api','check_types','source_map','source_map_sha256'),
@@ -38,7 +38,7 @@ OPTIONAL_FIELDS={**READ_FILE_OPERATIONS,
                  'doctor':('file_tools','interactive'),
                  'create_game':('screen_lua','input','sha256'),
                  'docs_search':('version',),'api_lookup':('version',),'native_plan':('patch','spec','spec_sha256','summary'),'produce':('summary',),
-                 'simulate':('preview','mapping','recording','recording_sha256','compare','routes'), 'asset_generate':('template_index','preview'),
+                 'simulate':('preview','mapping','recording','recording_sha256','compare','routes','simulation'), 'asset_generate':('template_index','preview'),
                  'nodes_lookup':('version','query','scope','limit'),'verify':('rebuild','portable','trusted_inputs_sha256','artifacts_only')}
 BUILTIN_OPERATIONS = ('doctor', 'capabilities', 'docs_search', 'api_lookup', 'nodes_lookup', 'resources_lookup')
 TIMEOUT_SETTINGS = {
@@ -241,7 +241,16 @@ class Bridge:
         if 'catalogue_sha256' in args and 'catalogue' not in args:raise ValueError('Catalogue path required')
         if 'before_sha256' in args and 'before' not in args:raise ValueError('Before path required')
         if 'preview' in args and type(args['preview']) is not bool:raise ValueError('preview must be a boolean')
+        for field in ('scene_evidence', 'simulation'):
+            if field in args and (not isinstance(args[field], dict)
+                                  or len(json.dumps(args[field], ensure_ascii=False, allow_nan=False).encode()) > 256 * 1024):
+                raise ValueError(f'{field} 需要不超过 256 KiB 的 JSON 对象。')
+        if 'scene_evidence' in args and Path(args['input']).suffix.lower() != '.gil':
+            raise ValueError('场景诊断需要 GIL 关卡。')
         if operation == 'simulate':
+            if 'simulation' in args and (Path(args['spec']).suffix.lower() != '.gil' or args.get('preview')
+                                         or 'mapping' in args or 'recording' in args or args.get('compare')):
+                raise ValueError('离线模拟数据仅用于成品 GIL 自动试玩。')
             if 'routes' in args:
                 if (Path(args['spec']).suffix.lower() != '.gil' or args.get('preview')
                         or 'mapping' in args or 'recording' in args or args.get('compare')):

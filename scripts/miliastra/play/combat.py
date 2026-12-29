@@ -78,7 +78,7 @@ class Combat:
         return max(1.0, self.stat(unit, 'health'))
 
     def speed(self, unit, usual):
-        if any(self.has(unit, name) for name in ('rooted', 'no_movement', 'struggling')):
+        if self.world.states.locked(unit) or any(self.has(unit, name) for name in ('rooted', 'no_movement', 'struggling')):
             return 0.0
         return usual * (1 + max(-100, min(40, self.total(unit, 'speed_percent'))) / 100)
 
@@ -152,6 +152,8 @@ class Combat:
         if values:
             mine.values.update(values)
         self._shields(mine, row, fresh or layers)
+        if fresh:
+            w.states.bind(unit, mine)
         self._wait(unit, mine)
         self._health_moves(unit, old)
         w.emit(unit, STATUS_CHANGED, unit, unit.guid, ident, source, lasts is None, mine.left(w.now), mine.count, before, mine.slot)
@@ -194,6 +196,7 @@ class Combat:
         before = before or status.count
         outs = unit, unit.guid, status.id, status.source, all(end is None for end in status.layers) and why != RAN_OUT, status.left(self.world.now)
         unit.statuses.remove(status)
+        self.world.states.unbind(unit, status)
         if status.tick:
             status.tick.cancel()
         self.world.emit(unit, STATUS_CHANGED, *outs, 0, before, status.slot)
@@ -311,6 +314,7 @@ class Combat:
         if unit.down:
             return
         unit.health, unit.down = 0.0, True
+        self.world.states.interrupt(unit)
         w.falls += 1
         for owner in list(w.units.values()):
             self.forget(owner, unit)

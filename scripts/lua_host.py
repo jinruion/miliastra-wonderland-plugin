@@ -203,8 +203,8 @@ class LuaHost:
     def fire(self, path, family, event, data=None):
         self.request('fire', path=path, family=family, event=event, data=data or {})
 
-    def receive(self, name, params):
-        self.request('receive', name=name, params=params)
+    def receive(self, name, params, types=()):
+        self.request('receive', name=name, params=params, types=types)
 
     def sync_variables(self, rows, notify):
         self.request('variables', rows=rows, notify=notify)

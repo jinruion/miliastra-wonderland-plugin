@@ -2,11 +2,12 @@
 from authoring_io import schema
 
 FIELDS={
+ 'person_model':('body','action','settings'),
  'level_capacity':('players','factions','spawn_points','revive_points'),
- 'text_outline':('control','outline','characters'),
+ 'text_outline':('control','outline','characters','text'),
  'player_notification':('members',),
  'mirror_archive':('enabled_templates','initializes_on_enter','published_change')}
-SOURCES={'level_capacity':['mhn9vpia00qc'],
+SOURCES={'person_model':['mhbfkcr7jrp2','mhtz0294z98y'],'level_capacity':['mhn9vpia00qc'],
  'text_outline':['mhnltrr3g966','mhen7r0djxkg','mhv38jig94kk'],
  'player_notification':['mhb4giryqciu'],'mirror_archive':['mhsqkq95pkk2']}
 CAPACITY={'players':'level_players','factions':'level_factions',
@@ -23,7 +24,10 @@ def check(obj,mode,limits):
         if message and passed is False:row['message']=message
         rows.append(row)
     def count(v):return v is None or (type(v)is int and v>=0)
-    if kind=='level_capacity':
+    if kind=='person_model':
+        from person_actions import check_person
+        check_person(obj,emit)
+    elif kind=='level_capacity':
         if not all(count(obj[k])for k in CAPACITY):raise ValueError('Level capacity values must be null or nonnegative integers')
         for key,limit_key in CAPACITY.items():
             value=obj[key]
@@ -37,10 +41,17 @@ def check(obj,mode,limits):
     elif kind=='text_outline':
         if obj['control']not in('text_box','popup','text_view'):raise ValueError('Unknown text control')
         if type(obj['outline'])is not bool:raise ValueError('Boolean outline flag required')
-        if type(obj['characters'])is not int or obj['characters']<0:raise ValueError('Nonnegative character count required')
-        fits=not obj['outline'] or obj['characters']<=OUTLINE_CHARACTERS
-        emit('length',fits,{'control':obj['control'],'outline':obj['outline'],'actual':obj['characters'],'maximum_with_outline':OUTLINE_CHARACTERS},
-             f'开启描边时超过 {OUTLINE_CHARACTERS} 个字无法正常显示，当前为 {obj["characters"]} 个字。请关闭描边或拆分文本。')
+        if 'text' in obj and not isinstance(obj['text'], str):
+            raise ValueError('text 应为字符串')
+        actual = len(obj['text']) if 'text' in obj else obj.get('characters')
+        declared = obj.get('characters', actual)
+        if type(declared) is not int or declared < 0:
+            raise ValueError('Nonnegative character count required')
+        if declared != actual:
+            raise ValueError('characters 与实际 text 字数不一致')
+        fits=not obj['outline'] or actual<=OUTLINE_CHARACTERS
+        emit('length',fits,{'control':obj['control'],'outline':obj['outline'],'actual':actual,'maximum_with_outline':OUTLINE_CHARACTERS},
+             f'开启描边时超过 {OUTLINE_CHARACTERS} 个字无法正常显示，当前为 {actual} 个字。请关闭描边或拆分文本。')
     elif kind=='player_notification':
         members=obj['members']
         if not isinstance(members,list)or not members:raise ValueError('Notification members required')

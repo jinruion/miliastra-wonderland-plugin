@@ -295,7 +295,7 @@ def check(raw, wanted, pins, words):
         raise Mismatch('复合节点的端口接线写出后和代码不一致。')
 
 
-def edit(record, code, words, *, new=False):
+def edit(record, code, words, *, new=False, platform_version=None):
     """The stored graph with the edited text put into it, and what changed: (raw graph, report)."""
     raw = record['raw']
     old_code, writer = write(record, words)
@@ -328,6 +328,14 @@ def edit(record, code, words, *, new=False):
     added = [ident for ident in after if ident not in stored]
     changed = [ident for ident, node in after.items()
                if ident not in stored or changed_pins(before[ident], node) != set()]
+    from platform_version import node_version_error
+    saved = words.contents.get('platform_version')
+    if platform_version and saved and saved != platform_version:
+        raise SourceError('指定的 platform_version 与关卡记录的版本不一致。', code='node.platform_version')
+    for ident in changed:
+        error = node_version_error(after[ident].row['id'], saved or platform_version)
+        if error:
+            raise SourceError(error, code='node.platform_version')
     try:
         bind(words.contents, after, changed)
     except ValueError as exc:

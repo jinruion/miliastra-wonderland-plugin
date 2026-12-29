@@ -137,6 +137,11 @@ def node_diff(before, after):
 
 def report():
     """Offline coverage, with the actual unresolved IDs, independent of network checks."""
+    from graph_language import library
+    from node_table import nodes
+    from person_actions import presets
+    from media_review import summary as media_summary
+
     index, official = read_json(CATALOGUE), read_json(OFFICIAL_INDEX)
     documents = index['documents']
     expected = {key: row['title'] for key, row in documents.items() if DEFAULT_VERSION in row['versions']}
@@ -165,7 +170,10 @@ def report():
     return {
         'schema': 1, 'version': DEFAULT_VERSION, 'scope': 'static', 'documents': len(expected),
         'official_ids_and_titles': len(official['documents']), 'documents_by_source': sources,
-        'nodes': coverage(review),
+        'nodes': {**coverage(review), 'graph_code': len(library()),
+                  'query_only': sorted(set(nodes()) - {row['id'] for row in library()})},
+        'person_actions': sum(1 for _ in presets()),
+        'media_review': media_summary(),
         'resource_evidence': {
             'sound_ids_7_3': media['sound']['verified_identity_count'],
             'icon_ids_7_3': len({row['id'] for row in media['icon']['rows']}),
