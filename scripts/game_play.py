@@ -63,6 +63,10 @@ def trial(level: Path, goals: Any = None, routes: Any = None, *, base: Path | No
             walked(report, raw, routes)
     except Exception as exc:
         report = {'plays': [], 'endings': {}, 'problems': [], 'error': f'{type(exc).__name__}: {exc}'}
+    from verification import validation
+    failed = 'error' in report or any(p['level'] == 'error' for p in report.get('problems', []))
+    report['validation'] = validation(report, digest=report.get('level_sha256'),
+                                      native='failed' if failed else 'passed' if report.get('plays') else None)
     write_json(level.with_name(REPORT), report)
     return brief(report)
 
@@ -152,7 +156,9 @@ def play(path: str | Path, out: str | Path | None = None, *, goals: str | Path |
     if ways:
         walked(report, raw, ways)
     errors = [row['text'] for row in report['problems'] if row['level'] == 'error']
+    from verification import validation
     report = {'kind': 'game_play', 'status': 'failed' if errors else 'passed', 'level': str(path), 'found': told(report), **report}
+    report['validation'] = validation(report, digest=report.get('level_sha256'), native=report['status'])
     if errors:
         report['error'] = errors[0]
     if out:

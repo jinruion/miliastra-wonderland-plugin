@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- 查询沿用工程版本、模式和资源目录。CLI 和 MCP 支持跨类型搜索，节点会标明是否有编译签名。平台限制、插件预算和验证结果可分别查看。[工程设置](references/platform/platform-profiles.md)
+- 离线测试、网页试玩和原生玩法模拟共用点击命中规则。交付时核对试玩用例和最终关卡，避免遮挡按钮或旧用例造成误判。
+
 - 平台文档、Lua、节点和资源默认查 7.3。补齐 182 篇离线说明，按 7.3 资料核对旧条目、角色编号和节点容量。指定旧版仍可回查，旧资源注明实际来源。[版本与依据](references/platform/platform-profiles.md)
 - 新建关卡默认使用 7.3 国际服 Windows 样本的版本字段，续改已有存档保留原字段。[核对范围](references/gil/native-authoring.md)
 

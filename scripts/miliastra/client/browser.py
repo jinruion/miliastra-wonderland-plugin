@@ -161,6 +161,9 @@ def build_page(level, version):
     if (report.get('status') != 'passed' or report.get('gil_binding', {}).get('sha256') != digest
             or report['checks']['assertions']['status'] != 'passed' or play['gil']['sha256'] != digest):
         raise ValueError('缺少本次成品的交互证据')
+    from verification import replay_digest
+    if report.get('replay_sha256') != replay_digest(play):
+        raise ValueError('试玩页与通过检查的脚本或用例不一致')
     bundle = _game(level, play, digest, read_json(results / 'project.json'))
     assets = _runtime()
     preview = results / 'preview.png'

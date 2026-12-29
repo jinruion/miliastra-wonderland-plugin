@@ -28,7 +28,7 @@ SERVER_PALETTES = (1, 12)
 FIXED = {200000: ['filter'], 200122: ['filter'], 200042: ['skill', 'creation_skill', 'control_skill'],
          200126: ['creation_status', 'creation_decision']}
 # Server nodes that game 7.3 added after the palettes above were read (7.2). Each has an official 7.3 entry.
-ADDED = {863, 864, *range(4547, 4552), *range(4553, 4562)}
+from platform_version import SERVER_ADDED_73 as ADDED
 CATEGORY = {'Execution': '执行节点', 'Trigger': '事件节点', 'Control': '流程控制节点', 'Query': '查询节点',
             'Arithmetic': '运算节点'}
 CLIENT_TYPES = {1: 'Ety', 2: 'L<Ety>', 3: 'Int', 4: 'L<Int>', 5: 'Bol', 6: 'L<Bol>', 7: 'Flt', 8: 'L<Flt>',

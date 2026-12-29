@@ -37,9 +37,11 @@ def verify_resources(index, bodies):
 
     limits = index['profiles'][DEFAULT_VERSION]['limits']
     lines = bodies[EDITOR_LIMITS].strip().splitlines()
-    for key, (number, label) in LIMIT_ROWS.items():
+    from platform_limits import EDITOR_ROWS
+    rows_to_check = {**LIMIT_ROWS, **EDITOR_ROWS}
+    for key, (number, label, *extra) in rows_to_check.items():
         cells = [cell.strip() for cell in lines[number - 1].split('|')] if number <= len(lines) else []
         if (len(cells) < 4 or cells[1] != label or not cells[2].isdecimal()
-                or int(cells[2]) != limits.get(key)):
+                or int(cells[2]) != (extra[0] if extra else limits.get(key))):
             raise ValueError(f'{EDITOR_LIMITS} line {number} differs for {key}')
-    return {'character_ids': len(rows), 'editor_limits': len(LIMIT_ROWS)}
+    return {'character_ids': len(rows), 'editor_limits': len(rows_to_check)}

@@ -298,6 +298,42 @@ def catalogue(version=DEFAULT_VERSION, extensions=(), *, include_model_candidate
                      'documented_characters_and_explicit_resource_metadata'),'complete_platform_catalogue':False,'host':'not_checked'}
 
 
+def stage_catalogues(version, base, names, out):
+    """Keep verified resource sources resolvable after moving or rebuilding a game."""
+    from authoring_io import write_json
+
+    paths = [resolve(base, p) for p in names]
+    inputs = catalogue(version, paths)['inputs']
+    folder = out / 'catalogues'
+    folder.mkdir()
+    relative = []
+    for index, path in enumerate(paths):
+        raw = path.read_bytes()
+        if sha(raw) != inputs[str(path)]:
+            raise ValueError('制作期间资源目录已更改')
+        data = json.loads(raw.decode('utf-8-sig'))
+        for row in data['resources']:
+            for key in ('source', 'dimensions_source'):
+                if key not in row:
+                    continue
+                reference = row[key]
+                source = resolve(path.parent, reference['path'])
+                digest = reference['sha256']
+                if inputs.get(str(source)) != digest:
+                    raise ValueError('未核对的资源来源')
+                dest = folder / digest
+                if not dest.exists():
+                    body = source.read_bytes()
+                    if sha(body) != digest:
+                        raise ValueError('制作期间资源来源已更改')
+                    dest.write_bytes(body)
+                reference['path'] = dest.name
+        local = folder / f'{index}.json'
+        write_json(local, data)
+        relative.append(local.relative_to(out).as_posix())
+    return relative
+
+
 def check(path):
     path=Path(path).resolve();spec=read_json(path)
     schema(spec,('schema','version','mode','catalogues','uses','check_client'),('version','mode','uses'))
@@ -372,16 +408,18 @@ def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, cat
         raise ValueError('Resource search mode must be classic or beyond')
     if not isinstance(query, str) or type(limit) not in (int, type(None)) or limit is not None and limit < 1:
         raise ValueError('Resource search requires a string and a positive limit')
-    result = catalogue(version, catalogues, include_model_candidates=resource_type == 'model')
-    media = resource_type in ('sound', 'effect', 'image')
-    if media:
-        existing = {(row['type'], row['id']): row for row in result['resources']}
-        observations = media_observations(version, resource_type, result['inputs'])
+    result = catalogue(version, catalogues, include_model_candidates=resource_type in (None, 'model'))
+    media = ('sound', 'effect', 'image')
+    existing = {(row['type'], row['id']): row for row in result['resources']}
+    for kind in media:
+        if resource_type not in (None, kind):
+            continue
+        observations = media_observations(version, kind, result['inputs'])
         for row in observations:
             if (row['type'], row['id']) not in existing:
                 existing[row['type'], row['id']] = row
                 result['resources'].append(row)
-        for row in two_d_index(version, resource_type, result['inputs']):
+        for row in two_d_index(version, kind, result['inputs']):
             known = existing.get((row['type'], row['id']))
             if known is None:
                 existing[row['type'], row['id']] = row
@@ -392,7 +430,7 @@ def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, cat
                              description_source=row['source'])
         result['scope'] = 'resource_metadata_and_editor_observations'
     normalized = normalize('NFKC', query).casefold().strip()
-    terms = normalized.split() if media else [normalized]
+    terms = normalized.split()
     exact_id = re.fullmatch(r'[0-9]+', normalized) is not None
     matches = [
         row for row in result['resources']
@@ -405,13 +443,18 @@ def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, cat
             for term in terms
         ))
     ]
-    if media:
+    if resource_type is None:
+        matches.sort(key=lambda row: (normalize('NFKC', row['name']).casefold() != normalized,
+                                      row['version'] != version, row['type'], row['id'] or 0))
+    elif resource_type in media:
         matches.sort(key=lambda row: (row['version'] != version, row['id']))
     # Count every match, before pagination. A query target never upgrades an observation.
     coverage = {}
     for row in matches:
         key = row['source_version'] or 'unknown'
         coverage[key] = coverage.get(key, 0) + 1
+    from collections import Counter
+    result['matches_by_type'] = dict(Counter(row['type'] for row in matches))
     result['matches_by_source_version'] = coverage
     result['resources'] = matches[:limit]
     result['matches'] = len(matches)
@@ -420,12 +463,14 @@ def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, cat
 
 def main(argv=None):
     parser=argparse.ArgumentParser();sub=parser.add_subparsers(dest='operation',required=True)
-    query=sub.add_parser('search');query.add_argument('query',nargs='?',default='');query.add_argument('--version',default=DEFAULT_VERSION);query.add_argument('--catalogue',action='append',default=[])
-    query.add_argument('--type',dest='resource_type');query.add_argument('--mode',choices=['classic','beyond']);query.add_argument('--limit',type=int)
+    query=sub.add_parser('search');query.add_argument('query',nargs='?',default='');query.add_argument('--version');query.add_argument('--catalogue',action='append',default=[])
+    query.add_argument('--type',dest='resource_type');query.add_argument('--mode',choices=['classic','beyond']);query.add_argument('--limit',type=int,default=20)
+    from project_target import add_project, arguments
+    add_project(query)
     verify=sub.add_parser('check');verify.add_argument('spec');verify.add_argument('--out')
     args=parser.parse_args(argv)
     if args.operation=='search':
-        result=search(args.version,args.query,args.resource_type,args.mode,args.catalogue,args.limit)
+        result=search(**arguments(args), query=args.query, resource_type=args.resource_type, limit=args.limit)
     else:
         result=check(args.spec)
         if args.out:

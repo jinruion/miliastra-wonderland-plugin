@@ -540,6 +540,8 @@ CAPABILITY_GROUPS = {
         'scripts/miliastra/mcp/service.py',
         'scripts/miliastra/mcp/bridge.py',
         'scripts/miliastra/mcp/workspace.py',
+        'scripts/project_target.py',
+        'scripts/verification.py',
         'scripts/mcp_worker.py',
         'scripts/game_draft.py',
         'samples/creator-demos/moon/game.json',
@@ -554,6 +556,7 @@ CAPABILITY_GROUPS = {
     'editor': (
         'scripts/platform-sources.json',
         'scripts/platform_profiles.py',
+        'scripts/platform_limits.py',
         'scripts/platform_rules72.py',
         'scripts/platform_rules73.py',
         'scripts/platform_schema.py',
@@ -834,6 +837,8 @@ def doctor(compare=None):
         'scripts/miliastra/mcp/service.py',
         'scripts/miliastra/mcp/bridge.py',
         'scripts/miliastra/mcp/workspace.py',
+        'scripts/project_target.py',
+        'scripts/verification.py',
         'scripts/mcp_worker.py',
         'scripts/capability_index.py',
         'scripts/capabilities.py',
@@ -945,6 +950,7 @@ def doctor(compare=None):
 
 
 def capabilities_summary():
+    from capability_layers import matrix
     from capability_index import TASK_ENTRYPOINTS
     from miliastra.client.components import library_summary
     from platform_profiles import CATALOGUE
@@ -960,6 +966,7 @@ def capabilities_summary():
         'start': 'doctor',
         'scope': '插件提供的操作目录。实际可用范围取决于本次工程授权和自测。',
         'tasks': tasks,
+        'actions': matrix(),
         'task_labels': {name: task['label'] for name, task in TASK_ENTRYPOINTS.items()},
         'other_tools': [tool for tool in OPERATIONS if tool not in routed],
         'validation': {
@@ -1066,7 +1073,7 @@ def capabilities(evidence=None, tests_root=None, platform=None, mode=None):
     required = registration.get('required_suites', {})
     default_suites = registration.get('default_suites', [])
     unchecked = {'required': [], 'missing': [], 'status': 'not_checked'}
-    from capability_layers import describe
+    from capability_layers import describe, matrix
 
     layers = describe(proof, verified, registration.get('layer_cases'))
     from platform_profiles import CATALOGUE, profile
@@ -1082,6 +1089,7 @@ def capabilities(evidence=None, tests_root=None, platform=None, mode=None):
         'schema': 2,
         'version': read_json(PLUGIN / 'plugin.json')['version'],
         'architecture': architecture(),
+        'actions': matrix(layers),
         'platform': context,
         'platform_target_version': platform if platform is not None else DEFAULT_VERSION,
         'platform_version_verified': False,

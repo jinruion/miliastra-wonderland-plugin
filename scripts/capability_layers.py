@@ -15,6 +15,34 @@ LAYERS = (
 )
 
 
+# Map actions to the existing implementation contracts. A registered operation
+# is not the same as a passed test, and file generation alone is not editing.
+EDITORS = frozenset({'native_changes', 'production', 'storage'})
+
+
+def actions(name, layers):
+    registered = {layer for layer, row in layers.items() if row['implementation'] != 'not_registered'}
+    result = []
+    if registered & {'rules', 'readback'}:
+        result.append('query')
+    if 'generation' in registered:
+        result.append('generate')
+        if name in EDITORS:
+            result.append('modify')
+    if registered & {'lua_model', 'native_graph_model'}:
+        result.append('simulate')
+    if 'software_preview' in registered:
+        result.append('preview')
+    if 'host' in registered:
+        result.append('host')
+    return result
+
+
+def matrix(layers=None):
+    layers = layers if layers is not None else describe(None, False)
+    return {name: actions(name, entries) for name, entries in layers.items()}
+
+
 def describe(proof, verified, layer_cases=None):
     declarations = read_json(PLUGIN / 'scripts/capability-layers.json')
     if declarations.get('schema') != 1:

@@ -372,8 +372,8 @@ def main():
         elif op=='resources_lookup':
             from resource_catalogue import search
             from platform_version import DEFAULT_VERSION
-            result=search(args.get('version', DEFAULT_VERSION),args.get('query',''),args.get('resource_type','model'),args.get('mode'),
-                          [args['catalogue']] if 'catalogue' in args else (),args.get('limit',20))
+            result=search(args.get('version', DEFAULT_VERSION),args.get('query',''),args.get('resource_type'),args.get('mode'),
+                          [args['catalogue']] if 'catalogue' in args else args.get('catalogues', ()),args.get('limit',20))
         elif op=='graph_check':
             from graph_validation import check
             result=check(args['input'],args.get('bindings'),args.get('job'))

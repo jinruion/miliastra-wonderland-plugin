@@ -17,7 +17,7 @@ from typing import Any
 
 from authoring_io import read_json, resolve
 from game_history import BASELINE, validate_intent
-from platform_version import DEFAULT_VERSION
+from project_target import scene_settings
 from scene_authoring import MODE, scene_target
 from game_rules import (COUNTDOWN, CREATED, ENTER, HIT, KIND, LEAVE, MINE, MOTION_STOP, OPTION, SEQUENCE, TEAM, Book, World, vector)
 
@@ -130,8 +130,9 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
         raise ValueError('scene 须是布局对象或布局文件路径')
     # An older source/game.json can omit the target even though its staged layout specified it.
     prior = read_json(earlier / 'scene.json').get('version') if earlier and (earlier / 'scene.json').is_file() else None
+    target, mode, catalogues = scene_settings(scene, prior)
     if existing_editor is None:
-        version = scene_target(scene.get('version', prior or DEFAULT_VERSION), scene.get('mode', MODE))
+        version = scene_target(target, mode)
     else:
         # Reading a level is also supported for builds we cannot create. An
         # unidentified build stays null in all three editable source files.
@@ -261,6 +262,9 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
         # The creator's own element file stays as it was; the extra one-part elements go beside it.
         _write(out / 'models' / 'with-objects.json', model_spec)
         scene['models'] = 'models/with-objects.json'
+    if catalogues:
+        from resource_catalogue import stage_catalogues
+        scene['catalogues'] = stage_catalogues(version, scene_base, catalogues, out)
     _write(out / 'scene.json', {'schema': 1, 'name': game['name'], 'version': version, 'mode': MODE, **scene})
 
     operations: list[dict[str, Any]] = []
@@ -660,6 +664,8 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
     _write(out / 'job.json', job)
     normalized = _normalized(original, base, scene_base, copied, out)
     normalized['scene']['version'] = version
+    if catalogues:
+        normalized['scene']['catalogues'] = scene['catalogues']
     _write(out / 'game.json', normalized)
     return job
 

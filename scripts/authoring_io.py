@@ -277,5 +277,9 @@ def finish(stage, inputs, *, files=None, **details):
         'host_tested': False,
         **details,
     }
+    from verification import validation
+    status = report.get('status', 'passed')
+    report['validation'] = validation(report, digest=report['files'].get('level.gil'),
+                                      generation=status if report.get('files') else None)
     write_json(stage / 'manifest.json', report)
     return report

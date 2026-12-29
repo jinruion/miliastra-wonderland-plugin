@@ -42,6 +42,8 @@ def seal(folder, report=None, *, kind='production', parent=None, revision=None, 
         from miliastra.native.signal_update import verify as verify_messages
         result['signal_receipts'] = verify_messages((level / 'level.gil').read_bytes(), read_json(source / 'job.json'),
                                                     signal_fields, read_json(level / 'trial.json'))
+    from verification import game_validation
+    result['validation'] = game_validation(level, result['version']['level_sha256'], result)
     from miliastra.client.browser import build_page
     playtest = build_page(level, result['version'])
     if playtest:
@@ -54,7 +56,7 @@ def seal(folder, report=None, *, kind='production', parent=None, revision=None, 
             if 'trial' in details:
                 result['trial'] = details['trial']
             write_json(level / filename, {**details,
-                                          **{k: result[k] for k in ('version', 'playtest', 'signal_receipts') if k in result}})
+                                          **{k: result[k] for k in ('version', 'playtest', 'signal_receipts', 'validation') if k in result}})
     inputs = {relative(name): digest for name, digest in result.get('inputs', {}).items()}
     for name, digest in inventory(source).items():
         if inputs.setdefault('source/' + name, digest) != digest:
