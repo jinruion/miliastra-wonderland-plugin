@@ -440,6 +440,99 @@ def _single(data, target, *, drop_mask=False):
     return after, report
 
 
+def _legacy_image(raw):
+    return (sorted((k, w) for k, w, _, _ in fields(raw)) == [(501, 0), (502, 0), (503, 0)]
+            and number(raw, 501) == 1)
+
+
+def diagnose(data, target=None):
+    """Collect all incompatible controls, even if the first failed conversion would stop early."""
+    issues = []
+    for group in split_groups(data):
+        info = inspect(group)
+        client = info['format'] == CLIENT
+        dest = target or (ASSET if client else CLIENT)
+        if dest == info['format']:
+            continue
+        for n, _, record, _ in container(group)[1]:
+            if n not in (1, 2):
+                continue
+            obj = message(message(record, 19), 1)
+            pieces = _components(obj)
+            try:
+                if n == 1 and not info['standalone']:
+                    _read(record, client, True)
+                    _mask(pieces, client, info['mask'])
+                else:
+                    _child(record, client, dest == CLIENT, (0, 0), standalone=n == 1, asset=dest == ASSET)
+            except ValueError as err:
+                name = message(message(pieces.get(15, b''), 12), 501).decode()
+                row = dict(root=info['id'], control=number(obj, 501), name=name or info['name'],
+                           components=sorted(pieces), reason=str(err))
+                if client and 96 in pieces and _legacy_image(_payload(pieces[96], 84)):
+                    row.update(component=96, field=501, repair='reference_image_required')
+                issues.append(row)
+    return issues
+
+
+def _rewrite_image(record, image):
+    obj = message(message(record, 19), 1)
+    body = b''.join(msg(505, _inside(v, 84, image)) if n == 505 and number(v, 502) == 96 else raw
+                    for n, _, v, raw in fields(obj))
+    inner = patch_fields(message(record, 19), {1: (2, body)})
+    return patch_fields(record, {19: (2, inner)})
+
+
+def repair_images(data, reference):
+    """Restore client image payloads from a verified counterpart. Do not interpret field 501."""
+    _check(inspect(data)['format'] == CLIENT, '仅支持修复客户端图片')
+    if inspect(reference)['format'] != CLIENT:
+        reference, _ = convert(reference, CLIENT)
+    convert(reference, ASSET)  # validate every reference control, including masks and device layouts
+    candidates = {}
+
+    def key(pieces, body):
+        name = message(message(pieces[15], 12), 501).decode()
+        return name, number(body, 503), number(body, 502)
+
+    for row in vals(container(reference)[1], 2):
+        pieces = _components(message(message(row, 19), 1))
+        if 96 in pieces:
+            raw = _payload(pieces[96], 84)
+            _image(raw, True)
+            candidates.setdefault(key(pieces, raw), set()).add(raw)
+    header, rows = container(data)
+    changed, output = [], []
+    for n, _, record, raw in rows:
+        if n == 2:
+            obj = message(message(record, 19), 1)
+            pieces = _components(obj)
+            if 96 in pieces and _legacy_image(image := _payload(pieces[96], 84)):
+                _read(record, True)
+                k = key(pieces, image)
+                matches = candidates.get(k, set())
+                _check(k[0] and len(matches) == 1, f'控件 {number(obj, 501)} 缺少同名、同资源和同色的唯一参考值')
+                raw = msg(2, _rewrite_image(record, next(iter(matches))))
+                changed.append(number(obj, 501))
+        output.append(raw)
+    _check(changed, '没有可按参考修复的图片')
+    result = pack(b''.join(output), header[1:4])
+    _check(inspect(result) == inspect(data), '修复改变了原有引用、层级或遮罩')
+    convert(result, ASSET)
+    return result, changed
+
+
+def repair_copy(source, reference, out):
+    path, example = Path(source).resolve(), Path(reference).resolve()
+    raw, ref = path.read_bytes(), example.read_bytes()
+    result, changes = repair_images(raw, ref)
+    with output_directory(out) as stage:
+        (stage / 'asset.gia').write_bytes(result)
+        return finish(stage, {str(path): sha(raw), str(example): sha(ref)}, kind='ui-repair',
+                      repaired_controls=changes, checks={'static': 'passed', 'editor': 'not_checked',
+                                                         'host': 'not_checked'})
+
+
 def run(source, out, target, drop_mask):
     path = Path(source).resolve()
     raw = path.read_bytes()

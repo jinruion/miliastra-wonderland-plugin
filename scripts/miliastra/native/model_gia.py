@@ -14,6 +14,8 @@ plugin; editor import and in-game appearance are not checked here.
 import math
 import struct
 
+from miliastra.native import surface
+
 from level_authoring import flt, integer, msg, pack, text
 from level_inventory import STATIC_GIA_HEADER, container, fields, unique, vals
 
@@ -36,10 +38,10 @@ SHAPES = {
     'cylinder': 10009008, '圆柱': 10009008,
     'cone': 10009009, '圆锥': 10009009,
 }
-ELEMENT_OPTIONS = ('host_solid', 'separate_coplanar')
+ELEMENT_OPTIONS = ('host_solid', 'separate_coplanar', 'host_surface')
 ELEMENT_KEYS = ('key', 'name', 'parts', *ELEMENT_OPTIONS)
 PART_KEYS = ('name', 'template_id', 'shape', 'position_m', 'rotation_deg', 'scale',
-             'color', 'opacity', 'blend', 'solid')
+             'color', 'opacity', 'blend', 'solid', 'surface')
 
 
 def _vector(value, label, default, positive=False):
@@ -150,7 +152,8 @@ def normalize(spec):
         if not isinstance(parts, list) or not 1 <= len(parts) <= MAX_PARTS:
             raise ValueError(label + f'：parts 需为 1–{MAX_PARTS} 个零件，更多零件请拆成多个元件')
         element = {'key': key, 'record_id': ELEMENT_START + index,
-                   'name': _name(raw.get('name', key), label), 'parts': []}
+                   'name': _name(raw.get('name', key), label), 'parts': [],
+                   'host_surface': surface.normalize(raw.get('host_surface'), host=True)}
         for number, part in enumerate(parts):
             plabel = f'{label}.parts[{number}]'
             _unknown(part, PART_KEYS, plabel)
@@ -162,6 +165,7 @@ def normalize(spec):
                 'position_m': _vector(part.get('position_m'), plabel + '.position_m', [0, 0, 0]),
                 'rotation_deg': _vector(part.get('rotation_deg'), plabel + '.rotation_deg', [0, 0, 0]),
                 'scale': _vector(part.get('scale'), plabel + '.scale', [1, 1, 1], positive=True),
+                'surface': surface.normalize(part.get('surface')),
                 'colour': colour_record(part, plabel), 'solid': _switch(part, 'solid', plabel),
             })
             decoration += 1
@@ -189,7 +193,7 @@ def _vec(values, *, skip_zero=False):
     return b''.join(flt(axis, value) for axis, value in enumerate(values, 1) if not (skip_zero and value == 0))
 
 
-def appearance(colour):
+def appearance(colour, finish=None):
     """Component 22, the custom colour record the editor writes."""
     if colour is None:
         body = integer(3, 0xffffffff) + flt(4, OPAQUE) + integer(5, 0xffffff) + integer(6, BLEND['cover'])
@@ -197,7 +201,7 @@ def appearance(colour):
         alpha = round(colour['opacity'] * 2.55)
         body = (integer(1, 1) + integer(3, (alpha << 24) | colour['rgb']) + flt(4, colour['opacity'])
                 + (integer(5, colour['rgb']) if colour['rgb'] else b'') + integer(6, BLEND[colour['blend']]))
-    return integer(1, 22) + msg(32, body)
+    return integer(1, 22) + msg(32, body + surface.encode(finish))
 
 
 def collision(solid):
@@ -244,7 +248,7 @@ def host_core(element, *, static=True):
         integer(1, 12) + msg(22, integer(501, 1)),
         integer(1, 16) + msg(26), integer(1, 17) + msg(27),
         integer(1, 19) + msg(29, integer(1, 1)), integer(1, 20) + msg(30),
-        appearance(None),
+        appearance(None, element.get('host_surface')),
     )
     return (integer(1, ident) + integer(2, HOST) + b''.join(msg(6, p) for p in props)
             + b''.join(msg(7, c) for c in comps) + integer(10, 1))
@@ -264,7 +268,7 @@ def decoration_body(part, owner):
             + msg(4, integer(1, 111) + msg(93))
             + msg(5, integer(1, 1) + msg(11, transform))
             + msg(5, collision(part['solid'])) + msg(5, integer(1, 2) + msg(12))
-            + msg(5, appearance(part['colour'])) + msg(11))
+            + msg(5, appearance(part['colour'], part.get('surface'))) + msg(11))
     return body
 
 
@@ -325,12 +329,14 @@ def _packed(raw):
     return out
 
 
-def apply_host_scale(parts, scale):
+def apply_host_scale(parts, scale, *, strict=False):
     """Parts at the size they have in the level: the host's scale multiplies its decorations.
 
     With an uneven scale on turned parts the editor also skews them, which a part cannot store; their
     sizes along their own axes are kept.
     """
+    if strict and (min(scale) <= 0 or not all(map(math.isfinite, scale))):
+        raise ValueError('宿主缩放必须为正且有限')
     if all(v == 1 for v in scale):
         return parts
     from miliastra.native.coplanar import _rotate
@@ -338,12 +344,16 @@ def apply_host_scale(parts, scale):
     for part in parts:
         axes = [_rotate(axis, part['rotation_deg']) for axis in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
         stretch = [math.sqrt(sum((a * s) ** 2 for a, s in zip(axis, scale))) for axis in axes]
+        if strict:
+            basis = [[v*s/length for v, s in zip(axis, scale)] for axis, length in zip(axes, stretch)]
+            if any(abs(sum(a*b for a, b in zip(basis[i], basis[i-1]))) > 1e-6 for i in range(3)):
+                raise ValueError(f"零件 {part.get('record_id', part.get('id'))} {part.get('name', '')} 存在剪切，无法无损展开")
         sized.append({**part, 'position_m': [p * s for p, s in zip(part['position_m'], scale)],
                       'scale': [v * k for v, k in zip(part['scale'], stretch)]})
     return sized
 
 
-def decode(data, *, require_uniform=False):
+def decode(data, *, strict_scale=False):
     """Read elements and their decorations back into the normalized form."""
     header, root = container(data)
     if header[1:4] != STATIC_GIA_HEADER:
@@ -364,7 +374,10 @@ def decode(data, *, require_uniform=False):
         listed = [unique(fields(raw), 4, 0) for raw in vals(record, 2)]
         if listed != children:
             raise ValueError('回读：元件依赖与装饰物列表不一致')
-        hosts.append({'record_id': unique(core, 1, 0), 'name': unique(label, 1).decode('utf-8'),
+        from miliastra.native.scene import typed_record
+        paint = typed_record(body, 7, 22, strict=True)
+        hosts.append({'host_surface': surface.read(unique(fields(paint or b''), 32, default=b''), host=True),
+                      'record_id': unique(core, 1, 0), 'name': unique(label, 1).decode('utf-8'),
                       'host_solid': read_host_solid(body),
                       'children': children, 'scale': _vec_back(unique(placed, 3, default=b''), 1.0)})
     for asset in vals(root, 2):
@@ -385,6 +398,7 @@ def decode(data, *, require_uniform=False):
             'rotation_deg': _vec_back(unique(transform, 2, default=b''), 0.0),
             'scale': _vec_back(unique(transform, 3, default=b''), 1.0),
             'colour': read_colour(fields(unique(_typed(comps, 22), 32))),
+            'surface': surface.read(unique(_typed(comps, 22), 32)),
             'solid': unique(hit, 1, 0) == 1 and unique(hit, 2, 0) == 1,
         }
     result = []
@@ -394,14 +408,12 @@ def decode(data, *, require_uniform=False):
         if not host['record_id'] or host['record_id'] in seen:
             raise ValueError('回读：元件编号缺失或重复')
         seen.add(host['record_id'])
-        if require_uniform and (min(scale) <= 0 or len(set(scale)) != 1):
-            raise ValueError('无法无损展开非均匀缩放的元件')
         for child in host.pop('children'):
             part = decorations.pop(child, None)
             if part is None or part.pop('owner') != host['record_id']:
                 raise ValueError('回读：装饰物归属不一致')
             parts.append(part)
-        result.append({**host, 'parts': apply_host_scale(parts, scale)})
+        result.append({**host, 'parts': apply_host_scale(parts, scale, strict=strict_scale)})
     if decorations:
         raise ValueError('回读：有未挂到元件上的装饰物')
     return result
@@ -411,7 +423,8 @@ def comparable(elements):
     """The fields that readback must reproduce exactly."""
     keep = ('record_id', 'name', 'template_id', 'position_m', 'rotation_deg', 'scale', 'colour', 'solid')
     return [{'record_id': e['record_id'], 'name': e['name'], 'host_solid': e['host_solid'],
-             'parts': [{k: p[k] for k in keep} for p in e['parts']]} for e in elements]
+             'host_surface': e.get('host_surface'),
+             'parts': [dict({k: p[k] for k in keep}, surface=p.get('surface')) for p in e['parts']]} for e in elements]
 
 
 def add_elements_to_gil(data, elements):

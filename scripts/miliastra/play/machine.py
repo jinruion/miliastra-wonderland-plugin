@@ -146,7 +146,17 @@ class Machine:
         self.words, self.world, self.plans, self.composites, self.unread = book.words, world, book.plans, book.composites, book.unread
         self.ran, self.news = ran if ran is not None else set(), []      # nodes that ever ran, and those that did for the first time
         self.serial = self.turn = self.count = 0
+        self.recent = None
         self.fresh, self.load, self.failures, self.longest = {}, Counter(), {}, {}
+
+    def observe(self, frame, site):
+        """Only the interactive session enables a bounded history of executed nodes."""
+        depth, parent = 0, frame.parent
+        while parent is not None and depth < 64:
+            depth += 1
+            parent = parent.parent
+        self.recent.append((round(self.world.now, 4), frame.inst.unit.id, frame.plan.id,
+                            frame.plan.name, site.id, site.name, depth))
 
     # ---- values ----
 
@@ -158,6 +168,8 @@ class Machine:
             if held is None or held[0] != self.turn:
                 turn = self.turn
                 self.count += 1
+                if self.recent is not None:
+                    self.observe(f, site)
                 site.runs += 1
                 try:
                     found = site.fn(self.world, f, site, *[self.value(f, s, v) if s is not None else (v if v.__class__ not in (list, dict) else v.copy()) for s, v in site.args])
@@ -207,6 +219,8 @@ class Machine:
     def start(self, inst, site, outs, source=None):
         """Run what follows an event of a graph."""
         inst.source, inst.frame.out[site.id] = source, outs
+        if self.recent is not None:
+            self.observe(inst.frame, site)
         self.serial += 1
         site.runs += 1
         self._bounded(inst, lambda: self.run([(inst.frame, target, entry) for target, entry in reversed(site.flows.get(0, ()))]))
@@ -227,6 +241,8 @@ class Machine:
     def run(self, stack):
         while stack:
             f, site, entry = stack.pop()
+            if self.recent is not None:
+                self.observe(f, site)
             self.turn += 1
             self.count += 1
             if self.count > MOST_AT_ONCE:

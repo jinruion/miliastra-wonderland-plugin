@@ -216,6 +216,19 @@ export function start(scene,worker,fail) {
     hint(value.trace?'已生成含本局操作的反馈文件':'已生成留言文件')
   }
   worker.onmessage = ({data:m}) => {
+    if (m.type==='snapshot') {
+      debugState=m
+      $('debugState').textContent=[
+        '第 '+m.tick+' 帧 · '+m.seconds+' 秒 · '+m.units+' 个实体',
+        '关卡变量 '+JSON.stringify(m.level), '信号 '+JSON.stringify(m.signals),
+        ...m.players.map(p=>'玩家 '+p.id+' · '+p.position_m.map(v=>v.toFixed(2)).join(', ')+' '+JSON.stringify(p.variables)),
+        '节点调用 · 最新在前',
+        ...m.calls.slice().reverse().map(([time,unit,graph,name,id,node,depth])=>
+          time+'s '+unit+' '+name+' #'+graph+' → '+node+' #'+id+' · 层级 '+depth),
+        ...m.logs.map(row=>row.join(' '))
+      ].join('\n')
+      return
+    }
     if (m.type === 'failure') return stop(m.message)
     if (m.type === 'hint') return hint(m.text,2.4)
     if (m.type === 'feedback') {
@@ -254,7 +267,27 @@ export function start(scene,worker,fail) {
   worker.postMessage({type:'start'})
 
   function paused() { return document.hidden || $('menu').open || $('notes').open }
-  const openDialog = id => { unpress(); $(id).showModal() }
+  let debugState=null
+  const openDialog = id => {
+    unpress()
+    if (id==='menu') {
+      debugState=null
+      $('debugState').textContent='读取当前帧…'
+      worker.postMessage({type:'pause'})
+    }
+    $(id).showModal()
+  }
+  $('menu').addEventListener('close',()=>worker.postMessage({type:'resume'}))
+  $('nextTick').onclick=()=>worker.postMessage({type:'next'})
+  $('nextSecond').onclick=()=>worker.postMessage({type:'next',steps:20})
+  $('exportState').onclick=()=>{
+    if (!debugState) return
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(debugState,null,2)],{type:'application/json'}))
+    a.download='snapshot-'+debugState.tick+'.json'
+    a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  }
   $('reset').onclick = $('again').onclick = () => fresh()
   $('pause').onclick = () => openDialog('menu')
   $('resume').onclick = () => $('menu').close()

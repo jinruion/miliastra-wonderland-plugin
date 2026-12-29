@@ -25,6 +25,103 @@ def sample():
 
 
 class StudioTest(unittest.TestCase):
+    def test_unknown_finish_does_not_hide_collision(self):
+        from level_authoring import integer, msg
+        from miliastra.native.model_gia import collision
+        from miliastra.native.world import _look
+        unknown = integer(1, 22) + msg(32, integer(7, 1) + integer(9, 9999))
+        record = msg(6, collision(True)) + msg(6, unknown)
+        self.assertTrue(_look(record, 6)['solid'])
+        with self.assertRaises(ValueError):
+            _look(record, 6, include_surfaces=True)
+
+    def test_scaled_host_inverse_and_unsupported_rotation(self):
+        from miliastra.native.studio_gil import _diff
+        from miliastra.native.model_gia import apply_host_scale
+        before, after = sample()[:1], sample()[:1]
+        target = after[0]['parts'][0]
+        target.update(scale=[3, 11, 1.7], position_m=[13, 14, 15], rotation_deg=[0, 0, 90])
+        ids = [dict(template=1, parts=[2, 3])]
+        scale = [2, 3, 4]
+        templates = {1: dict(transform=dict(scale=scale))}
+        op, = _diff(before, after, ids, templates)
+        local, = op['parts']
+        actual, = apply_host_scale([local], scale, strict=True)
+        for key in ('scale', 'position_m', 'rotation_deg'):
+            for a, b in zip(actual[key], target[key]):
+                self.assertAlmostEqual(a, b)
+        target['rotation_deg'] = [0, 0, 30]
+        with self.assertRaisesRegex(ValueError, '剪切'):
+            list(_diff(before, after, ids, templates))
+
+    def test_surface_anchor_and_bound_roundtrip(self):
+        from level_inventory import container, fields, unique, vals
+        from miliastra.native.core import get
+        from miliastra.native.scene import read_vector, typed_record
+        from miliastra.native.studio_gil import binding, save
+        from scene_authoring import _gil_elements
+
+        elements = sample()
+        group = elements[0]
+        group['host_surface'] = dict(metallic=55, smoothness=61, mode='override', override_finish=True)
+        group['parts'][0]['surface'] = {'fill': 'ice'}
+        self.assertEqual(comparable(decode(encode(elements))), comparable(elements))
+        glb = layered_glb(elements, {})
+        doc = json.loads(glb[20:20+struct.unpack_from('<I', glb, 12)[0]])
+        finish = doc['materials'][0]['pbrMetallicRoughness']
+        self.assertEqual((finish['metallicFactor'], finish['roughnessFactor']), (.55, .39))
+        raw, ids = add_elements_to_gil(initial_level('测试'), elements)
+        original = _gil_elements(raw, ids['one'])
+        request = dict(binding(raw, original, ids['one']), model=editable_spec(original))
+        edit = request['model']['elements'][0]
+        edit['template'] = ids['one']
+        for p, ident in zip(edit['parts'], request['ids'][0]['parts']):
+            p['decoration'] = ident
+        part = edit['parts'][0]
+        part.update(surface=dict(fill='stone', smoothness=12.5), scale=[2, 1, 1], color='#112233')
+        edit['host_surface'].update(metallic=18, mode='add')
+        point = dict(template=ids['one'], decoration=part['decoration'], name='挂点', offset=[1, 0, 0])
+        request['anchors'] = [point]
+        with tempfile.TemporaryDirectory() as tmp:
+            source, edits, out = Path(tmp)/'input.gil', Path(tmp)/'edits.json', Path(tmp)/'saved'
+            source.write_bytes(raw)
+            edits.write_text(json.dumps(request))
+            self.assertEqual(save(source, edits, out)['anchors'], 1)
+            result = (out/'level.gil').read_bytes()
+            after = _gil_elements(result, ids['one'])[0]
+            self.assertEqual(after['host_surface'], edit['host_surface'])
+            self.assertEqual(after['parts'][0]['surface']['smoothness'], 12.5)
+            self.assertEqual(after['parts'][0]['colour']['rgb'], 0x112233)
+            record = vals(fields(unique(container(result)[1], 4)), 1)
+            template = next(t for t in record if get(t, 1, 0) == ids['one'])
+            held = get(typed_record(template, 8, 21), 32)
+            anchor = vals(fields(held), 501)[-1]
+            self.assertEqual(get(anchor, 1).decode(), '挂点')
+            for p, delta, got in zip(part['position_m'], _rotate([2, 0, 0], part['rotation_deg']),
+                                     read_vector(get(anchor, 2))):
+                self.assertAlmostEqual(p+delta, got, places=5)
+            request['anchors'].append(point)
+            edits.write_text(json.dumps(request))
+            with self.assertRaisesRegex(ValueError, '重复'):
+                save(source, edits, Path(tmp)/'duplicate')
+            self.assertEqual(source.read_bytes(), raw)
+
+    def test_axis_permutation_is_lossless_but_shear_is_not(self):
+        from miliastra.native.model_gia import apply_host_scale
+        from miliastra.native.surface import normalize as finish
+        part = sample()[0]['parts'][0]
+        part['rotation_deg'] = [0, 90, 0]
+        actual, = apply_host_scale([part], [2, 3, 4], strict=True)
+        self.assertEqual(actual['scale'], [4, 3, 2])
+        self.assertEqual(actual['position_m'], [2, 6, 12])
+        part['rotation_deg'] = [0, 45, 0]
+        with self.assertRaisesRegex(ValueError, '塔尖.*剪切'):
+            apply_host_scale([part], [2, 3, 4], strict=True)
+        for value in ({'metallic': 101}, {'smoothness': float('nan')}, {'fill': 'unknown'},
+                      {'override_fill': True, 'fill': 'stone'}, {'metallic': True}):
+            with self.assertRaises(ValueError):
+                finish(value)
+
     @unittest.skipUnless(shutil.which('node'), 'Node.js required')
     def test_pick_nearest_visible_mesh_and_inside_after_nonuniform_scale(self):
         from model_web import RUNTIME

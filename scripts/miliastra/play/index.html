@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@@HASH@@' blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@@HASH@@' blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none';">
 <title>@@TITLE@@ · 本机试玩</title>
 <style>
 :root{font:15px/1.45 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;color:#fcf9ed;--glass:#102834df;--white:#fff8e8;--amber:#ffd384;--green:#7ae6cd}
@@ -159,6 +159,11 @@ canvas.ui{pointer-events:none;inset:auto;cursor:default}
 <div id="done" hidden><div><div id="outcome"></div><small id="both"></small></div><button class="primary" id="again">再来一局</button></div>
 <dialog id="menu">
 <h2>已暂停</h2>
+<details id="debugger"><summary>逐帧调试</summary>
+<div class="line"><button id="nextTick">前进 1 帧</button><button id="nextSecond">前进 1 秒</button>
+<button id="exportState">保存快照</button></div>
+<pre id="debugState" style="max-height:32vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 monospace"></pre>
+<small>每帧 0.05 秒。保留最近 96 次节点调用，快照可能含关卡数据，仅保存到本机。</small></details>
 <p>点地面、拖动方向盘或用方向键走动。开始移动后计时，按 R 重开。</p>
 <p id="duo" hidden>这是同一台设备上的两名玩家。按 Q 或点「换人」切换，另一人会留在原地。</p>
 <p>关卡的节点图和脚本都在电脑上运行，和自动试玩、路线用的是同一套。场景只画白盒物件，界面脚本画的控件叠在画面上，可以直接点。角色外观、镜头、地形和官方模型不画，真实联机和编辑器效果仍需实测。</p>

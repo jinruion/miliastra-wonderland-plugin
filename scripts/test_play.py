@@ -541,6 +541,29 @@ class PlayTests(unittest.TestCase):
         self.assertIn('没有命中', hidden['message'])
         self.assertEqual(top['status'], 'passed', top)
 
+    def test_live_debug_step_freezes_input_and_bounds_node_history(self):
+        import json
+        from miliastra.play.book import Book
+        from miliastra.play.live import Session
+        made(self.tmp, timed(2))
+        session = Session(Book((self.tmp / 'out/level/level.gil').read_bytes()), '单步', {})
+        self.addCleanup(session.game.close)
+        session.handle({'type': 'start'})
+        snap, = session.handle({'type': 'pause'})
+        self.assertTrue(snap['paused'])
+        self.assertTrue(snap['calls'])
+        session.handle({'type': 'step', 'steps': 3})
+        session.handle({'type': 'press', 'seat': 0, 'words': 'B1'})
+        self.assertEqual(session.handle({'type': 'snapshot'}), [snap])
+        self.assertEqual(session.handle({'type': 'next', 'steps': 61})[0]['type'], 'hint')
+        _, result = session.handle({'type': 'next', 'steps': 2})
+        self.assertEqual(result['tick'], snap['tick'] + 2)
+        self.assertTrue(0 < len(result['calls']) <= 96)
+        json.dumps(result, allow_nan=False)
+        session.handle({'type': 'resume'})
+        session.handle({'type': 'step'})
+        self.assertEqual(session.tick, snap['tick'] + 3)
+
     def test_tap_preserves_the_visible_edge_and_exact_target_in_replay(self):
         from miliastra.play.book import Book
         from miliastra.play.feedback import _validate, replay

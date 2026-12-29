@@ -109,6 +109,22 @@ def signal_level(*, legacy, send, row=None):
 
 
 class FactTests(unittest.TestCase):
+    def test_signal_call_sites_and_recursion(self):
+        from miliastra.native.lint import signal_paths
+        body = graph('composite', COMPOSITE, 'Helper', [node(SEND_DEF), node(COMPOSITE_DEF)])
+        main = graph('ordinary', 1, 'Main', [node(COMPOSITE_DEF), node(COMPOSITE_DEF), node(LISTEN_DEF)])
+        facts = collect(level([main], [body], ['Start']))
+        report = signal_paths(facts, 'Start')
+        self.assertFalse(report['truncated'])
+        self.assertEqual(len(report['cycles']), 1)
+        self.assertEqual([r['calls'][0]['node'] for r in report['paths'] if r['calls']], [1, 2])
+        self.assertEqual(len(report['paths']), 3)
+        self.assertTrue(signal_paths(facts, limit=1)['truncated'])
+        self.assertFalse(signal_paths(facts, 'Other')['paths'])
+        raw = graph('ordinary', 4, 'GIA', [node(300000, pin(5, 0, string('Local')))])
+        facts = collect(level([raw], fmt='gia'), include_generic=True)
+        self.assertEqual(signal_paths(facts)['paths'][0]['signal'], 'Local')
+
     def test_signals_are_matched_by_name_across_graphs(self):
         m = level(
             [graph('ordinary', 1, 'Main', [node(SEND_DEF), node(300000, pin(5, 0, string('Orphan')))]),

@@ -5,6 +5,7 @@ taps. The level itself runs here, in the model the automatic plays and the route
 route would find. A played round can be kept with a note and played back with `game feedback`.
 """
 import html
+from collections import deque
 import json
 import math
 from pathlib import Path
@@ -59,7 +60,26 @@ class Session:
 
     def handle(self, message):
         kind = message.get('type')
+        if kind in ('pause', 'next', 'snapshot', 'resume'):
+            if kind == 'resume':
+                self.paused = False
+                return [self.frame([])]
+            if kind == 'pause':
+                self.paused = True
+            if kind == 'next':
+                count = message.get('steps', 1)
+                if not self.paused or type(count) is not int or not 1 <= count <= 60:
+                    return [{'type': 'hint', 'text': '请暂停后单步推进 1–60 帧'}]
+                for _ in range(count):
+                    if self.game.world.ended is not None:
+                        break
+                    self.advance([])
+                return [self.frame([]), self.snapshot()]
+            return [self.snapshot()]
+        if self.paused and kind in ('step', 'press', 'tap', 'plan'):
+            return [self.frame([])]
         if kind == 'start':
+            self.paused = False
             self.drawn = {}
             return [{'type': 'ready'}, self.frame([])]
         if kind == 'fresh' and message.get('players') in self.scene['seats']:
@@ -94,10 +114,36 @@ class Session:
             return [{'type': 'feedback', 'value': value}]
         return []
 
+    def snapshot(self):
+        w = self.game.world
+
+        def values(mapping):
+            result = {}
+            for k, v in mapping.items():
+                if len(result) >= 32:
+                    break
+                if type(v) in (int, bool) or type(v) is float and math.isfinite(v):
+                    value = v
+                elif isinstance(v, str):
+                    value = v[:160]
+                elif isinstance(v, (tuple, list, dict)):
+                    value = f'{type(v).__name__} ({len(v)})'
+                else:
+                    value = type(v).__name__
+                result[str(k)[:100]] = value
+            return result
+
+        return dict(type='snapshot', tick=self.tick, paused=self.paused, seconds=round(w.now, 4),
+                    units=len(w.units), pending=len(w.queue), level=values(w.level.vars),
+                    players=[dict(id=p.id, position_m=list(p.character.pos), variables=values(p.vars))
+                             for p in w.players],
+                    signals=values(w.signals), calls=list(w.machine.recent), logs=w.log[-12:])
+
     def fresh(self, players, record):
         if self.game:
             self.game.close()
-        self.game, self.tick, self.drawn = Run(self.book, players), 0, {}
+        self.game, self.tick, self.drawn = Run(self.book, players, recent=deque(maxlen=96)), 0, {}
+        self.paused = False
         self.trace = {'mode': 'walk', 'players': players, 'actions': [], 'ticks': 0} if record else None
 
     def advance(self, directions):

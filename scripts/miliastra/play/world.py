@@ -77,7 +77,8 @@ class Tick:
 
 
 class World:
-    def __init__(self, raw, players=None, seed=1, strict=False, scripts=True, ran=None, saved=None, simulation=None):
+    def __init__(self, raw, players=None, seed=1, strict=False, scripts=True, ran=None, saved=None, simulation=None,
+                 *, recent=None):
         from miliastra.play.combat import Combat
         from miliastra.play.minds import Minds
         from miliastra.play.bags import Bags
@@ -101,6 +102,7 @@ class World:
         self.groups = {ident: dict(row) for ident, row in book.groups.items()}
         self.daytime, self.day_speed = float(self.settings.get('start_hour', 12)), self.settings.get('minutes_per_second', 0) / 60
         self.machine = Machine(book, self, ran)
+        self.machine.recent = recent
         self.combat, self.space, self.bags, self.skills, self.minds = Combat(self), Space(self), Bags(self), Skills(self), Minds(self)
         fixture = checked(simulation) if simulation is not None else {}
         self.interaction, self.states = Interaction(self, fixture), States(self, fixture.get('statuses', {}))

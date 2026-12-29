@@ -321,6 +321,9 @@ def object_paint(core):
     paint = typed_record(core, 6, 22)
     if paint is not None:
         from miliastra.native.model_gia import read_colour
+        from miliastra.native import surface
+        if finish := surface.read(unique(fields(paint), 32, default=b''), host=True):
+            result['surface'] = finish
         colour = read_colour(fields(unique(fields(paint), 32, default=b'')))
         if colour is not None:
             result['colour'] = colour
@@ -409,9 +412,9 @@ def static_gia(objects):
             + msg(6, integer(1, 1) + msg(11, transform)) + integer(8, template)
         )
         # Optional custom colour (component 22) and native collision (component 5), as the editor writes them.
-        if item.get('colour') is not None:
+        if item.get('colour') is not None or item.get('surface'):
             from miliastra.native.model_gia import appearance
-            core += msg(6, appearance(item['colour']))
+            core += msg(6, appearance(item.get('colour'), item.get('surface')))
         if 'solid' in item:
             from miliastra.native.model_gia import collision
             core += msg(6, collision(item['solid']))
