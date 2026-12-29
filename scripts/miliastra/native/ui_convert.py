@@ -1,0 +1,350 @@
+"""Conservative flat UI exchange. Preserve original locators, metadata, device transforms and file mode."""
+import math
+import struct
+from pathlib import Path
+
+from authoring_io import finish, output_directory, sha
+from level_authoring import component, control, flt, integer, locator, msg, pack, vi
+from level_inventory import container, fields, unique, vals
+from miliastra.native import pictures
+from miliastra.native.scene_edits import patch_fields
+from miliastra.native.ui_check import FORMATS, inspect, message, number, preflight
+
+CLIENT = 'client-control'
+ASSET = 'asset-group'
+SERVER = 'server-control'
+TEXT = {503: 508, 504: 509, 505: 510, 506: 502, 507: 513, 510: 504, 511: 505, 515: 507}
+SHAPES = {1: 'rectangle', 2: 'ellipse'}
+
+
+def _check(ok, reason):
+    if not ok:
+        raise ValueError('UI 转换：' + reason)
+
+
+def _known(record, numeric=(), nested=(), floats=(), repeated=()):
+    seen = set()
+    for n, w, _, _ in fields(record):
+        _check(n in {0: numeric, 2: nested, 5: floats}.get(w, ()), f'尚未验证的字段 {n}/{w}')
+        _check(n in repeated or n not in seen, f'字段 {n} 重复')
+        seen.add(n)
+
+
+def _components(obj):
+    return {number(item, 502): item for item in vals(fields(obj), 505)}
+
+
+def _payload(comp, tag):
+    return message(message(comp, 503), tag)
+
+
+def _inside(comp, tag, data):
+    body = patch_fields(message(comp, 503), {tag: (2, data)})
+    return patch_fields(comp, {503: (2, body)})
+
+
+def _check_wrapper(actual, standard, tag):
+    # An unknown sibling of a mapped payload could carry an effect, binding or event.
+    _check(_inside(actual, tag, b'') == _inside(standard, tag, b''), '组件含有未验证的附加设置')
+
+
+def _vec(data, tags=(501, 502)):
+    _known(data, floats=tags)
+    values = [struct.unpack('<f', unique(fields(data), t, 5, bytes(4)))[0] for t in tags]
+    _check(all(math.isfinite(v) for v in values), '非有限坐标')
+    return values
+
+
+def _frame(comp, preset, delta=(0, 0), *, parent=False):
+    body = _payload(comp, 13)
+    rect = message(body, 12)
+    _known(rect, (502, 504), (501,), repeated=(501,))
+    _check(number(rect, 504) == 1, '非默认设备布局模式')
+    states, encoded = {}, []
+    for state in vals(fields(rect), 501):
+        _known(state, (501,), (502,))
+        slot = number(state, 501) or 0
+        _check(slot not in states, '设备状态重复')
+        b = message(state, 502)
+        _known(b, nested=(501, 502, 503, 504, 505, 506, 508))
+        for n in (502, 503, 506):
+            _check(_vec(message(b, n)) == [.5, .5], '仅支持居中锚点与枢轴')
+        scale, rot = [_vec(message(b, n), (1, 2, 3)) for n in (501, 508)]
+        _check(not parent or (scale == [1]*3 and rot == [0]*3), '父控件包含旋转或缩放')
+        pos, size = [_vec(message(b, n)) for n in (504, 505)]
+        _check(min(size) > 0, '控件尺寸无效')
+        states[slot] = (pos, size, scale, rot)
+        shift = delta[slot] if isinstance(delta, dict) else delta
+        if any(shift):
+            xy = b''.join(flt(i, v+d) for i, (v, d) in enumerate(zip(pos, shift), 501) if v+d)
+            b = patch_fields(b, {504: (2, xy)})
+            state = patch_fields(state, {502: (2, b)})
+        encoded.append(msg(501, state))
+    _check(set(states) == set(range(4)), '需要四种设备的布局')
+    rect = b''.join(encoded) + integer(502, preset) + integer(504, 1)
+    return _inside(comp, 13, patch_fields(body, {12: (2, rect)})), states
+
+
+def _text(data, client):
+    # Use server field numbers as the canonical representation for comparison.
+    if client:
+        _known(data, (501, 502, 503, 504, 505, 507, 508, 509, 512, 513), (510,))
+        _check(number(data, 503) == 12, '不支持自定义字体')
+        size = number(data, 512 if number(data, 502) else 501)
+    else:
+        _known(data, (502, 503, 504, 506, 507, 510, 511, 512, 515), (505,))
+        _check(number(data, 512) in (None, 260326), '不支持自定义文本设置')
+        size = number(data, 502)
+    result = {502: size or 20}
+    for server_key, client_key in TEXT.items():
+        tag = client_key if client else server_key
+        if server_key == 505:
+            contents = message(data, tag)
+            _known(contents, nested=(501,))
+            message(contents, 501).decode()
+            result[server_key] = contents
+        else:
+            value = number(data, tag)
+            if value is not None or server_key in (503, 504, 506, 507):
+                result[server_key] = value if value is not None else (20 if server_key == 507 else 0)
+    return result
+
+
+def _text_bytes(row, client):
+    size = row[502]
+    if client:
+        values = {TEXT[tag]: v for tag, v in row.items() if tag != 502}
+        values.update({501: 20 if row[506] else size, 503: 12, 512: size})
+    else:
+        values = {**row, 512: 260326}
+    return b''.join((msg if isinstance(v, bytes) else integer)(k, v) for k, v in sorted(values.items()))
+
+
+def _image(data, client):
+    if client:
+        _known(data, (502, 503, 504))
+        ref, argb, stretch = [number(data, n) for n in (503, 502, 504)]
+    else:
+        _known(data, (2, 4, 5), (3, 6, 10))
+        _check(message(data, 3) in (b'', integer(501, pictures.NONE))
+               and not message(data, 6) and not message(data, 10), '图片存在附加引用或效果')
+        ref, argb, stretch = [number(data, n) for n in (2, 4, 5)]
+    _check(ref and argb is not None and argb <= 0xffffffff and stretch in (None, 0, 1), '图片字段无效')
+    return ref, argb, stretch or 0
+
+
+def _image_bytes(row, client):
+    ref, argb, stretch = row
+    if client:
+        return integer(502, argb) + integer(503, ref) + (integer(504, 1) if stretch else b'')
+    return (integer(2, ref) + msg(3, integer(501, pictures.NONE)) + integer(4, argb)
+            + (integer(5, 1) if stretch else b'') + msg(6) + msg(10))
+
+
+def _client_parts(ident, name, kind, frame, value, mask=False):
+    pieces = _components(control(ident, name, kind))
+    pieces[12] = frame
+    if kind == 'image':
+        pieces[96] = _inside(pieces[96], 84, _image_bytes(value, True))
+        if mask:
+            pieces[97] = _inside(pieces[97], 85, integer(501, 1) + _payload(pieces[97], 85))
+    else:
+        pieces[84] = _inside(pieces[84], 75, _text_bytes(value, True))
+    return b''.join(msg(505, v) for v in pieces.values())
+
+
+def _read(record, client, root=False):
+    _known(record, (5,), (1, 2, 3, 19), repeated=(2,))
+    _known(message(record, 19), nested=(1,))
+    obj = message(message(record, 19), 1)
+    _known(obj, (501, 503, 504), (502, 503, 505), repeated=(502, 503, 505))
+    ident = number(obj, 501)
+    _check(not number(obj, 504) if root else number(record, 5) == 15 and not vals(fields(record), 2),
+           '不支持额外父级或子级')
+    loc = message(record, 1)
+    _known(loc, (1, 2, 3, 4, 5))
+    _check([number(loc, n) or 0 for n in range(1, 6)] == [0, 1, 8, ident, 0], '未验证的控件定位方式')
+    pieces = _components(obj)
+    name = message(message(pieces.get(15, b''), 12), 501).decode()
+    _check((root and 15 not in pieces) or
+           (15 in pieces and pictures.titled(name) == msg(505, pieces[15])), '非标准控件名')
+    if root and 15 not in pieces:
+        name = message(record, 3).decode()
+    kind = 'text' if (84 if client else 25) in pieces else 'image'
+    if client:
+        if root and 91 in pieces:
+            kind = 'container'
+        defaults = _components(control(ident, name, kind))
+        _check(pieces.keys() == defaults.keys(), '仅支持静态图文和透明图片父级')
+        for tag in (83, 86, 90):
+            _check(pieces[tag] == defaults[tag], f'组件 {tag} 包含脚本、事件或显隐设置')
+        if 91 in pieces:
+            _check(pieces[91] == defaults[91], '容器存在额外布局设置')
+        if 97 in pieces:
+            _check_wrapper(pieces[97], defaults[97], 85)
+            effects = patch_fields(_payload(pieces[97], 85), {501: (0, None)})
+            _check(effects == _payload(defaults[97], 85), '存在图片特效')
+        if 96 in pieces:
+            _check_wrapper(pieces[96], defaults[96], 84)
+        if 84 in pieces:
+            _check_wrapper(pieces[84], defaults[84], 75)
+    else:
+        if 23 in pieces:
+            _check(msg(505, pieces[23]) == pictures.shown(ident), '非默认显隐设置')
+        if root:
+            _check(set(pieces) <= {12, 15, 23, 56}, '不支持服务端父级的附加组件')
+            if 56 in pieces:
+                _check_wrapper(pieces[56], component(ident, 38, 56, 46, b'', 40, 47, b''), 47)
+        else:
+            _check(set(pieces) == {15, 23, 12, 25 if kind == 'text' else 38}, '仅支持静态图片和文本')
+            if kind == 'text':
+                _check_wrapper(pieces[25], component(ident, 9, 25, 19, b'', 10, 19, b''), 19)
+            else:
+                _check_wrapper(pieces[38], component(ident, 21, 38, 31, b'', 22, 31, b''), 31)
+    return obj, ident, name, pieces, kind
+
+
+def _mask(pieces, client, enabled):
+    offsets = {i: [0, 0] for i in range(4)}
+    if 12 in pieces:
+        _, states = _frame(pieces[12], 23, parent=True)
+        offsets = {i: v[0] for i, v in states.items()}
+        _check(not enabled or all(v[:2] == states[0][:2] for v in states.values()), '各设备的遮罩位置或尺寸不同')
+    if client and 91 in pieces:
+        _check(not enabled, '容器不支持遮罩')
+        return offsets, None
+    if client:
+        _check(96 in pieces, '需要透明图片父级')
+        ref, color, stretch = _image(_payload(pieces[96], 84), True)
+        _check(ref in (100001, 100002) and color >> 24 == 0 and not stretch, '父级图片并非透明遮罩')
+        center, size = states[0][:2]
+        return offsets, dict(center=center, size=size, shape=SHAPES[ref-100000]) if enabled else None
+    if not enabled:
+        return offsets, None
+    win = _payload(pieces[56], 47)
+    _known(win, (3, 4), (1, 2))
+    shape = number(win, 3)
+    center, size = _vec(message(win, 1)), _vec(message(win, 2))
+    _check(shape in SHAPES and min(size) > 0, '不支持的遮罩形状或尺寸')
+    center = [struct.unpack('<f', struct.pack('<f', x+d))[0] for x, d in zip(center, offsets[0])]
+    return offsets, dict(center=center, size=size, shape=SHAPES[shape])
+
+def _record(record, obj, components, target=None, ids=()):
+    ident = number(obj, 501)
+    keep = []
+    for n, w, v, raw in fields(obj):
+        if n == 502:
+            slot = number(v, 501)
+            _check(slot in (1, 2, 4, 6), '控件包含额外的模板引用')
+            if slot == 6:
+                _check(target, '子控件附带导出类别')
+                continue
+        if n not in (503, 505):
+            keep.append(raw)
+    if target in (ASSET, SERVER):
+        asset = target == ASSET
+        prop, kind, tag = (39, 55, 46) if asset else (6, 13, 15)
+        detail = msg(tag) + integer(501, prop) + integer(502, kind) + integer(503, 1) + msg(504, locator(ident))
+        prefix = msg(16, msg(11) + integer(501, 1)) if asset else b''
+        keep.append(msg(502, prefix + integer(501, 6) + integer(502, kind) + msg(503, detail)))
+    if target:
+        keep.append(msg(503, b''.join(vi(i) for i in ids)))
+        locs = {number(v, 4): v for v in vals(fields(record), 2)}
+        record = b''.join(raw for n, _, _, raw in fields(record) if n != 2)
+        record = patch_fields(record, {5: (0, next(k for k, v in FORMATS.items() if v == target))})
+        record += b''.join(msg(2, locs[i]) for i in ids)
+    return patch_fields(record, {19: (2, msg(1, b''.join(keep) + components))})
+
+
+def _parent(ident, name, target, ids, mask, size):
+    if target == SERVER:
+        return pictures.titled(name) + pictures.shown(ident)
+    if target == ASSET:
+        obj = pictures.group(ident, name, size, ids, mask=mask, extra=b'')
+        return b''.join(raw for n, _, _, raw in fields(obj) if n == 505)
+    center = mask['center'] if mask else [0, 0]
+    ref = pictures.SHAPES[mask['shape']] if mask else 100001
+    frame = message(pictures.frame(ident, center, size, 0, 23), 505)
+    return _client_parts(ident, name, 'image', frame, (ref, 0xffffff, 0), bool(mask))
+
+
+def _child(record, client, to_client, delta):
+    obj, ident, name, pieces, kind = _read(record, client)
+    is_text = kind == 'text'
+    if is_text:
+        value = _text(_payload(pieces[84], 75) if client else _payload(pieces[25], 19), client)
+        preset = 31 if to_client else 3
+    else:
+        value = _image(_payload(pieces[96], 84) if client else _payload(pieces[38], 31), client)
+        preset = 23 if to_client else 9
+    frame, states = _frame(pieces[12], preset, delta)
+    if to_client:
+        components = _client_parts(ident, name, kind, frame, value)
+    else:
+        payload = (component(ident, 9, 25, 19, b'', 10, 19, _text_bytes(value, False)) if is_text else
+                   component(ident, 21, 38, 31, b'', 22, 31, _image_bytes(value, False)))
+        components = pictures.titled(name) + pictures.shown(ident) + msg(505, frame) + msg(505, payload)
+    return _record(record, obj, components), (ident, name, kind, value), states
+
+
+def convert(data, target, *, drop_mask=False):
+    source = inspect(data)
+    _check(target in FORMATS.values(), '目标类别无效')
+    dropping = source['mask'] and target == SERVER
+    _check(not dropping or drop_mask, '服务端模板不支持遮罩，确认舍弃时显式指定 --drop-mask')
+    _check(not drop_mask or dropping, '当前转换无需 --drop-mask')
+    if source['format'] == target:
+        return data, preflight(data, target, data)
+    header, entries = container(data)
+    root = unique(entries, 1)
+    client, to_client = source['format'] == CLIENT, target == CLIENT
+    obj, ident, name, pieces, _ = _read(root, client, True)
+    offset, mask = _mask(pieces, client, source['mask'])
+    child_ids = source['children'][::-1] if client != to_client else source['children']
+    _check(0 < len(child_ids) <= pictures.MOST, '需要有子控件的单层素材组')
+    dst = mask['center'] if to_client and mask else (0, 0)
+    delta = {i: [a-b for a, b in zip(v, dst)] for i, v in offset.items()}
+    expected, rewritten = {}, {}
+    extent = [1, 1]
+    for row in vals(entries, 2):
+        output, value, frames = _child(row, client, to_client, delta)
+        expected[value[0]] = (value, frames)
+        rewritten[value[0]] = output
+        for slot, (pos, size, scale, rot) in frames.items():
+            diameter = math.hypot(size[0]*scale[0], size[1]*scale[1])
+            extent = [max(e, abs(v+d)*2+diameter) for e, v, d in zip(extent, pos, delta[slot])]
+    parent = _parent(ident, name, target, child_ids, mask, mask['size'] if mask else extent)
+    result = msg(1, _record(root, obj, parent, target, child_ids))
+    result += b''.join(msg(2, rewritten[i]) for i in child_ids)
+    result += b''.join(raw for n, _, _, raw in entries if n not in (1, 2))
+    after = pack(result, header[1:4])
+    report = preflight(data, target, after)
+    _check(set(report['issues']) == ({'mask_loss', 'mask_changed'} if dropping else set()), '层级或遮罩检查不通过')
+    _, check = container(after)
+    _, gid, title, parent_parts, _ = _read(unique(check, 1), to_client, True)
+    actual_offset, actual_mask = _mask(parent_parts, to_client, bool(mask) and not dropping)
+    _check((ident, name) == (gid, title) and actual_mask == (None if dropping else mask), '父级回读不符')
+    _check(inspect(after)['children'] == child_ids, '子控件顺序不符')
+    for row in vals(check, 2):
+        _, value, frames = _child(row, to_client, client, (0, 0))
+        old, previous = expected[value[0]]
+        _check(value == old, '图片或文本回读不符')
+        for key, (pos, *other) in frames.items():
+            prev, *rest = previous[key]
+            _check(other == rest and all(math.isclose(x+a, y+b, abs_tol=.0001, rel_tol=1e-7)
+                   for x, a, y, b in zip(prev, offset[key], pos, actual_offset[key])), '设备布局回读不符')
+    report.update(status='passed', scope='flat_ui_static_readback', dropped_mask=bool(dropping),
+                  flatten_parent=source['parent_transform'] and not to_client,
+                  verified_platforms=4, verified_controls=len(expected),
+                  parent_offset_delta={str(k): v for k, v in delta.items()})
+    return after, report
+
+
+def run(source, out, target, drop_mask):
+    path = Path(source).resolve()
+    raw = path.read_bytes()
+    result, report = convert(raw, target, drop_mask=drop_mask)
+    with output_directory(out) as stage:
+        (stage / 'asset.gia').write_bytes(result)
+        return finish(stage, {str(path): sha(raw)}, kind='ui-convert', conversion=report,
+                      checks={'static': 'passed', 'editor': 'not_checked', 'host': 'not_checked'})

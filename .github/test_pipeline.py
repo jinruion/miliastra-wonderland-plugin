@@ -200,6 +200,8 @@ class CiPlan(unittest.TestCase):
             ".github/dsh_acceptance.py": {"test_agent_protocols"},
             ".github/workflows/dsh-next.yml": {"test_agent_protocols"},
         }
+        # GIA controls also use the shared level writer.
+        cases["scripts/level_authoring.py"].update({"test_ui_gia", "test_ui_convert"})
         for path, modules in cases.items():
             with self.subTest(path=path):
                 tests, _ = ci_plan.plan("pull_request", [path])

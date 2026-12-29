@@ -82,11 +82,108 @@ def next_object_ids(data, root):
             yield ident
 
 
+def _folders(tab):
+    """Default listing and the custom pages below the root. Refuse uncalibrated nesting."""
+    root = one(vals(fields(tab), 2), '元件库根')
+    default = one(vals(fields(tab), 3), '未分类页签')
+    pages = [default, *vals(fields(root), 4)]
+    ids = [get(p, 3, 0) for p in pages]
+    if (get(root, 3, 0) != 1 or ids[0] != 2 or len(set(ids)) != len(ids)
+            or any(not i or i < 2 or i > 0xffffffff for i in ids)
+            or any(vals(fields(p), 4) for p in pages) or vals(fields(root), 5)):
+        raise ValueError('不支持嵌套或编号不明确的元件页签')
+    return root, dict(zip(ids, pages))
+
+
+def _library(data):
+    from level_inventory import calibrated_container
+
+    _, root = calibrated_container(data)
+    library = unique(root, 6, default=b'')
+    tab = one((v for v in vals(fields(library), 1) if get(v, 1, 0) == 6), '元件库')
+    header, pages = _folders(tab)
+    return library, tab, header, pages
+
+
+def prefab_library(data):
+    library, tab, header, pages = _library(data)
+    rows = []
+    for ident, page in pages.items():
+        ids = [get(entry, 2, 0) for entry in vals(fields(page), 5) if get(entry, 1, 0) == 100]
+        rows.append(dict(tab_id=ident, name=get(page, 1, default=b'').decode(), template_ids=ids))
+    return {'tabs': rows, 'editor_tested': False, 'host_tested': False}
+
+
+def prefab_tab(data, op):
+    """Create a page, rename it or transfer references, preserving the actual prefab records."""
+    schema(op, ('op', 'tab_id', 'name', 'template_ids'), ('op',))
+    library, tab, header, pages = _library(data)
+    target, name, ids = op.get('tab_id'), op.get('name'), op.get('template_ids', [])
+    if 'tab_id' in op and (type(target) is not int or target not in pages):
+        raise ValueError('目标页签不存在')
+    if 'name' in op and (not isinstance(name, str) or not name.strip() or '\0' in name):
+        raise ValueError('需要非空页签名称')
+    if (not isinstance(ids, list) or any(type(i) is not int or i <= 0 for i in ids)
+            or len(ids) != len(set(ids))):
+        raise ValueError('元件编号必须为不重复的正整数')
+    if not name and (not ids or target is None):
+        raise ValueError('新页签需要名称，已有页签需要改名或移入元件')
+    if name and (target == 2 or any(get(page, 1) == name.encode() for k, page in pages.items() if k != target)):
+        raise ValueError('未分类页签不能改名，页签不能重名')
+    if target is None:
+        target = max(pages) + 1
+        if target > 0xffffffff:
+            raise ValueError('页签编号超出范围')
+        pages[target] = text(1, name) + integer(3, target)
+        header_new = header + msg(4, pages[target])
+    else:
+        header_new = header
+    requested = set(ids)
+    templates = Counter(get(t, 1, 0) for group in vals(container(data)[1], 4) for t in vals(fields(group), 1))
+    moved, retained = {}, {}
+    for number, page in pages.items():
+        kept = []
+        for n, w, value, raw in fields(page):
+            if n == 5 and w == 2 and get(value, 1, 0) == 100:
+                ident = get(value, 2, 0)
+                if ident in requested:
+                    if ident in moved or templates[ident] != 1:
+                        raise ValueError('元件引用重复或没有唯一元件记录')
+                    moved[ident] = (number, raw)
+                    if number != target:
+                        continue
+            kept.append(raw)
+        retained[number] = b''.join(kept)
+    if moved.keys() != requested:
+        raise ValueError('页签中找不到指定元件')
+    if name:
+        retained[target] = patch_fields(retained[target], {1: (2, name.encode())})
+    retained[target] += b''.join(moved[i][1] for i in ids if moved[i][0] != target)
+    for number, old in pages.items():
+        if number != 2 and old != retained[number]:
+            header_new = replace_message(header_new, 4, old, retained[number])
+    updated = replace_message(tab, 2, header, header_new)
+    updated = replace_message(updated, 3, pages[2], retained[2])
+    result = set_section(data, 6, replace_message(library, 1, tab, updated))
+    if _library(result)[3] != retained:
+        raise ValueError('元件页签回读不一致')
+    return result, {'section': 6, 'tab_id': target, 'moved': [i for i in ids if moved[i][0] != target],
+                    'evidence': 'offline_readback', 'editor_tested': False, 'host_tested': False}
+
+
 def append_library_entries(library, kind, code, identities, *, create=False):
     tabs = [tab for tab in vals(fields(library), 1) if get(tab, 1, 0) == kind]
     # A record written anew under its old ID is listed already, maybe in a folder of the creator's.
-    listed = {(get(row, 1, 0), get(row, 2, 0)) for tab in tabs for folder in vals(fields(tab), 3) for row in vals(fields(folder), 5)}
-    entries = b''.join(msg(5, integer(1, code) + integer(2, ident)) for ident in identities if (code, ident) not in listed)
+    folders = [page for tab in tabs for page in vals(fields(tab), 3)]
+    if kind == 6:
+        pending = [root for tab in tabs for root in vals(fields(tab), 2)]
+        while pending:
+            folder = pending.pop()
+            folders.append(folder)
+            pending.extend(vals(fields(folder), 4))
+    listed = {(get(row, 1, 0), get(row, 2, 0)) for folder in folders for row in vals(fields(folder), 5)}
+    entries = b''.join(msg(5, integer(1, code) + integer(2, ident))
+                       for ident in dict.fromkeys(identities) if (code, ident) not in listed)
     if not entries:
         return library
     if not tabs and create:
@@ -980,6 +1077,7 @@ def set_linear_motion(data, op):
 
 
 SCENE_EDITS = {fn.__name__: fn for fn in (
+    prefab_tab,
     duplicate_entities, set_object_look, set_object_transform, set_entity_transform, set_decoration, append_decorations,
     add_box_trigger, set_box_trigger, add_native_movers, retime_path_mover, set_linear_motion, set_native_preset_state,
 )}

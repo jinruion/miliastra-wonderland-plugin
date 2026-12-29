@@ -11,6 +11,10 @@
 - 查询沿用工程版本、模式和资源目录。CLI 和 MCP 支持跨类型搜索，节点会标明是否有编译签名。平台限制、插件预算和验证结果可分别查看。[工程设置](references/platform/platform-profiles.md)
 - 离线测试、网页试玩和原生玩法模拟共用点击命中规则。交付时核对试玩用例和最终关卡，避免遮挡按钮或旧用例造成误判。
 
+- [元件工作台](references/editor/native-scene.md) 支持点选零件、批量染色、调整变换与碰撞，导出分层 GLB 和可重新生成 GIA 的模型清单。可按元件拆分导出，在[元件库](references/gil/native-authoring.md)中整理页签。
+- [资源图册](references/assets/native-assets.md) 可旋转查看基础几何和近似轮廓、匹配本地图片。静态图文可在素材组和两端控件模板间转换。Lua 检查会提示拼写相近的可用成员。
+- [地面路线检查](references/editor/native-scene.md) 可查看阻挡原因和候选路径。离线试玩中的地面生物会尝试绕过障碍。
+
 - 平台文档、Lua、节点和资源默认查 7.3。补齐 182 篇离线说明，按 7.3 资料核对旧条目、角色编号和节点容量。指定旧版仍可回查，旧资源注明实际来源。[版本与依据](references/platform/platform-profiles.md)
 - 新建关卡默认使用 7.3 国际服 Windows 样本的版本字段，续改已有存档保留原字段。[核对范围](references/gil/native-authoring.md)
 

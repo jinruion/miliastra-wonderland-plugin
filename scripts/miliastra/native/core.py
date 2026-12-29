@@ -1514,6 +1514,8 @@ def constant(value):
 def main(argv=None):
     p = argparse.ArgumentParser(description='原生改动：对比、生成计划、写入和审计；查看关卡用 inspect')
     s = p.add_subparsers(dest='op', required=True)
+    a = s.add_parser('library', help='只读列出元件库页签和元件编号')
+    a.add_argument('input')
     a = s.add_parser('audit')
     a.add_argument('input')
     a.add_argument('--out')
@@ -1521,6 +1523,7 @@ def main(argv=None):
     a.add_argument('input')
     a.add_argument('other')
     a.add_argument('--allow-fields', nargs='*', type=int)
+    a.add_argument('--reference', help='对照同一基线手工编辑的文件，逐字节检查允许改动的字段')
     a.add_argument('--out')
     a = s.add_parser('plan')
     a.add_argument('input')
@@ -1535,7 +1538,10 @@ def main(argv=None):
     a.add_argument('--out', required=True)
     a = p.parse_args(argv)
     data = Path(a.input).read_bytes()
-    if a.op == 'apply':
+    if a.op == 'library':
+        from miliastra.native.scene_edits import prefab_library
+        report = prefab_library(data)
+    elif a.op == 'apply':
         if Path(a.out).exists():
             raise ValueError('Output exists')
         if a.plan:
@@ -1552,7 +1558,8 @@ def main(argv=None):
         if a.out and Path(a.out).exists():
             raise ValueError('Output exists')
         report = (
-            difference(data, Path(a.other).read_bytes(), a.allow_fields)
+            difference(data, Path(a.other).read_bytes(), a.allow_fields,
+                       reference=Path(a.reference).read_bytes() if a.reference else None)
             if a.op == 'diff'
             else plan(
                 data, read_json(a.spec), Path(a.spec).resolve().parent, Path(a.out).resolve().parent

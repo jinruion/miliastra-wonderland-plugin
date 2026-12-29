@@ -68,7 +68,36 @@ def protected_bytes(before, after, allowed):
             'unchanged': original == candidate and bh[1:4] == ah[1:4] and before[-4:] == after[-4:]}
 
 
-def difference(before,after,allowed=None,*,include_spatial=True,include_points=True,include_gameplay=True,include_gameplay_references=True):
+def check_reference(before, after, expected, allowed):
+    """Compare only selected fields to an independent export. Other bytes stay bound to before."""
+    if not allowed:
+        raise ValueError('--reference 需要 --allow-fields 指定核对的字段')
+    baseline_header, baseline = container(before)
+    _, actual = container(after)
+    header, reference = container(expected)
+    if header[1:4] != baseline_header[1:4]:
+        raise ValueError('参考样本和基线的容器类型不一致')
+    def indexed(rows):
+        result = defaultdict(list)
+        for n, _, _, raw in rows:
+            result[n].append(raw)
+        return result
+    base, output, sample = map(indexed, (baseline, actual, reference))
+    other = sorted(n for n in (base.keys() | sample.keys()) - set(allowed) if base[n] != sample[n])
+    differences = []
+    for number in allowed:
+        left, right = output[number], sample[number]
+        if not right and not left and not base[number]:
+            raise ValueError(f'基线、结果和参考文件均没有字段 {number}')
+        if left != right:
+            differences.append({'field': number, 'actual': list(map(sha, left)), 'expected': list(map(sha, right))})
+    order = [[(n, w) for n, w, *_ in rows if n in allowed] for rows in (actual, reference)]
+    return {'sha256': sha(expected), 'selected_bytes_equal': not differences and order[0] == order[1],
+            'different_fields': differences, 'order_equal': order[0] == order[1],
+            'other_reference_changes': other}
+
+
+def difference(before,after,allowed=None,*,include_spatial=True,include_points=True,include_gameplay=True,include_gameplay_references=True,reference=None):
     protected = protected_bytes(before, after, allowed) if allowed is not None else None
     bh,bfields=container(before);ah,afields=container(after)
     left,lo,lr,le=snapshot(before);right,ro,rr,re=snapshot(after)
@@ -157,6 +186,10 @@ def difference(before,after,allowed=None,*,include_spatial=True,include_points=T
     if sides['after']['status']=='failed'and not introduced and not sides['after']['unresolved']:
         sides['after']['issues_already_in_input']=True
         result['status']='passed'if protected is None or protected['unchanged']else'failed'
+    if reference is not None:
+        result['reference'] = check_reference(before, after, reference, allowed)
+        if not result['reference']['selected_bytes_equal']:
+            result['status'] = 'failed'
     return result
 
 

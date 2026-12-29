@@ -40,7 +40,7 @@ def _linear(c):
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
 
-def _primitives(parts, sizes, binary, views, accessors, materials):
+def _primitives(parts, sizes, binary, views, accessors, materials, *, base_colors=None):
     """Primitives (one per colour) for the parts, appended to the shared buffers."""
     with _smooth_meshes():
         tris = model_preview.triangles(parts, sizes)
@@ -55,6 +55,8 @@ def _primitives(parts, sizes, binary, views, accessors, materials):
         groups.setdefault(tuple(rgb), []).extend((*a, *b, *c))
     primitives = []
     for rgb, positions in sorted(groups.items()):
+        if base_colors is not None:
+            base_colors.append(rgb)
         views.append({'buffer': 0, 'byteOffset': len(binary), 'byteLength': len(positions) * 4, 'target': 34962})
         binary += struct.pack(f'<{len(positions)}f', *positions)
         accessors.append({'bufferView': len(views) - 1, 'componentType': 5126, 'count': len(positions) // 3,
@@ -83,8 +85,14 @@ def glb(parts, sizes=None, moving=(), ground=()):
         if translation is not None:
             node['translation'] = [translation[0], translation[1], -translation[2]]
         nodes.append(node)
+    return pack_glb(binary, views, accessors, materials, meshes, nodes)
+
+
+def pack_glb(binary, views, accessors, materials, meshes, nodes, roots=None):
+    if roots is None:
+        roots = list(range(len(nodes)))
     document = {'asset': {'version': '2.0', 'generator': 'miliastra-wonderland-plugin model_web'},
-                'scene': 0, 'scenes': [{'nodes': list(range(len(nodes)))}], 'nodes': nodes, 'meshes': meshes,
+                'scene': 0, 'scenes': [{'nodes': roots}], 'nodes': nodes, 'meshes': meshes,
                 'materials': materials, 'accessors': accessors, 'bufferViews': views,
                 'buffers': [{'byteLength': len(binary)}]}
     text = json.dumps(document, separators=(',', ':')).encode()

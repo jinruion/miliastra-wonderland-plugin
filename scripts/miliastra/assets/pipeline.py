@@ -629,6 +629,9 @@ def _batch_job(operation, source, opts):
 def main(argv=None):
     # Keep established info/text/layouts commands available through the same public entry.
     args=list(sys.argv[1:] if argv is None else argv)
+    if args and args[0]=='gallery':
+        from miliastra.assets.gallery import main as gallery_main
+        return gallery_main(args[1:])
     if args and args[0]=='fit':
         from miliastra.assets.fit import main as fit_main
         return fit_main(args[1:])
@@ -638,7 +641,7 @@ def main(argv=None):
     if args and args[0]=='import-gia':
         from miliastra.native.assets import main as native_main
         return native_main(args[1:])
-    if args and args[0] in ('ui-gia','gia-mode'):
+    if args and args[0] in ('ui-gia','gia-mode','ui-check','ui-convert'):
         from miliastra.native.ui_gia import main as ui_gia_main
         return ui_gia_main(args)
     if args and args[0] in ('info','text','layouts'):
@@ -679,6 +682,9 @@ def main(argv=None):
                               ('check','Inspect asset statistics'),('diff','Compare asset statistics'),
                               ('import-gia','Read calibrated native rectangle assets'),
                               ('ui-gia','Write a picture or shapes as an interface image-group GIA'),
+                              ('gallery','Browse image and model references offline with optional local thumbnails'),
+                              ('ui-check','Check UI group references, ordering and masks before or after conversion'),
+                              ('ui-convert','Convert flat image and text groups between UI template formats'),
                               ('gia-mode','Convert a GIA between classic and beyond mode'),
                               ('info','Inspect GIL UI import targets'),('text','Generate legacy text data'),
                               ('layouts','List supported rich-text layouts')):

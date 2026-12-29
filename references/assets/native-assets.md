@@ -1,5 +1,28 @@
 # 原生GIA素材导入
 
+## 浏览资源
+
+`python scripts/qianxing.py assets gallery --out catalogue` 生成离线的 `gallery.html`。可用 `--type model` 或 `--type image` 限制类型，用 `--query` 缩小索引。图册面向 7.3，逐条保留资料来源版本。移动指针可旋转查看基础几何或测量轮廓。通过页面选择本地按编号命名的 PNG、JPEG 或 WebP，重名编号自动跳过。本地图只在当前页面显示。导出的 JSON 是检索清单，不能作为原生写入依据。
+
+## 转换静态图文
+
+```text
+python scripts/qianxing.py assets ui-convert group.gia --to client-control --out client
+python scripts/qianxing.py assets ui-convert client/asset.gia --to asset-group --out group
+python scripts/qianxing.py assets ui-convert group/asset.gia --to server-control --out server
+```
+
+三个目标格式可双向转换，输出 `asset.gia`。支持单根、居中锚点的静态图片和文本。跨客户端边界时反转控件顺序，按四种设备分别换算位移。转到服务端时父级位移会并入子级，往返后父级结构可能不同。回读检查控件编号、顺序、图文属性、遮罩、设备布局及模式。服务端控件模板无法保留遮罩，需要明确指定 `--drop-mask`，报告会保留丢失提示。不转换脚本、动画、嵌套层级、未知图片设置或非默认父级旋转与缩放。静态回读通过后仍需编辑器确认外观。
+
+## 核对界面格式
+
+```text
+python scripts/qianxing.py assets ui-check group.gia --to server-control
+python scripts/qianxing.py assets ui-check group.gia --to client-control --after client.gia
+```
+
+支持单个素材组 `asset-group`、服务端控件模板 `server-control` 和客户端控件模板 `client-control`。第一条预检父子引用、编号、顺序和遮罩开关，发现转服务端模板会丢失遮罩时返回失败。第二条核对已转换的两个文件，跨客户端边界时按相反的子控件顺序比较。存在父变换时 `flatten_parent` 提醒核对位置。检查不会修改文件，不验证像素效果、变换数值、动画或嵌套组。
+
 `assets gia-mode` 可在经典与超限两种模式之间转换已有 GIA，做法参考 Miliastra-toolbox-primitive-shape。两种模式只差顶层的模式标记，工具转换后回读，确认其余内容不变；已是目标模式时原样写出。
 
 ```text

@@ -1,5 +1,21 @@
 # 原生结构生成、脚本映射与挂载
 
+## 管理元件库页签
+
+用 `python scripts/qianxing.py native library level.gil` 读取本文件的页签编号和元件编号。在[修改计划](native-changes.md)的 `operations` 中使用以下格式。将示例编号换成读取结果，仅允许修改顶层字段 6。
+
+```json
+{"op":"prefab_tab","name":"建筑","template_ids":[1077936130]}
+```
+
+省略 `tab_id` 新建一级页签。指定已有 `tab_id` 后可用 `name` 改名，用 `template_ids` 移入元件。移回未分类使用 `tab_id: 2` 并省略名称。保留元件本身与装饰物。无效编号、重复引用、嵌套目录和未分类改名会被拒绝。先运行 `native plan` 查看差异，再用 `native apply --plan` 另存。
+
+自定义分类参照 openGil 的 6.7 成对样本。7.3 样本核对了根和未分类项，并离线测试移入及移回，尚未验证 7.3 编辑器导入自定义页签。
+
+## 与单项编辑样本对照
+
+`python scripts/qianxing.py native diff base.gil result.gil --allow-fields 6 --reference editor.gil` 可核对元件库修改。字段 6 的所有出现次数、顺序与原始字节应和参考文件一致，其他字段继续与基线逐字节比较。参考文件里额外变化的字段列在 `reference.other_reference_changes`，不会扩大允许修改的范围。选择多个字段时把编号都写在 `--allow-fields` 后。字节一致只证明样本比对通过。
+
 ## 版本与校准范围
 
 新建关卡默认使用 7.3。旧版可在游戏的 `scene.version` 或关卡配置的 `platform_version` 中写 `"7.2"`。将场景放进新关卡时，两者必须一致。生成结果的 `client-bindings.json` 记录目标和构建串。修改已有 GIL 时保留原文件的版本字段。

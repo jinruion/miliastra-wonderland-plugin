@@ -67,6 +67,23 @@ def patch(data, entity_id, **vectors):
 
 
 class EntityTransformTests(unittest.TestCase):
+    def test_editor_reference_checks_allowed_fields_too(self):
+        before, _ = fixture()
+        reference = set_section(before, 5, unique(container(before)[1], 5) + integer(919, 37))
+        wrong = set_section(before, 5, unique(container(before)[1], 5) + integer(919, 38))
+        edited = set_section(reference, 919, integer(1, 1))
+        matched = difference(before, reference, [5], reference=edited)
+        self.assertTrue(matched['reference']['selected_bytes_equal'])
+        self.assertEqual(matched['reference']['other_reference_changes'], [919])
+        self.assertEqual(matched['status'], 'passed')
+        self.assertEqual(difference(before, edited, [5], reference=edited)['status'], 'failed')
+        bad = difference(before, wrong, [5], reference=reference)
+        self.assertTrue(bad['protected']['unchanged'])
+        self.assertEqual(bad['status'], 'failed')
+        self.assertEqual(bad['reference']['different_fields'][0]['field'], 5)
+        with self.assertRaises(ValueError):
+            difference(before, wrong, [], reference=reference)
+
     def test_new_level_preserves_calibrated_wire_layout(self):
         # Golden file hashes of the calibrated baseline include field order, omitted
         # zeroes, player slots and all 200 levels of each built-in resource.

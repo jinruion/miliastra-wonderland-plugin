@@ -205,6 +205,30 @@ class ChineseLookupTests(unittest.TestCase):
             ):
                 knowledge.api('隐藏控件')
 
+    def test_api_completion_keeps_versioned_signature_evidence(self):
+        result = knowledge.api('ClientUIImageControl:SetIm', complete=True)
+        rows = {r['symbol']: r for r in result['matches']}
+        self.assertIn('ClientUIImageControl.SetImage', rows)
+        self.assertTrue(all(name.startswith('ClientUIImageControl.SetIm') for name in rows))
+        self.assertEqual(rows['ClientUIImageControl.SetImage']['member_evidence']['source_version'], '7.3')
+        self.assertEqual(knowledge.api('SetIm', complete=True)['total'], 0)
+
+    def test_member_suggestions_respect_receiver_and_utf8(self):
+        code = '-- 标题\nlocal a = game.GetClientUIControl(1)\na:SetVisble(false)'
+        result = analyze(code)
+        self.assertEqual(result['status'], 'failed')
+        error = next(e for e in result['errors'] if e['reason'] == 'unknown_host_member')
+        candidate = error['suggestions'][0]
+        self.assertEqual(candidate['symbol'], 'ClientUIBaseControl.SetVisible')
+        self.assertEqual(candidate['indexer'], ':')
+        self.assertEqual(candidate['parameter_basis'], ['derived'])
+        self.assertGreater(candidate['source_line'], 0)
+        a, b = error['member_range']
+        self.assertEqual(code.encode()[a:b], b'SetVisble')
+        for expr in ('a.visble = true', 'a:SetImag(1)', 'a[other](1)'):
+            result = analyze('local a = game.GetClientUIControl(1)\n'+expr)
+            self.assertFalse(any('suggestions' in e for e in result['errors']+result['unresolved']))
+
     def test_reviewed_api_members_match_both_files_without_upgrading_inferred_types(self):
         review = read_json(knowledge.REGISTRY)['reviewed_api_members']
         cat, source = knowledge.client_catalogue()

@@ -165,6 +165,17 @@ def compose(outer, inner):
     return list(_euler_yxz(_mul(_matrix(outer), _matrix(inner))))
 
 
+def tinted(rgb, colour):
+    """Approximate the editor's tint strength on each measured base colour."""
+    if not colour:
+        return rgb
+    k = colour['opacity'] / 100
+    ink = [(colour['rgb'] >> shift) & 255 for shift in (16, 8, 0)]
+    if colour.get('blend') == 'multiply':
+        ink = [c * w / 255 for w, c in zip(rgb, ink)]
+    return tuple(round(w * (1 - k) + c * k) for w, c in zip(rgb, ink))
+
+
 def triangles(parts, sizes=None):
     """parts: dicts with template_id, position_m, rotation_deg, scale and an optional colour record."""
     out = []
@@ -188,14 +199,10 @@ def triangles(parts, sizes=None):
                 unit = tuple(info or (1.0, 1.0, 1.0))
                 mesh = [tuple((q[0], q[1] + 0.5, q[2]) for q in tri) for tri in MESHES[10009001]]
         colour = part.get('colour')
-        if colour is not None:
-            k = colour['opacity'] / 100
-            base = ((colour['rgb'] >> 16) & 255, (colour['rgb'] >> 8) & 255, colour['rgb'] & 255)
-            tint = tuple(round(w * (1 - k) + c * k) for w, c in zip(WHITE, base))
-            pieces = [(m, tint) for m, _ in pieces] if pieces else [(mesh, tint)]
-        elif pieces is None:
+        if pieces is None:
             pieces = [(mesh, WHITE if part['template_id'] in MESHES else UNKNOWN)]
         for mesh, rgb in pieces:
+            rgb = tinted(rgb, colour)
             for tri in mesh:
                 world = []
                 for q in tri:

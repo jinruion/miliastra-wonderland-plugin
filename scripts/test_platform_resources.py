@@ -45,7 +45,7 @@ class ResourceTests(unittest.TestCase):
                 catalogue(extensions=[file])
 
     def test_historical_observations_have_no_current_write_evidence(self):
-        for kind, coverage in [('image', {'7.1': 1543}), ('sound', {'7.1': 1997, '7.3': 50}),
+        for kind, coverage in [('image', {'7.1': 1543, '7.3': 187}), ('sound', {'7.1': 1997, '7.3': 50}),
                                ('effect', {'7.1': 405, '7.2': 26})]:
             with self.subTest(kind=kind):
                 result = search(resource_type=kind, limit=1)
@@ -59,9 +59,13 @@ class ResourceTests(unittest.TestCase):
 
     def test_model_id_observations_do_not_upgrade_unversioned_metadata(self):
         result = search(resource_type='model')
-        self.assertEqual(result['matches_by_source_version'], {'unknown': 2233})
+        self.assertEqual(result['matches_by_source_version'], {'unknown': 2233, '7.3': 197})
         observed = {}
         for row in result['resources']:
+            if row['evidence'] == 'third_party_preview':
+                self.assertEqual(row['selection'], 'preview_only')
+                self.assertIsNone(row['collision']['shape'])
+                continue
             self.assertEqual(row['applicability'], 'unversioned_candidate')
             self.assertIsNone(row['source_version'])
             self.assertFalse(row['dimensions_verified'])
@@ -74,6 +78,22 @@ class ResourceTests(unittest.TestCase):
         self.assertEqual(observed, {20001028: 1077936135, 20002270: 1077936136, 20001942: 1077936137})
         (old,) = search('7.2', '20001028', 'model')['resources']
         self.assertNotIn('template_id_evidence', old)
+
+
+    def test_search_candidates_never_authorize_writes(self):
+        for kind, query, ident in [('model', '至冬 铁轨 桥梁', 20003798), ('image', '黑猫', 112064)]:
+            by_id = {r['id']: r for r in search('7.3', query, kind)['resources']}
+            if 'identity_evidence' in by_id[ident]:
+                self.assertEqual(by_id[ident]['applicability'], 'id_for_requested_version')
+                self.assertEqual(by_id[ident]['evidence'], 'third_party_id')
+            else:
+                self.assertEqual(by_id[ident]['applicability'], 'preview_only')
+            self.assertEqual(by_id[ident]['native_write_evidence'], 'none')
+            self.assertFalse(search('7.2', str(ident), kind)['resources'])
+            self.assertFalse(any(row['id'] == ident for row in catalogue(include_model_candidates=True)['resources']))
+        images = search(resource_type='image')['resources']
+        self.assertEqual(len({r['id'] for r in images}), 1730)
+        self.assertEqual(sum('keywords_source' in r for r in images), 35)
 
 
 class EditorLimitTests(unittest.TestCase):

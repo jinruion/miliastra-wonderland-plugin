@@ -629,13 +629,7 @@ def unpack(path, out, template_id=None):
         if template_id is not None:
             raise ValueError('--template-id 只用于 .gil')
         elements = decode(raw)
-    keys, spec = set(), {'schema': 1, 'elements': []}
-    for index, element in enumerate(elements, 1):
-        key = f'element-{index}'
-        keys.add(key)
-        spec['elements'].append({'key': key, 'name': element['name'][:60] or key,
-                                 'host_solid': element['host_solid'], 'separate_coplanar': False,
-                                 'parts': [_part_spec(p) for p in element['parts']]})
+    spec = editable_spec(elements)
     with output_directory(out) as stage:
         write_json(stage / 'model.json', spec)
         result = model(stage / 'model.json', stage / 'rebuilt')
@@ -650,7 +644,17 @@ def unpack(path, out, template_id=None):
                       checks={'readback': 'passed', 'editor': 'not_checked'})
 
 
-def model(path, out, *, fit_options=None):
+def editable_spec(elements):
+    spec = {'schema': 1, 'elements': []}
+    for index, element in enumerate(elements, 1):
+        key = element.get('key') or f'element-{index}'
+        spec['elements'].append({'key': key, 'name': element['name'][:60] or key,
+                                 'host_solid': element['host_solid'], 'separate_coplanar': False,
+                                 'parts': [_part_spec(p) for p in element['parts']]})
+    return spec
+
+
+def model(path, out, *, fit_options=None, split=False):
     """Write whitebox models as element GIA, with a software sketch of every element."""
     from miliastra.native.model_gia import comparable, decode, encode, normalize
     from model_preview import render, triangles
@@ -680,6 +684,18 @@ def model(path, out, *, fit_options=None):
         if comparable(decoded) != comparable(elements):
             raise ValueError('元件 GIA 回读与模型配置不一致，未写出结果')
         details = {}
+        if split:
+            directory = stage / 'prefabs'
+            directory.mkdir()
+            details['prefabs'] = []
+            for index, element in enumerate(elements, 1):
+                # A numeric filename also works for duplicate titles and reserved Windows names.
+                target = directory / f'{index:04d}.gia'
+                target.write_bytes(encode([element]))
+                if comparable(decode(target.read_bytes())) != comparable([element]):
+                    raise ValueError(f'元件 {index} 单独导出后回读不一致')
+                details['prefabs'].append({'key': element['key'], 'name': element['name'],
+                                           'file': target.relative_to(stage).as_posix()})
         if fit_options is not None:
             report.update(verify_fit(decoded), gia_bytes=gia.stat().st_size)
             write_json(stage / 'fit.json', report)
@@ -710,6 +726,12 @@ def model(path, out, *, fit_options=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description='场景：布局、白盒元件建模、像素画和预览')
     commands = parser.add_subparsers(dest='operation', required=True)
+    navigation = commands.add_parser('navigation', help='从 GIL 出生点检查地面连通性，输出通行图')
+    navigation.add_argument('input')
+    navigation.add_argument('--from', dest='start', nargs=3, type=float, metavar=('X', 'Y', 'Z'))
+    navigation.add_argument('--to', dest='goals', action='append', nargs=3, type=float, metavar=('X', 'Y', 'Z'))
+    navigation.add_argument('--cell', type=float, default=.5)
+    navigation.add_argument('--out', required=True)
     build_command = commands.add_parser('build')
     build_command.add_argument('spec')
     build_command.add_argument('--out', required=True)
@@ -737,8 +759,13 @@ def main(argv=None):
     unpack_command.add_argument('input')
     unpack_command.add_argument('--out', required=True)
     unpack_command.add_argument('--template-id', type=int)
+    studio_command = commands.add_parser('studio', help='离线检查和编辑元件零件、颜色与碰撞，另存为模型 JSON 和分层 GLB')
+    studio_command.add_argument('input')
+    studio_command.add_argument('--out', required=True)
+    studio_command.add_argument('--template-id', type=int)
     model_command = commands.add_parser('model')
     model_command.add_argument('spec')
+    model_command.add_argument('--split', action='store_true', help='在合并文件之外，按元件分别导出并回读每份 GIA')
     model_command.add_argument('--out', required=True)
     fit_command = commands.add_parser('fit', help='将 OBJ、GLB 或彩色体素拟合为白盒元件')
     fit_command.add_argument('input')
@@ -774,15 +801,21 @@ def main(argv=None):
     prefab_command.add_argument('--template-id', required=True,type=int)
     prefab_command.add_argument('--out',required=True)
     args = parser.parse_args(argv)
-    if args.operation == 'build':
+    if args.operation == 'navigation':
+        from miliastra.play.navigation import analyse
+        result = analyse(args.input, args.out, args.start, args.goals, args.cell)
+    elif args.operation == 'build':
         result = build(args.spec, args.out)
     elif args.operation == 'pixel-art':
         from scene_pixel_art import build as pixel_art
         result = pixel_art(args.image, args.out, width=args.width, height=args.height, scale=args.scale,
                            plane=args.plane, alpha_threshold=args.alpha_threshold, origin=args.origin,
                            blocks_kind=args.blocks, colors=args.colors)
+    elif args.operation == 'studio':
+        from miliastra.native.studio import build as studio
+        result = studio(args.input, args.out, args.template_id)
     elif args.operation == 'model':
-        result = model(args.spec, args.out)
+        result = model(args.spec, args.out, split=args.split)
     elif args.operation == 'fit':
         result = model(args.input, args.out, fit_options={
             'budget': args.budget, 'tolerance': args.tolerance,

@@ -1,6 +1,6 @@
 """Where units are: walking, movers, projectiles, and the areas that notice who comes in.
 
-There is no ground and nothing blocks the way. Everything walks in straight lines, as high as the place it walks to.
+Ground creatures navigate sampled geometry. Manual and airborne moves stay direct.
 """
 import math
 
@@ -159,6 +159,7 @@ class Mover:
 class Space:
     def __init__(self, world):
         self.world = world
+        self._navigation = None
         self.moving, self.shots, self.stirred, self.holders, self.walkers, self.hitters, self.following = {}, Rows(), Rows(), Rows(), {}, Rows(), Rows()
 
     def equip(self, unit):
@@ -243,7 +244,24 @@ class Space:
         self.move(player, pos, rot)
         self.world.emit(player.player or player, TELEPORTED, player.player or player, (player.player or player).guid)
 
-    def walk(self, unit, goal, speed=RUN, near=.05, then=None):
+    def navigation(self):
+        from miliastra.play.navigation import Ground, Navigation
+
+        current = self._navigation
+        if current is None or current.ground._parts() is not current.parts:
+            self._navigation = Navigation(current.ground if current else Ground(self.world))
+        return self._navigation
+
+    def walk(self, unit, goal, speed=RUN, near=.05, then=None, *, aerial=False):
+        """Attach a sampled route only to accepted ground orders, reusing a matching path."""
+        previous = self.walkers.get(unit)
+        self._direct_order(unit, goal, speed, near, then)
+        order = self.walkers.get(unit)
+        if order is previous or unit.kind != 'creature' or aerial:
+            return
+        order.append(previous[4] if previous and len(previous) == 5 and previous[0] == order[0] else None)
+
+    def _direct_order(self, unit, goal, speed, near, then):
         """Send a unit straight to a place."""
         self.walkers[unit] = [tuple(map(float, goal)), speed, near, then]
 
@@ -326,11 +344,49 @@ class Space:
                     w.remove(unit)
 
     def _walk(self, unit, order, dt):
-        goal, speed, near, then = order
+        goal, speed, near, then = order[:4]
         if unit.down or not unit.alive:
             self.walkers.pop(unit, None)
             return
         speed = self.world.combat.speed(unit, speed)
+        if len(order) == 5:
+            steps = order[4]
+            nav = self.navigation()
+            if nav.has_geometry:
+                if steps is None or steps[0] is not nav or steps[1] != unit.pos:
+                    route, reason = nav.path(unit.pos, goal)
+                    unit.navigation_status = reason
+                    if not route:
+                        self.stand(unit)
+                        return
+                    if unit.pos != route[0]:
+                        self.move(unit, route[0])
+                    steps = order[4] = [nav, unit.pos, route[:0:-1]]
+                remaining = max(0., speed * dt)
+                while steps[2]:
+                    point = steps[2][-1]
+                    length = flat(point, unit.pos)
+                    if len(steps[2]) == 1 and length <= near:
+                        break
+                    if remaining <= 0:
+                        return
+                    delta = sub(point, unit.pos)
+                    dest = point if length <= remaining else add(unit.pos, times(delta, remaining / length))
+                    arrived, reason, _ = nav.trace(unit.pos, dest)
+                    if not arrived:
+                        unit.navigation_status = reason
+                        self.stand(unit)
+                        return
+                    self.move(unit, arrived, facing((delta[0], 0, delta[2])) if length else None)
+                    steps[1] = unit.pos
+                    if length > remaining:
+                        return
+                    remaining -= length
+                    steps[2].pop()
+                self.stand(unit)
+                if then:
+                    then()
+                return
         away = flat(goal, unit.pos)
         if away <= near:
             self.walkers.pop(unit, None)

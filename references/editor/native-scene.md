@@ -1,5 +1,35 @@
 # 原生 3D 场景
 
+## 离线调整元件与染色
+
+```text
+python scripts/qianxing.py scene studio model.gia --out workbench
+python scripts/qianxing.py scene studio level.gil --template-id 1077936130 --out extracted
+python scripts/qianxing.py scene studio model.json --out draft
+python scripts/qianxing.py scene model model.edited.json --split --out rebuilt
+```
+
+打开 `studio.html`，从列表切换元件，或单击模型选中一个零件。可按零件名或模型编号筛选，把当前染色应用到筛选结果，调整位置、旋转、缩放与碰撞开关。导出包含全部元件的 JSON，最后一条命令据此写一份新的合并 GIA 和分件文件。保留原文件。导出的 `model.glb` 是打开网页前的分层几何快照，按元件分组、每个零件一个节点，可单独导入 Blender。需要修改后的 GLB 时，对新 JSON 再跑一次 studio。
+
+GIL 仅提取空模型宿主的装饰物，`--template-id` 取自当前关卡。脚本、动作和原关卡中的实例关系不随模型导出。网页使用 WebGL，官方模型按已有轮廓和边界近似。染色强度用于混色，正片叠底以每段近似底色计算。碰撞视图仅筛选已启用宿主与零件碰撞的项。实际形状、颜色与通行性仍需在编辑器或实机确认。
+
+## 检查出生点到目标的地面路线
+
+打开输出目录的 `navigation.html` 可离线切换路线近景和全场景，移动指针或轻点地图查看每格对应的世界坐标和判断结果。
+
+```text
+python scripts/qianxing.py scene navigation level.gil --to 8 0 3 --to 14 0 8 --cell 0.5 --out walk-check
+python scripts/qianxing.py scene model models.json --split --out separate
+```
+
+第一条从玩家一的初始位置出发。可用 `--from X Y Z` 指定起点，省略 `--to` 时检查其他预设点。坐标单位为米，Y 向上。地图向右为 +X，向下为 +Z。白点标起点，浅蓝线标路线，绿色表示从起点连通，灰色表示未连通的候选落脚点，紫色表示缺少几何依据。红、橙、黄提示障碍、头顶净空或侧向空间不足和高差。颜色定义、网格原点、采样间距、各目标的路径与原因见 `navigation.json`，通行图见 `navigation.png`。
+
+算法沿每段路线最多每 0.1 米采样一次，按半径 0.35 米、身高 1.8 米、最大步高 0.45 米估算。只考虑静止水平白盒、平面和已知平地承重。水面、斜坡、原生模型实际碰撞、空主体枢轴均需在编辑器中复查。报告列出开启碰撞的空主体供排查隐形台阶。搜索超出预算或遇到未知几何时 `reachable` 为 `null`。通行图为初始场景的水平投影，无法表示重叠楼层的每一处细节。网格超过 18 万格时需增大 `--cell`，粗网格可能漏掉窄路。离线造物地面寻路使用同一几何检查，空中战术和玩家指定走测路线仍独立处理。
+
+程序可读取 `cells_zx[j][i]` 并用 `cell_codes` 查类别。世界坐标为 `grid.min_xz_m` 加上 `[i, j] × grid.cell_m`，可以据此定位门洞、台阶或净空问题。
+
+第二条适用于多个元件的建模配置，也支持已有的建模脚本。保留合并的 `model.gia`，额外在 `prefabs/` 按序号独立导出每个元件并单独回读。元件键、名称和文件对应关系见 `manifest.json` 的 `prefabs`。局部原点和零件坐标不变。
+
 ## 场景生效范围
 
 新建 GIL 时，`produce` 按实体原点、可核实的白盒外缘与运动范围、地形和出生点选择能容纳它们的最小档位，边长为 100、500 或 1000 米。三个轴均以原点为中心，500 米档覆盖各轴的 −250 至 +250 米。布局写 `"scene_size_m": 500` 可以固定档位。地面用 `map_size` 或 [`terrain_layout`](scene-terrain.md) 单独设置，扩大范围不会自动铺地。单独导出的场景 GIA 不带关卡范围。

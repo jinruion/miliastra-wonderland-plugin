@@ -179,7 +179,7 @@ def _annotate_members(matches, source, review):
             break
 
 
-def api(symbol, *, version=None):
+def api(symbol, *, version=None, complete=False):
     if not isinstance(symbol, str) or not symbol.strip():
         raise ValueError('Nonempty API query required')
     document, guidance = _api_document(version)
@@ -194,6 +194,8 @@ def api(symbol, *, version=None):
 
     def score(name, description, member=None):
         key = name.casefold()
+        if complete:
+            return (0, 0) if key.startswith(query) else None
         if key == query:
             return 0, 0
         if key in names or (member and member.casefold() in member_names):
@@ -273,7 +275,7 @@ def api(symbol, *, version=None):
                         **({'official_rule': rule} if rule else {}),
                         'source': source,
                         'description': None if description in ('', '-', '—') else description,
-                        'match_basis': MATCH_BASES[rank[0]],
+                        'match_basis': 'symbol_prefix' if complete else MATCH_BASES[rank[0]],
                     },
                 )
             )
@@ -284,6 +286,8 @@ def api(symbol, *, version=None):
     ))
     exact = [row for rank, row in ranked if rank[0] == 0]
     matches = exact or [row for _, row in ranked[:20]]
+    if complete:
+        matches = sorted(exact, key=lambda row: row['symbol'].casefold())[:50]
     registry = read_json(REGISTRY)
     _annotate_members(matches, source, registry['reviewed_api_members'])
     matched_names = {
@@ -310,6 +314,9 @@ def api(symbol, *, version=None):
         'editor': 'not_checked',
         'host': 'not_checked',
     }
+    if complete:
+        result['total'] = len(exact)
+        result['truncated'] = len(exact) > len(matches)
     if not matches:
         result['retry_hint'] = (
             '随包客户端 Lua API 资料中未找到匹配。请用更短的术语、已知别名或正式符号重查。'
@@ -525,6 +532,7 @@ def main(argv=None):
         'symbol', metavar='QUERY', help='正式名称、英文片段或中文用途'
     )
     q.add_argument('--version', help='要制作的关卡面向的平台版本')
+    q.add_argument('--complete', action='store_true', help='按 Lua API 前缀补全，返回签名、来源和类型依据')
     from project_target import add_project, arguments
     add_project(q)
     sub.add_parser('sources')
@@ -545,7 +553,7 @@ def main(argv=None):
         print(json.dumps(compare_editor(a.gil.read_bytes()), ensure_ascii=False, indent=2))
         return 0
     result = (
-        api(a.symbol, version=arguments(a)['version'])
+        api(a.symbol, version=arguments(a)['version'], complete=a.complete)
         if a.operation == 'api'
         else snapshot()
         if a.operation == 'snapshot'
