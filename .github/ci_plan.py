@@ -123,6 +123,9 @@ SUITES = {
     "test_playtest test_interfaces": ("qianxing_playtest.py",),
     "test_play_page test_interfaces": ("miliastra/client/observations.py",),
     "test_play_page": ("miliastra/client/playtest_tools.mjs", "miliastra/client/serve.py", "game_play.py"),
+    "test_play_page test_mcp_native_workflow.NativeWorkflowTests.test_inline_creation_uses_the_same_final_gil_and_leaves_no_project_files": (
+        "miliastra/client/browser.py", "platform_version.py",
+    ),
     "test_play_page test_components test_compositions": ("miliastra/client/component_review.py",),
     "test_play_page test_game_build test_interfaces": ("miliastra/client/regressions.py",),
     "test_client_types test_chinese_lookup": ("miliastra/client/luals.py", "miliastra/client/check.py"),
