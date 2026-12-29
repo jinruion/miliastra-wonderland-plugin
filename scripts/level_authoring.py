@@ -525,6 +525,8 @@ def compile_spec(spec,base,*,root_preamble=b''):
  if report['diagnostics']:raise ValueError('生成关联不闭合：'+repr(report['diagnostics']))
  report.update(root_guid=root_actual,template_indices=indices,template_aliases=aliases)
  report.update(generator='miliastra-wonderland-native-authoring',whole_game_template_used=False,source_sha256=sources,sha256=hashlib.sha256(data).hexdigest(),structural_generation=True,playable_level_verified=False)
+ from verification import validation
+ report['validation']=validation(report,digest=report['sha256'],generation='passed')
  return data,report
 
 def main(argv=None):

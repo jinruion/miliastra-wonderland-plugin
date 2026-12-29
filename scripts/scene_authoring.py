@@ -7,8 +7,8 @@ from pathlib import Path
 from authoring_io import finish, output_directory, resolve, schema, sha, write_json
 from miliastra.native.scene import OBJECT_ID_END, OBJECT_ID_START, read_gia, static_gia, static_objects, vector
 from platform_version import DEFAULT_VERSION
-
-MODE = 'beyond'
+from platform_limits import PARTS_PER_ELEMENT, FIT_PARTS
+from project_target import DEFAULT_MODE as MODE, scene_settings
 
 
 def scene_target(version, mode):
@@ -44,10 +44,8 @@ def scene_spec(path, *, allow_whitebox=False, motion_reports=None):
     if 'environment' in spec:
         from miliastra.native.atmosphere import normalize as environment
         environment(spec['environment'])
-    catalogues = spec.get('catalogues', [])
-    if not isinstance(catalogues, list) or any(not isinstance(p, str) or not p for p in catalogues):
-        raise ValueError('场景目录须是相对布局文件的路径')
-    scene_target(spec['version'], spec['mode'])
+    version, mode, _ = scene_settings(spec)
+    scene_target(version, mode)
     inputs = {str(path): sha(raw)}
     if 'builder' in spec:
         builder = resolve(path.parent, spec['builder'])
@@ -78,7 +76,8 @@ def object_scale(obj, model):
 def static_layout(path, spec, inputs, *, draft=False, elements=None, instances=None):
     from resource_catalogue import catalogue
 
-    discovered = catalogue(spec['version'], [resolve(path.parent, p) for p in spec.get('catalogues', [])],
+    version, _, catalogues = scene_settings(spec)
+    discovered = catalogue(version, [resolve(path.parent, p) for p in catalogues],
                            include_model_candidates=True)
     inputs.update(discovered['inputs'])
     models = {row['id']: row for row in discovered['resources'] if row['type'] == 'model'}
@@ -744,7 +743,7 @@ def main(argv=None):
     fit_command = commands.add_parser('fit', help='将 OBJ、GLB 或彩色体素拟合为白盒元件')
     fit_command.add_argument('input')
     fit_command.add_argument('--out', required=True)
-    fit_command.add_argument('--budget', type=int, default=999, help='总零件上限，最多 5000')
+    fit_command.add_argument('--budget', type=int, default=PARTS_PER_ELEMENT, help=f'总零件上限，最多 {FIT_PARTS}')
     fit_command.add_argument('--resolution', type=int, default=48, help='封闭网格长边采样格数，4–96')
     fit_command.add_argument('--tolerance', type=float, default=.04, help='每片外观允许的体素误差，0–0.2，0 只合并方块')
     fit_command.add_argument('--collision', choices=['auto', 'none', 'exact', 'proxy'], default='auto',

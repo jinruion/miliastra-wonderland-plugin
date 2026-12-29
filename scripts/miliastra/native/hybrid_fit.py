@@ -10,6 +10,7 @@ from .mesh_fit import MAX_CELLS, sample_mesh
 from .mesh_source import MAX_BYTES, read_mesh
 from .mesh_surface import paint_surfaces, solid_core
 from .model_gia import MAX_PARTS
+from platform_limits import FIT_PARTS
 
 
 def _coordinate(point):
@@ -313,13 +314,13 @@ def _elements(name, parts):
     return {'schema': 1, 'elements': elements}
 
 
-def fit(raw, suffix, *, budget=999, tolerance=.04, resolution=48, collision='auto',
+def fit(raw, suffix, *, budget=MAX_PARTS, tolerance=.04, resolution=48, collision='auto',
         strategy='auto', max_colliders=None, max_triangles=None, max_elements=None,
         native_match=None, label=None, obj_dir=None, asset_hashes=None,
         surface_colors=False, local_curves=False):
     """Return a model, report and callback to verify the actual GIA in grid space."""
-    if type(budget) is not int or not 1 <= budget <= 5000:
-        raise ValueError('--budget 需为 1–5000 的总零件数')
+    if type(budget) is not int or not 1 <= budget <= FIT_PARTS:
+        raise ValueError(f'--budget 需为 1–{FIT_PARTS} 的总零件数')
     if type(resolution) is not int or not 4 <= resolution <= 96:
         raise ValueError('--resolution 需为 4–96 的长边格数')
     if type(tolerance) not in (int, float) or not 0 <= tolerance <= .2:

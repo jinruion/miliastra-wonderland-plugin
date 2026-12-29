@@ -506,7 +506,7 @@ def produce_summary(report):
         'input_count': len(inputs),
         'outputs_sha256': {name: files[name] for name in selected if name in files},
         'file_count': len(files),
-        **{k: report[k] for k in ('version', 'playtest') if k in report},
+        **{k: report[k] for k in ('version', 'playtest', 'validation') if k in report},
         'checks': checks,
         **({'trial': report['trial']} if 'trial' in report else {}),
         'diagnostics': [],

@@ -18,7 +18,7 @@ from level_authoring import flt, integer, msg, pack, text
 from level_inventory import STATIC_GIA_HEADER, container, fields, unique, vals
 
 HOST = 10005018
-MAX_PARTS = 999
+from platform_limits import PARTS_PER_ELEMENT as MAX_PARTS
 ELEMENT_START = 0x40400001
 ELEMENT_END = 0x404FFFFF
 DECORATION_START = 0x40000001

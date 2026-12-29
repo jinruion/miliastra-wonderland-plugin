@@ -58,3 +58,24 @@ export function layers(rt, { all = false } = {}) {
   for (const root of rt.roots) visit(root, canvas, IDENTITY, [], true);
   return rows;
 }
+
+// Bound the search by the screen and clipping parents. The runtime still decides
+// which control each point actually hits, including rotations and occlusion.
+export function visibleBox(rt, row) {
+  let left = 0, bottom = 0, right = rt.width, top = rt.height;
+  for (const { matrix, box } of [row, ...row.clips]) {
+    const points = corners(matrix, box), xs = points.map(p => p.x), ys = points.map(p => p.y);
+    left = Math.max(left, Math.min(...xs)); right = Math.min(right, Math.max(...xs));
+    bottom = Math.max(bottom, Math.min(...ys)); top = Math.min(top, Math.max(...ys));
+  }
+  return { x: (left + right) / 2, y: (bottom + top) / 2, width: right - left, height: top - bottom };
+}
+
+export function reachable(rt, row, box = visibleBox(rt, row)) {
+  if (!row.visible || row.control.v.interactable === false || box.width <= 0 || box.height <= 0) return null;
+  for (const u of [0, -.4, .4]) for (const v of [0, -.4, .4]) {
+    const x = box.x + box.width * u, y = box.y + box.height * v;
+    if (rt.hit(x, y).control === row.control) return { x, y };
+  }
+  return null;
+}

@@ -47,6 +47,78 @@
       "original_url": null,
       "scope": "platform_catalogue",
       "official_origin_verified": false
+    },
+    "native_nodes": {
+      "path": "scripts/native-nodes.json",
+      "kind": "native_node_table",
+      "sha256": "a118f2b3f5ebda5be7dfc9fbfff2f98aee607662a1afee9e03290f2af0fbbe0c",
+      "version": "7.3",
+      "scope": "client and server node definitions",
+      "official_origin_verified": false
+    },
+    "node_ports": {
+      "path": "scripts/node-contracts.json",
+      "kind": "port_contracts",
+      "sha256": "f2b8a8a16d76129318fc80e56f47c2f16b3c2381245b443a1e289f2cdb9a811c",
+      "version": null,
+      "scope": "documented value ports by revision",
+      "official_origin_verified": false
+    },
+    "models": {
+      "path": "vendor/genshin-miliastra-mcp-models/asset-catalog.json",
+      "kind": "third_party_catalogue",
+      "sha256": "bdb8dbe75ecb726fc255bf3591f872ea33c2268beef8117b39641976027814ab",
+      "version": null,
+      "scope": "model IDs, not import verification",
+      "official_origin_verified": false
+    },
+    "model_observations": {
+      "path": "scripts/scene-model-candidates.json",
+      "kind": "model_observations",
+      "sha256": "bc6960467f5907a29e61cb9c132380b10d7a999584e3e6f75c9157d59819ca99",
+      "version": null,
+      "scope": "candidates and versioned template observations",
+      "official_origin_verified": false
+    },
+    "media": {
+      "path": "scripts/media-resource-observations.json",
+      "kind": "editor_observations",
+      "sha256": "430d3f111eaaee0fa7be9a3f9c5fb6862053308a468f983a1dc83bda8a327467",
+      "version": null,
+      "scope": "sound and effect observations by source version",
+      "official_origin_verified": false
+    },
+    "images": {
+      "path": "vendor/miliastra-2d-lua-skill/asset-digest.tsv.gz",
+      "kind": "third_party_index",
+      "sha256": "7f5e3ad5b4744ad6523f2fd750046688bc8478ca0391f5ca59dff9663dad4790",
+      "version": "7.1",
+      "scope": "reported image set",
+      "official_origin_verified": false
+    },
+    "sounds": {
+      "path": "vendor/miliastra-2d-lua-skill/audio-digest.tsv.gz",
+      "kind": "third_party_index",
+      "sha256": "2b3b575c04ce10eec24f4e60cb594f8862c5d6bd0218cb2cf5681a3e34d9eba4",
+      "version": "7.1",
+      "scope": "audio configuration snapshot",
+      "official_origin_verified": false
+    },
+    "native_format": {
+      "path": "scripts/platform_schema.py",
+      "kind": "editor_calibration",
+      "sha256": "80fd045d2598dc93f79782799d0dd0a8374f51f74a4449e3ae1f092877ab5204",
+      "version": null,
+      "scope": "version fields and retained native defaults",
+      "official_origin_verified": false
+    },
+    "editor_limits": {
+      "path": "scripts/platform_limits.py",
+      "kind": "limit_registry",
+      "sha256": "a19b2bdcf9f6948b7fd80da7675c247f1b0243ab791874ea9fad029eeef912ac",
+      "version": null,
+      "scope": "guide rows and writer budgets",
+      "official_origin_verified": false
     }
   },
   "conflicts": [

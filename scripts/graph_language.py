@@ -119,7 +119,7 @@ def ports(row, side):
 
 @lru_cache(maxsize=1)
 def library():
-    """Every node a lookup answers for."""
+    """Every node exposed as a Graph Code call."""
     result = []
     for ident, row in nodes().items():
         if not LISTED[row['side']] & set(row['graphs']) or ident in UNLISTED:

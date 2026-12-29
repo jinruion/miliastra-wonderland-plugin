@@ -78,7 +78,10 @@ class ResourceTests(unittest.TestCase):
 
 class EditorLimitTests(unittest.TestCase):
     def test_reverification_reads_source_rows_and_values(self):
-        rows = [''] * 76
+        from platform_limits import EDITOR_ROWS
+        rows = [''] * 139
+        for number, label, value in EDITOR_ROWS.values():
+            rows[number - 1] = f'| {label} | {value} |  |'
         rows[0] = 'guide'
         values = {'graph_nodes': 3000, 'composite_nodes': 5000, 'signals': 99, 'composites': 1000}
         for key, (number, label) in LIMIT_ROWS.items():
@@ -90,7 +93,7 @@ class EditorLimitTests(unittest.TestCase):
             'profiles': {'7.3': {'limits': values}},
             'character_ids': {'7.3': {**briefs[CHARACTER_TABLE], 'rows': [[10000002, '神里绫华', 2]]}},
         }
-        self.assertEqual(verify_resources(index, bodies), {'editor_limits': 4, 'character_ids': 1})
+        self.assertEqual(verify_resources(index, bodies), {'editor_limits': 10, 'character_ids': 1})
         values['signals'] += 1
         with self.assertRaisesRegex(ValueError, 'signals'):
             verify_resources(index, bodies)

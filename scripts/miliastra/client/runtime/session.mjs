@@ -2,7 +2,7 @@
 // screen shows, and autotest cases (qxqy-autotest: timed events and assertions) run against it.
 import { createRuntime, normalPath, Control } from './runtime.mjs';
 import { paint, tree } from './paint.mjs';
-import { contains } from './layout.mjs';
+import { contains, layers, reachable } from './layout.mjs';
 
 export const DEFAULT_DT = 1 / 30;
 const EVENTS = new Set(['pointer', 'key', 'click', 'pause', 'resume', 'serverSet', 'serverSend']);
@@ -91,48 +91,22 @@ export class Session {
 
   step(dt) { this.rt.step(dt); }
 
-  // The pointer, in canvas units with y up.
-  pointer(type, x, y, { record = true } = {}) {
-    const rt = this.rt;
-    if (record) this.history.push({ t: rt.time, source: 'user', kind: 'pointer', payload: { type, x, y } });
-    if (type === 'click') { this.pointer('down', x, y, { record: false }); this.pointer('up', x, y, { record: false }); return; }
-    rt.pointer = { x, y };
-    if (!rt.cursorEventsEnabled()) return;
-    const data = extra => rt.cursorData({ x, y, pressX: this.pressed?.x ?? x, pressY: this.pressed?.y ?? y, ...extra });
-    const target = rt.hit(x, y).control;
-    const usable = c => c && c.alive && c.activeInHierarchy && c.v.interactable !== false;
-    if (type === 'move') {
-      if (target !== this.hover) {
-        if (this.hover && usable(this.hover)) { this.hover.hover = false; rt.injectCursor(this.hover, 'CursorExit', data()); }
-        this.hover = target;
-        if (usable(target)) { target.hover = true; rt.injectCursor(target, 'CursorEnter', data()); }
-      }
-      const p = this.pressed;
-      if (p && usable(p.control)) {
-        if (!p.dragging && Math.hypot(x - p.x, y - p.y) >= DRAG) { p.dragging = true; rt.injectCursor(p.control, 'CursorBeginDrag', data({ dragging: true })); }
-        if (p.dragging) rt.injectCursor(p.control, 'CursorDrag', data({ dragging: true }));
-      }
-    } else if (type === 'down') {
-      this.pressed = { x, y, control: target, dragging: false };
-      if (usable(target)) { target.pressed = true; rt.injectCursor(target, 'CursorDown', data()); }
-    } else if (type === 'up') {
-      const p = this.pressed;
-      this.pressed = null;
-      if (p && usable(p.control)) {
-        p.control.pressed = false;
-        rt.injectCursor(p.control, 'CursorUp', data({ dragging: p.dragging }));
-        if (p.dragging) rt.injectCursor(p.control, 'CursorEndDrag', data({ dragging: true }));
-        else if (target === p.control) rt.injectCursor(p.control, 'CursorClick', data());
-      } else if (p?.control) p.control.pressed = false;
-    }
+  pointer(type, x, y, options) {
+    return dispatchPointer(this, type, x, y, options);
   }
 
   click(name) {
     const rt = this.rt;
-    let target = null;
-    rt.walk(c => { if (!target && c.alive && c.activeInHierarchy && c.v.name === name) target = c; });
-    if (!target) throw new Error('找不到要点击的控件 ' + name);
-    for (const type of ['CursorDown', 'CursorUp', 'CursorClick']) rt.injectCursor(target, type, rt.cursorData());
+    let found = false;
+    for (const row of layers(rt)) {
+      if (row.control.v.name !== name) continue;
+      found = true;
+      const at = rt.cursorEventsEnabled() && reachable(rt, row);
+      if (!at) continue;
+      this.onClickPoint?.(at);
+      return this.pointer('click', at.x, at.y, { record: false });
+    }
+    throw new Error((found ? '控件不可点击 ' : '找不到要点击的控件 ') + name);
   }
 
   key(name) { this.history.push({ t: this.rt.time, source: 'user', kind: 'key', payload: { typeName: name } }); return this.rt.injectKey(name); }
@@ -266,3 +240,39 @@ export class Session {
 }
 
 export { normalPath, Control, contains };
+
+// The pointer, in canvas units with y up.
+export function dispatchPointer(state, type, x, y, { record = true } = {}) {
+  const rt = state.rt;
+  if (record) state.history.push({ t: rt.time, source: 'user', kind: 'pointer', payload: { type, x, y } });
+  if (type === 'click') { dispatchPointer(state, 'down', x, y, { record: false }); dispatchPointer(state, 'up', x, y, { record: false }); return; }
+  rt.pointer = { x, y };
+  if (!rt.cursorEventsEnabled()) return;
+  const data = extra => rt.cursorData({ x, y, pressX: state.pressed?.x ?? x, pressY: state.pressed?.y ?? y, ...extra });
+  const target = rt.hit(x, y).control;
+  const usable = c => c && c.alive && c.activeInHierarchy && c.v.interactable !== false;
+  if (type === 'move') {
+    if (target !== state.hover) {
+      if (state.hover && usable(state.hover)) { state.hover.hover = false; rt.injectCursor(state.hover, 'CursorExit', data()); }
+      state.hover = target;
+      if (usable(target)) { target.hover = true; rt.injectCursor(target, 'CursorEnter', data()); }
+    }
+    const p = state.pressed;
+    if (p && usable(p.control)) {
+      if (!p.dragging && Math.hypot(x - p.x, y - p.y) >= DRAG) { p.dragging = true; rt.injectCursor(p.control, 'CursorBeginDrag', data({ dragging: true })); }
+      if (p.dragging) rt.injectCursor(p.control, 'CursorDrag', data({ dragging: true }));
+    }
+  } else if (type === 'down') {
+    state.pressed = { x, y, control: target, dragging: false };
+    if (usable(target)) { target.pressed = true; rt.injectCursor(target, 'CursorDown', data()); }
+  } else if (type === 'up') {
+    const p = state.pressed;
+    state.pressed = null;
+    if (p && usable(p.control)) {
+      p.control.pressed = false;
+      rt.injectCursor(p.control, 'CursorUp', data({ dragging: p.dragging }));
+      if (p.dragging) rt.injectCursor(p.control, 'CursorEndDrag', data({ dragging: true }));
+      else if (target === p.control) rt.injectCursor(p.control, 'CursorClick', data());
+    } else if (p?.control) p.control.pressed = false;
+  }
+}

@@ -205,6 +205,10 @@ def report(result, spec, project, inputs, bound, binding, digest, out, *, previe
                'checks': checks, 'diagnostics': diagnostics, 'logs': result['logs'], 'results': result['results'],
                'editor': 'not_checked', 'host': 'not_checked', 'rendering': rendering, 'preview_generated': picture is not None,
                'render_layer': 'software_preview'}
+    from verification import replay_digest, validation
+    summary['replay_sha256'] = replay_digest(spec)
+    summary['validation'] = validation(summary, digest=(binding or {}).get('sha256'),
+                                        lua=status if not preview else None)
     if out is None:
         return {**summary, 'inputs': inputs, 'output': None, 'diagnostics_output': None}
     destination = Path(out).resolve()

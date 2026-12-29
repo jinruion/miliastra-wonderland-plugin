@@ -4,7 +4,8 @@ import { createInterface } from 'node:readline';
 import { readFileSync } from 'node:fs';
 import { createRuntime, Control, Float, Ref } from './miliastra/client/runtime/runtime.mjs';
 import { Lua, LuaError } from './miliastra/client/runtime/vm.mjs';
-import { layers, apply, corners } from './miliastra/client/runtime/layout.mjs';
+import { dispatchPointer } from './miliastra/client/runtime/session.mjs';
+import { layers, apply, visibleBox, reachable } from './miliastra/client/runtime/layout.mjs';
 import { paint } from './miliastra/client/runtime/paint.mjs';
 
 const WASM = readFileSync(new URL('./miliastra/client/runtime/lua/lua.wasm', import.meta.url));
@@ -59,27 +60,6 @@ const inCanvas = ({ x, y }) => x >= 0 && x < rt.width && y >= 0 && y < rt.height
 const PRESSES = ['CursorDown', 'CursorUp', 'CursorClick'];
 const listens = target => PRESSES.some(name => target.cursor.get(name)?.length);
 
-// Bound the search by the screen and clipping parents. The runtime still decides
-// which control each point actually hits, including rotations and occlusion.
-function visibleBox(row) {
-  let left = 0, bottom = 0, right = rt.width, top = rt.height;
-  for (const { matrix, box } of [row, ...row.clips]) {
-    const points = corners(matrix, box), xs = points.map(p => p.x), ys = points.map(p => p.y);
-    left = Math.max(left, Math.min(...xs)); right = Math.min(right, Math.max(...xs));
-    bottom = Math.max(bottom, Math.min(...ys)); top = Math.min(top, Math.max(...ys));
-  }
-  return { x: (left + right) / 2, y: (bottom + top) / 2, width: right - left, height: top - bottom };
-}
-
-function reachable(row, box = visibleBox(row)) {
-  if (box.width <= 0 || box.height <= 0) return null;
-  for (const u of [0, -.4, .4]) for (const v of [0, -.4, .4]) {
-    const x = box.x + box.width * u, y = box.y + box.height * v;
-    if (rt.hit(x, y).control === row.control) return { x, y };
-  }
-  return null;
-}
-
 function words(top) {
   const found = [];
   top.walk(one => { if (one.alive && one.activeInHierarchy && one.v.visible !== false && one.v.text) found.push(String(one.v.text)); });
@@ -132,12 +112,8 @@ const commands = {
   },
   tap({ x, y }) {
     if (!(Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0 && x < rt.width && y < rt.height)) throw new Error('点击位置在界面外');
-    rt.pointer = { x, y };
     const { control: hit } = rt.hit(x, y);
-    if (hit && hit.v.interactable !== false && rt.cursorEventsEnabled()) {
-      const data = rt.cursorData({ x, y });
-      for (const type of PRESSES) rt.injectCursor(hit, type, data);
-    }
+    dispatchPointer({ rt }, 'click', x, y, { record: false });
     return { target: hit?.v.name ?? null };
   },
   fire({ path, family, event, data }) {
@@ -183,8 +159,8 @@ const commands = {
       for (const [name, list] of one.keys) if (list.length) keys.add(name);
       if (!listens(one) || one.v.interactable === false) continue;
       if (!rt.cursorEventsEnabled()) { deaf.push(one.v.name); continue; }
-      const box = visibleBox(row);
-      controls.push({ id: one.id, name: one.v.name, text: words(one).slice(0, 60), covered: !reachable(row, box), ...box });
+      const box = visibleBox(rt, row);
+      controls.push({ id: one.id, name: one.v.name, text: words(one).slice(0, 60), covered: !reachable(rt, row, box), ...box });
     }
     return { controls, deaf, keys: [...keys] };
   },
@@ -203,12 +179,11 @@ const commands = {
   press({ id, share, point }) {
     const row = layers(rt).find(({ control: one }) => one.id === id);
     if (!row) return { pressed: false };
-    const at = point ? { x: point[0], y: point[1] } : share ? spot(row, share[0], share[1]) : reachable(row);
+    const at = point ? { x: point[0], y: point[1] } : share ? spot(row, share[0], share[1]) : reachable(rt, row);
     if (!at) return { pressed: false };
     const { x, y } = at;
     if (commands.hit({ x, y }).id !== id) return { pressed: false };
-    rt.pointer = { x, y };
-    for (const type of PRESSES) if (row.control.alive) rt.injectCursor(row.control, type, rt.cursorData({ x, y }));
+    dispatchPointer({ rt }, 'click', x, y, { record: false });
     return { pressed: true, hit_px: [x, y] };
   },
   words() { return { words: rt.roots.filter(r => r.alive).map(words).join(' ') }; },

@@ -44,12 +44,14 @@ API_ALIASES = {
 MATCH_BASES = ('symbol_exact', 'symbol_mention', 'alias', 'description', 'symbol_fragment')
 
 
-def sources():
+def sources(only=None):
     registry = read_json(REGISTRY)
     if registry.get('schema') != 1:
         raise ValueError('Unknown knowledge registry schema')
     result = {}
     for key, row in registry['sources'].items():
+        if only is not None and key != only:
+            continue
         path = (PLUGIN / row['path']).resolve()
         if not path.is_relative_to(PLUGIN.resolve()):
             raise ValueError('Knowledge source outside plugin')
@@ -68,7 +70,7 @@ def client_catalogue(source=None, *, include_search_details=False, official_rule
     from miliastra.client.api_catalogue import catalogue
 
     if source is None:
-        source = sources()['client_api']
+        source = sources('client_api')['client_api']
     if source['integrity'] != 'passed':
         raise ValueError('Client API source changed; review source registry before use')
     parsed = catalogue(PLUGIN / source['path'], include_search_details=include_search_details)
@@ -97,7 +99,7 @@ def search_api_text(query, limit=20, *, version=None):
     if not terms:
         raise ValueError('API query cannot be empty')
     document, _ = _api_document(version)
-    record = {**sources()['client_api'], 'related_official_document': document}
+    record = {**sources('client_api')['client_api'], 'related_official_document': document}
     if record['integrity'] != 'passed':
         raise ValueError('Client API source changed; review source registry before use')
     source = PLUGIN / record['path']
@@ -315,6 +317,72 @@ def api(symbol, *, version=None):
     return result
 
 
+IMPACT = {
+    'native_nodes': ('knowledge', 'native', 'simulation', 'production'),
+    'node_ports': ('knowledge', 'native', 'platform'),
+    'models': ('knowledge', 'scene', 'asset_fit'),
+    'model_observations': ('knowledge', 'scene', 'asset_fit'),
+    'media': ('knowledge', 'ui', 'native_assets'),
+    'images': ('knowledge', 'ui', 'native_assets'),
+    'sounds': ('knowledge', 'ui', 'native_assets'),
+    'native_format': ('native', 'native_changes', 'production', 'scene'),
+    'editor_limits': ('platform', 'native', 'scene', 'asset_fit'),
+}
+
+
+def fingerprints(sources):
+    """Compare logical records even if a contributor only reorganized a source file."""
+    import gzip
+    from authoring_io import canonical
+
+    result = {}
+    for name in IMPACT:
+        if name not in sources:
+            raise ValueError('Missing knowledge source: ' + name)
+        path = PLUGIN / sources[name]['path']
+        groups = {}
+
+        def add(key, value):
+            groups.setdefault(str(key), []).append(sha(canonical(value).encode()))
+
+        if name in ('images', 'sounds'):
+            rows = gzip.decompress(path.read_bytes()).decode().splitlines()
+            for line in rows[1:]:
+                add(line.partition('\t')[0], line)
+        elif name == 'native_format':
+            from platform_schema import EDITOR_BUILDS
+            for key, build in EDITOR_BUILDS.items():
+                add(key, repr(build))
+        elif name == 'editor_limits':
+            from platform_profiles import profile
+            for mode in ('classic', 'beyond'):
+                for kind, limits in profile(DEFAULT_VERSION, mode)['limit_registry'].items():
+                    for key, value in limits.items():
+                        add(f'{mode}/{kind}/{key}', value)
+        else:
+            doc = read_json(path)
+            if name == 'media':
+                for batch in doc['batches']:
+                    for row in batch['rows']:
+                        add(f"{batch['type']}/{batch['source']['source_version']}/{row[0]}", row)
+            elif name == 'node_ports':
+                for row in doc['nodes']:
+                    add(row['scope'] + '/' + row['call'], row)
+            elif name == 'model_observations':
+                for row in doc['models']:
+                    add(row.get('id') or row['name'], row)
+                for version, observation in doc['template_id_observations'].items():
+                    for ident, record in observation['record_ids'].items():
+                        add(version + '/' + ident, record)
+            else:
+                for row in doc['nodes' if name == 'native_nodes' else 'assets']:
+                    add(row['id'], row)
+                for key, enum in doc.get('enums', {}).items():
+                    add('enum/' + key, enum)
+        result[name] = {key: sorted(values) for key, values in groups.items()}
+    return result
+
+
 def snapshot():
     records = sources()
     if any(r['integrity'] != 'passed' for r in records.values()):
@@ -323,6 +391,7 @@ def snapshot():
         'schema': 1,
         'kind': 'knowledge_snapshot',
         'sources': records,
+        'records': fingerprints(records),
         'client_api': client_catalogue(records['client_api'])[0],
         'scope': 'bundled source snapshot; no new official, editor or host verification',
     }
@@ -337,7 +406,7 @@ def difference(before, after):
     for value in (old, new):
         schema(
             value,
-            ('schema', 'kind', 'sources', 'client_api', 'scope'),
+            ('schema', 'kind', 'sources', 'client_api', 'scope', 'records'),
             ('kind', 'sources', 'client_api'),
             version=1,
         )
@@ -383,7 +452,21 @@ def difference(before, after):
         affected.update(('platform', 'project', 'native'))
     if 'pixels' in changed_sources:
         affected.update(('asset_inspection', 'native_assets'))
-    if set(changed_sources) - {'client_api', 'platform_catalogue', 'pixels'}:
+    deltas = {}
+    for value in (old, new):
+        if not isinstance(value.get('records', {}), dict) or any(
+                not isinstance(rows, dict) for rows in value.get('records', {}).values()):
+            raise ValueError('Invalid snapshot records')
+    for key, owners in IMPACT.items():
+        a, b = old.get('records', {}).get(key), new.get('records', {}).get(key)
+        if a is not None and b is not None and a != b:
+            deltas[key] = {'added': sorted(b.keys() - a.keys()), 'removed': sorted(a.keys() - b.keys()),
+                           'changed': sorted(k for k in a.keys() & b.keys() if a[k] != b[k])}
+        elif (a is None) != (b is None):
+            deltas[key] = {'status': 'no_common_baseline'}
+        if key in changed_sources or key in deltas:
+            affected.update(owners)
+    if set(changed_sources) - {'client_api', 'platform_catalogue', 'pixels', *IMPACT}:
         affected.update(OWNERS)
     checks = contract()['public_checks']
     affected = sorted(affected)
@@ -395,13 +478,14 @@ def difference(before, after):
     return {
         'schema': 1,
         'changed_sources': changed_sources,
+        'record_changes': deltas,
         'api': {'added': added, 'removed': removed, 'changed': changed},
         'affected_capabilities': affected,
         'suggested_suites': sorted({case.split('::')[0] for case in cases}),
         'suggested_cases': cases,
         'coverage_gaps': coverage_gaps,
         'compatibility': 'review_required'
-        if removed or changed or changed_sources or added
+        if removed or changed or changed_sources or added or deltas
         else 'unchanged',
         'before_sha256': sha(Path(before).read_bytes()),
         'after_sha256': sha(Path(after).read_bytes()),
@@ -420,6 +504,8 @@ def main(argv=None):
         'symbol', metavar='QUERY', help='正式名称、英文片段或中文用途'
     )
     q.add_argument('--version', help='要制作的关卡面向的平台版本')
+    from project_target import add_project, arguments
+    add_project(q)
     sub.add_parser('sources')
     sub.add_parser('snapshot')
     diff = sub.add_parser('diff')
@@ -427,7 +513,7 @@ def main(argv=None):
     diff.add_argument('after')
     a = p.parse_args(argv)
     result = (
-        api(a.symbol, version=a.version)
+        api(a.symbol, version=arguments(a)['version'])
         if a.operation == 'api'
         else snapshot()
         if a.operation == 'snapshot'

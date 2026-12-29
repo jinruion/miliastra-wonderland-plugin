@@ -8,7 +8,7 @@ import json
 from authoring_io import PLUGIN, sha
 from graph_language import identifier, library, table_line
 from node_table import TABLE, nodes, table
-from platform_version import DEFAULT_VERSION
+from platform_version import DEFAULT_VERSION, SERVER_ADDED_73
 
 
 REGISTRY = PLUGIN / 'scripts/node-contracts.json'
@@ -88,6 +88,20 @@ def _node_index(scope):
         labels = (*names, *(normalize('NFKC', alias).casefold() for alias in row['other_names']))
         embedded = [label for label in labels if len(label) >= 2 and re.search(r'[\u3400-\u9fff]', label)]
         records.append((entry, _digest(TABLE), text, names, labels, embedded))
+    # Include definitions that cannot be expressed by Graph Code, without
+    # inventing a call signature or treating raw ports as compiler arguments.
+    compiled = {record[0]['type_id'] for record in records}
+    for ident, raw in nodes().items():
+        if ident in compiled or raw['side'] != scope:
+            continue
+        entry = {'name': raw['zh'], 'type_id': ident, 'scope': scope, 'call': None, 'signature': None,
+                 'graphs': [GRAPH_KINDS.get(kind, kind) for kind in raw['graphs']],
+                 'raw_ports': {side: raw[side] for side in ('in', 'out') if side in raw},
+                 'description': raw.get('usage', ''), 'implementation': path,
+                 'implementation_line': table_line(ident)}
+        names = tuple(normalize('NFKC', name).casefold() for name in (raw['zh'], raw.get('en', '')) if name)
+        text = ' '.join((*names, str(ident)))
+        records.append((entry, _digest(TABLE), text, names, names, [names[0]]))
     return records
 
 
@@ -96,14 +110,16 @@ def _digest(path):
     return sha(path.read_bytes())
 
 
-def _matches(query, scope):
+def _matches(query, scope, version):
     normalized = normalize('NFKC', query).casefold().strip()
     terms = normalized.split()
     direct, embedded = [], []
     for folder in ('client', 'server') if scope == 'all' else (scope,):
         for entry, digest, text, names, labels, chinese_labels in _node_index(folder):
+            if version in ('7.1', '7.2') and entry['type_id'] in SERVER_ADDED_73:
+                continue
             if all(term in text for term in terms):
-                if normalized in names:
+                if normalized in names or str(entry['type_id']) == normalized:
                     rank = 0
                 elif normalized and any(label.startswith(normalized) for label in labels):
                     rank = 1
@@ -124,13 +140,18 @@ def catalog(query='', scope='all', limit=20, *, version=None):
         raise ValueError('Node query requires a string, all/client/server scope and a limit from 1 to 100')
     target = DEFAULT_VERSION if version is None else version
     records = documents(target)
-    matches = _matches(query, scope)
+    matches = _matches(query, scope, target)
     nodes = []
     for _, entry, digest in matches[:limit]:
         node = deepcopy(entry)
         node.update(source={'source_kind': 'node_table', 'path': node['implementation'], 'game': table()['game'],
                             'line': node['implementation_line'], 'sha256': digest},
                     platform_version=None, platform_applicability='not_checked', editor='not_checked', host='not_checked')
+        node['actions'] = ['query', 'generate'] if node['call'] else ['query']
+        if not node['call']:
+            node['reason'] = '仅有原生节点定义，未注册可调用的编译签名'
+        if node['type_id'] in SERVER_ADDED_73:
+            node['introduced_in'] = '7.3'
         key = node['scope'], node['call']
         if key in node_contracts():
             node['port_evidence'] = _port_evidence(node_contracts()[key], records)

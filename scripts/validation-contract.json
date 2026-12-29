@@ -14,7 +14,10 @@
       "cases": [
         "test_chinese_lookup.py::ChineseLookupTests.test_chinese_api_returns_top_three_with_source_evidence",
         "test_chinese_lookup.py::ChineseLookupTests.test_formal_symbols_catalogue_and_digest_stay_compatible",
-        "test_chinese_lookup.py::ChineseLookupTests.test_official_usage_tracks_reviewed_member_and_revision"
+        "test_chinese_lookup.py::ChineseLookupTests.test_official_usage_tracks_reviewed_member_and_revision",
+        "test_tool_consistency.py::ToolConsistency.test_new_source_deltas_and_legacy_snapshot",
+        "test_tool_consistency.py::ToolConsistency.test_table_only_nodes_are_not_compiler_signatures",
+        "test_tool_consistency.py::ToolConsistency.test_untyped_search_keeps_provenance_and_counts_before_limit"
       ],
       "gap": "新增和变更的 API 签名、权限及生命周期仍需对照资料原文。"
     },
@@ -52,7 +55,8 @@
         "test_play_page.py::PageTests.test_tried_values_and_kept_cases_become_the_next_version",
         "test_mcp_native_workflow.py::NativeWorkflowTests.test_gil_startup_uses_the_checked_mapping_over_stdio",
         "test_mcp_native_workflow.py::NativeWorkflowTests.test_joint_simulation_returns_checksums_for_verification",
-        "test_mcp_native_workflow.py::NativeWorkflowTests.test_experiment_observations_can_be_compared_with_reported_checksums"
+        "test_mcp_native_workflow.py::NativeWorkflowTests.test_experiment_observations_can_be_compared_with_reported_checksums",
+        "test_tool_consistency.py::ToolConsistency.test_named_click_requires_a_hit_on_the_visible_part"
       ],
       "gap": "用例覆盖模拟交付和失败观察对照。具体 API 或回调仍需按变更验证。"
     },
@@ -76,7 +80,9 @@
         "test_release_behaviors.py::ReleaseBehaviorTests.test_graph_timer_boundaries_and_readback",
         "test_release_behaviors.py::ReleaseBehaviorTests.test_declared_timer_costs_identify_the_official_table_and_timing_guide",
         "test_mcp_native_workflow.py::NativeWorkflowTests.test_diagnose_platform_configuration_over_stdio_and_cli",
-        "test_chinese_lookup.py::ChineseLookupTests.test_platform_73_records_and_declared_rules"
+        "test_chinese_lookup.py::ChineseLookupTests.test_platform_73_records_and_declared_rules",
+        "test_tool_consistency.py::ToolConsistency.test_legacy_and_unknown_targets_do_not_switch_builds",
+        "test_tool_consistency.py::ToolConsistency.test_limits_and_registered_actions"
       ],
       "gap": "用例覆盖已收录版本与已校准节点。新增版本的资料和行为仍需核对。"
     },
@@ -91,7 +97,8 @@
         "test_native_lint.py::AuditTests.test_deep_chain_audit_counts_calls_without_recursing",
         "test_native_lint.py::AuditTests.test_overlapping_cycles_preserve_independent_counts",
         "test_native_lint.py::AuditTests.test_client_sender_is_counted_with_or_without_a_registry_locator",
-        "test_native_entity_transform.py::EntityTransformTests.test_write_gate_rejects_uncalibrated_base_and_section_source"
+        "test_native_entity_transform.py::EntityTransformTests.test_write_gate_rejects_uncalibrated_base_and_section_source",
+        "test_tool_consistency.py::ToolConsistency.test_delivery_evidence_rejects_another_level_or_case"
       ],
       "gap": "用例检查写入前的校准限制。新增原生写入依据需要对应版本的实际样本。"
     },
@@ -113,7 +120,8 @@
         "test_mcp_native_workflow.py::NativeWorkflowTests.test_read_only_diagnosis_and_scene_sources_bind_selected_files",
         "test_mcp_native_workflow.py::NativeWorkflowTests.test_composite_definition_checks_as_a_resource_and_builds_with_its_caller",
         "test_mcp_native_workflow.py::NativeWorkflowTests.test_asset_generate_uses_reviewed_candidate_and_protects_inputs",
-        "test_mcp_native_workflow.py::NativeWorkflowTests.test_portable_production_and_rebuild_over_stdio"
+        "test_mcp_native_workflow.py::NativeWorkflowTests.test_portable_production_and_rebuild_over_stdio",
+        "test_tool_consistency.py::ToolConsistency.test_bound_project_cli_and_stdio"
       ],
       "gap": "用例覆盖查询、素材交付和便携重建的 stdio 调用。其他工具需按改动范围验证。"
     },

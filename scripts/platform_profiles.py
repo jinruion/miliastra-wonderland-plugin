@@ -259,6 +259,8 @@ def _profile(version,mode):
             'limits':limits|mode_limits,
             'document_inheritance':'unmodified entries retain their recorded source version',
             'native_format_version':'not_calibrated_by_this_profile','editor':'not_checked','host':'not_checked'}
+    from platform_limits import registry
+    context['limit_registry'] = registry(version, context['limits'], docs)
     return context,rules,mover_conflicts,dependencies,docs
 
 
@@ -406,19 +408,32 @@ def check(spec):
 
 def main(argv=None):
     p=argparse.ArgumentParser();sub=p.add_subparsers(dest='operation',required=True)
-    s=sub.add_parser('search');s.add_argument('query');s.add_argument('--version',default=DEFAULT_VERSION);s.add_argument('--limit',type=int,default=20)
+    s=sub.add_parser('search');s.add_argument('query');s.add_argument('--version');s.add_argument('--limit',type=int,default=20)
     s.add_argument('--source-root', type=Path)
-    s=sub.add_parser('show');s.add_argument('id');s.add_argument('--version',default=DEFAULT_VERSION)
+    s=sub.add_parser('show');s.add_argument('id');s.add_argument('--version')
     s.add_argument('--source-root', type=Path)
     s=sub.add_parser('diff');s.add_argument('--from',dest='before',required=True);s.add_argument('--to',dest='after',required=True);s.add_argument('--id')
     s.add_argument('--source-root', type=Path)
-    s=sub.add_parser('profile');s.add_argument('--version',default=DEFAULT_VERSION);s.add_argument('--mode',choices=['classic','beyond'],required=True)
+    s=sub.add_parser('profile');s.add_argument('--version');s.add_argument('--mode',choices=['classic','beyond'])
+    s.add_argument('--usage', type=Path, help='分项用量 JSON，按相应作用域比较余量')
     s=sub.add_parser('check');s.add_argument('spec');s.add_argument('--gil')
+    from project_target import add_project, arguments
+    for name in ('show', 'search', 'profile'):
+        add_project(sub.choices[name])
     a=p.parse_args(argv)
+    if hasattr(a, 'project'):
+        target = arguments(a)
+        a.version, a.mode = target['version'], target['mode']
     if a.operation=='search':value=search(a.version,a.query,a.limit,source_root=a.source_root)
     elif a.operation=='show':value=show(a.version,a.id,source_root=a.source_root)
     elif a.operation=='diff':value=difference(a.before,a.after,a.id,source_root=a.source_root)
-    elif a.operation=='profile':value=profile(a.version,a.mode)
+    elif a.operation=='profile':
+        from platform_limits import check_usage
+        value=profile(a.version,a.mode)
+        if a.usage:
+            value['usage'] = check_usage(value['limit_registry'], read_json(a.usage))
+            statuses = {row['status'] for row in value['usage']}
+            value['status'] = next(s for s in ('failed', 'not_checked', 'passed') if s in statuses)
     else:
         spec=read_json(a.spec);value=check(spec)
         if a.gil:
