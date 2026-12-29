@@ -69,6 +69,8 @@ jobs:
       - run: python -B -m unittest discover -s .github -bv
       - name: Verify platform evidence and check for upstream changes
         if: steps.plan.outputs.tests == 'all'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: python -B scripts/platform_maintenance.py --online --out "$RUNNER_TEMP/platform-review.json"
       - name: Save platform review
         if: always() && steps.plan.outputs.tests == 'all'

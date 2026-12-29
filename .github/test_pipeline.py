@@ -30,7 +30,8 @@ class WorkflowPolicy(unittest.TestCase):
 
     def test_platform_review_runs_only_for_full_checks(self):
         ci = (ci_plan.ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        self.assertIn("if: steps.plan.outputs.tests == 'all'\n        run: python -B scripts/platform_maintenance.py --online", ci)
+        self.assertIn("if: steps.plan.outputs.tests == 'all'\n        env:\n          GITHUB_TOKEN: ${{ github.token }}\n"
+                      "        run: python -B scripts/platform_maintenance.py --online", ci)
         self.assertIn("name: platform-review", ci)
         for event, changes in (("schedule", {}), ("push", {"version_changed": True}), ("workflow_dispatch", {})):
             self.assertEqual(ci_plan.plan(event, [], **changes)[0], "all")
