@@ -1,0 +1,35 @@
+{
+  "schema": "miliastra-game/v1",
+  "name": "山间升降台",
+  "spawn": {"position_m": [0, 0.1, -4]},
+  "scene": {
+    "version": "7.3",
+    "models": {
+      "schema": 1,
+      "elements": [
+        {"key": "deck", "name": "升降台面", "parts": [
+          {"shape": "cube", "scale": [4, 0.2, 4], "solid": true, "color": "#DDA03E"}
+        ]}
+      ]
+    },
+    "objects": [
+      {
+        "key": "lift", "name": "升降台", "model": "deck", "position_m": [0, 0.1, 0],
+        "motion": {"path": {"loop": "bounce", "waypoints": [
+          {"position_m": [0, 0, 0], "seconds": 2},
+          {"position_m": [0, 3, 0], "seconds": 3},
+          {"position_m": [0, 3, 0], "seconds": 2}
+        ]}}
+      },
+      {"key": "stop", "name": "上层站台", "shape": "cube", "position_m": [0, 1.6, 4.05],
+       "scale": [5, 3.2, 4], "color": "#49758C", "solid": true}
+    ]
+  },
+  "routes": {
+    "检查停靠": {"steps": [
+      {"wait": 1, "expect": {"objects": {"升降台": {"moving": true, "collision": true, "position_m": [0, 0.1, 0]}}}},
+      {"wait": 5, "expect": {"objects": {"升降台": {"position_m": [0, 3.1, 0]}}}},
+      {"wait": 7, "expect": {"objects": {"升降台": {"position_m": [0, 0.1, 0]}}}}
+    ]}
+  }
+}

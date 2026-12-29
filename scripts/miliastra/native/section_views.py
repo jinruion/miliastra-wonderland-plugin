@@ -63,7 +63,13 @@ def new_point(row, label, ctx, rows):
 
 
 def new_respawn(row, label, ctx, rows):
-    return integer(1, max([get(r, 1, 0, 0) for r in rows], default=0) + 1) + integer(2, ctx.number(('point',), row.get('point'), label)) + text(501, words(row.get('name'), label + '.name'))
+    from miliastra.native.components import whole
+    used = {get(r, 1, 0, 0) for r in rows}
+    if len(used) >= 30:
+        raise Problem('复苏点总数不能超过 30')
+    priority = whole(row.get('priority', 0), label + '.priority')
+    return (integer(1, max(used, default=0) + 1) + integer(2, ctx.number(('point',), row.get('point'), label))
+            + (integer(3, priority) if priority else b'') + text(501, words(row.get('name'), label + '.name')))
 
 
 SETTINGS = View(

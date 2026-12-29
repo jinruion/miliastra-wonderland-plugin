@@ -6,6 +6,11 @@ from platform_version import DEFAULT_VERSION
 
 CHARACTER_TABLE = 'mh4imrrhzdzi'
 EDITOR_LIMITS = 'mh74ae9fsg8i'
+MODEL_GUIDES = {
+    'mhrutdio6904': {72: '中心原点', 128: '原生碰撞', 132: '碰撞的开关、是否可攀爬'},
+    'mhmshmimtegs': {18: '偏移是固定的', 46: '中心原点的位置偏移', 48: '中心原点的朝向偏移'},
+    'mh4ppo02m1o8': {49: '固有挂接点', 51: '相对于挂接点的偏移', 52: '相对于挂接点的旋转'},
+}
 # Line numbers include the mirror's front matter.
 LIMIT_ROWS = {
     'graph_nodes': (68, '单张节点图节点最大数量'),
@@ -17,13 +22,17 @@ LIMIT_ROWS = {
 
 def verify_resources(index, bodies):
     """Compare full normalized mirror texts with the packaged facts, including source lines."""
-    for ident in (CHARACTER_TABLE, EDITOR_LIMITS):
+    for ident in (CHARACTER_TABLE, EDITOR_LIMITS, *MODEL_GUIDES):
         document = index['documents'][ident]['versions'].get(DEFAULT_VERSION)
         if not document or ident not in bodies:
             raise ValueError(f'Missing {DEFAULT_VERSION} guide for {ident}')
         digest = sha256((bodies[ident].strip() + '\n').encode()).hexdigest()
         if document['source_sha256'] != digest:
             raise ValueError(f'Guide digest mismatch for {ident}')
+        lines = bodies[ident].strip().splitlines()
+        for number, phrase in MODEL_GUIDES.get(ident, {}).items():
+            if number > len(lines) or phrase not in lines[number - 1].replace('_', ''):
+                raise ValueError(f'{ident} model rule changed at line {number}')
 
     table = index['character_ids'][DEFAULT_VERSION]
     expected = index['documents'][CHARACTER_TABLE]['versions'][DEFAULT_VERSION]['source_sha256']

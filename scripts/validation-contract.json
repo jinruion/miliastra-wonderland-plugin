@@ -12,6 +12,8 @@
   "public_checks": {
     "knowledge": {
       "cases": [
+        "test_task_search.py::TaskSearchTests.test_elevator_without_an_article_named_elevator",
+        "test_platform_maintenance.py::MaintenanceTests.test_member_changes_and_unrecognised_layout",
         "test_chinese_lookup.py::ChineseLookupTests.test_chinese_api_returns_top_three_with_source_evidence",
         "test_chinese_lookup.py::ChineseLookupTests.test_formal_symbols_catalogue_and_digest_stay_compatible",
         "test_chinese_lookup.py::ChineseLookupTests.test_official_usage_tracks_reviewed_member_and_revision",
@@ -69,8 +71,17 @@
     "platform": {
       "cases": [
         "test_platform_consistency.py::PlatformConsistencyTests.test_reviewed_guide_coverage",
+        "test_platform_maintenance.py::MaintenanceTests.test_official_coverage_and_queue",
+        "test_platform_maintenance.py::MaintenanceTests.test_snapshot_tracks_guide_node_and_resource_updates",
+        "test_node_review.py::NodeReviewTests.test_manifest_covers_every_native_id_and_only_reviewed_tables",
+        "test_dynamic_nodes.py::DynamicNodeTests.test_compile_edit_reaudit",
+        "test_player_layout.py::PlayerLayoutTests.test_sixteen_players_thirty_factions_and_points_read_back",
+        "test_preflight_advice.py::AdviceTests.test_movers_retain_document_conflict_and_name_exact_slots",
+        "test_worked_examples.py::WorkedExamples.test_moving_platform",
         "test_platform_consistency.py::PlatformConsistencyTests.test_cli_and_mcp_choose_the_same_version",
         "test_platform_resources.py::ResourceTests.test_character_table_rows_and_line_numbers",
+        "test_resource_evidence.py::ResourceEvidenceTests.test_bounds_collision_and_attachment_evidence_are_distinct",
+        "test_resource_evidence.py::ResourceEvidenceTests.test_sound_identity_does_not_relabel_historical_measurements",
         "test_scene_target.py::SceneTargetTests.test_build_pairs_and_cache_are_target_specific",
         "test_chinese_lookup.py::ChineseLookupTests.test_versioned_documents_found_after_keyword_retry",
         "test_chinese_lookup.py::ChineseLookupTests.test_document_questions_keep_relevant_passages_and_version_evidence",

@@ -44,6 +44,7 @@ description: "做、改、查原神千星奇域（UGC）作品时用。从一句
 
 ## 查资料和排错
 
+- 需要电梯、限时挑战、多人分队或按钮交互时，用 docs_search 查玩法词，按 tasks 关联章节和示例。搭乘、多人同步等行为需另行试玩。诊断结果含 advice 时先核对建议所指对象，再修改并复验。
 - docs_search、api_lookup、nodes_lookup、resources_lookup 沿用已绑定工程的版本，无工程时默认查 7.3。先看 doctor 的 project_target，跨版本查资料时明确传 version。资源省略类型可跨类查询。节点 actions 只有 query 时不可用于生成。区分 requested_version 和每条证据的 source_version，旧资源和版本未知的样本需单独确认。交付时按 validation 分别说明生成、离线模拟、编辑器与实机结果。
 - 节点签名和 API 只说明编译器接受什么，游戏里的表现以目标版本的官方说明为准。docs_search 只返回索引时，打开官方链接核对。打不开就说明未查到规则依据，不凭记忆补充。
 - 报错先用 [diagnose](../../references/workflows/project-diagnosis.md) 或 [logs_diagnose](../../references/workflows/log-diagnostics.md) 定位，再修改和复检。

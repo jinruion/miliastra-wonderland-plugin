@@ -26,6 +26,9 @@ CLIENT_TYPES = {
 }
 SIDES = {3: 'in', 4: 'out'}
 FLOWS = {1: 'flow_in', 2: 'flow_out'}
+# Structure-dependent server pins, in native (direction, index) coordinates.
+SEND_NOTIFICATION, RECEIVE_NOTIFICATION, RECEIVE_MIRROR = 4553, 4556, 4560
+PAYLOAD_PORTS = {SEND_NOTIFICATION: (3, 2), RECEIVE_NOTIFICATION: (4, 4), RECEIVE_MIRROR: (4, 2)}
 
 
 @lru_cache(maxsize=1)

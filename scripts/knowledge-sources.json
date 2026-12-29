@@ -75,7 +75,7 @@
     "model_observations": {
       "path": "scripts/scene-model-candidates.json",
       "kind": "model_observations",
-      "sha256": "bc6960467f5907a29e61cb9c132380b10d7a999584e3e6f75c9157d59819ca99",
+      "sha256": "716d07c4e084957b664afb18cf2f9f1dc2eec8bb942453fd1a9abaf327869f04",
       "version": null,
       "scope": "candidates and versioned template observations",
       "official_origin_verified": false
@@ -107,7 +107,7 @@
     "native_format": {
       "path": "scripts/platform_schema.py",
       "kind": "editor_calibration",
-      "sha256": "80fd045d2598dc93f79782799d0dd0a8374f51f74a4449e3ae1f092877ab5204",
+      "sha256": "9a34862c1074ec2e71b965c9a8fcb3331d28feec95eba41ece38422b1350479c",
       "version": null,
       "scope": "version fields and retained native defaults",
       "official_origin_verified": false
@@ -119,6 +119,38 @@
       "version": null,
       "scope": "guide rows and writer budgets",
       "official_origin_verified": false
+    },
+    "node_review": {
+      "path": "scripts/node-review.json",
+      "kind": "node_review",
+      "sha256": "66ace01814461b9b27ef12b745aaff971c7ea2584b4bf112efeb3fbfd1fc0fdc",
+      "version": "7.3",
+      "scope": "native node and guide comparison by type ID",
+      "official_origin_verified": false
+    },
+    "resource_evidence": {
+      "path": "scripts/resource-evidence.json",
+      "kind": "resource_evidence",
+      "sha256": "9d5321fcb86fd8f3ff2f98be06f3fb9e10cd44aab77bee6c4307d70e8afb316f",
+      "version": null,
+      "scope": "icon fields, image usage, sound IDs and UI effects",
+      "official_origin_verified": false
+    },
+    "model_bounds": {
+      "path": "vendor/miliastra-crazyworld/data/measured_bounds_seed.json",
+      "kind": "measured_bounds",
+      "sha256": "a692a25db2808898bb6e3f6ff4108a33e5e30bac5e14876b76da458b069e64ad",
+      "version": null,
+      "scope": "third-party geometry measurements by model ID",
+      "official_origin_verified": false
+    },
+    "official_guide": {
+      "path": "scripts/official-guide-digests.json",
+      "kind": "document_fingerprints",
+      "sha256": "4d0fc404962b32ba8bd9d51b8cd755987cb7ccf273b1c7735f93edac1dce26ea",
+      "version": "7.3",
+      "scope": "official website index and article digests",
+      "official_origin_verified": true
     }
   },
   "conflicts": [

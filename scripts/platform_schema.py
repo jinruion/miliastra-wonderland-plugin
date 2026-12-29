@@ -2014,6 +2014,44 @@ PLATFORM_SECTIONS = {4: 'PLAYER_TEMPLATES', 5: 'PLAYER_SLOTS', 6: 'BUILTIN_VARIA
                      21: 'EDITOR_IDS', 46: 'EDITOR_ID_PAIRS'}
 
 
+def initial_sections(version):
+    """New saves only. The editor reserves 16 seats even in an eight-player match."""
+    sections = {n: globals()[name] for n, name in PLATFORM_SECTIONS.items()}
+    if version != '7.3':
+        return sections
+
+    def put(rows, path, value):
+        # Never mutate the shared 7.2 wire rows. Only descend through unique fields.
+        key, *rest = path
+        (old,) = [item for n, _, item in rows if n == key]
+        replacement = put(old, rest, value) if rest else value
+        return [(n, w, replacement if n == key else item) for n, w, item in rows]
+
+    # The first placed player is the prototype. 14.1 maps zero-based indices
+    # to the following entities, all of which carry the same template blocks.
+    seats, mapping = list(PLAYER_SLOTS), list(TEAMS)
+    for index in range(8, 16):
+        entity = 0x40C00002 + index
+        seats.append((1, 2, put(PLAYER_SLOTS[-1][2], (1,), entity)))
+        mapping.append((1, 2, [(1, 0, index), (2, 0, entity)]))
+    sections[5], sections[14] = seats, mapping
+    sections[11] = put(put(LEVEL_SETTINGS, (1, 7), 16), (1, 9), 16)
+    members = bytes(range(1, 17))
+    sections[25] = put(CAMERAS, (2, 501, 501), members)  # default score group
+    sections[36] = put(PLATFORM_SETTINGS, (1, 17), members)  # global channel
+    # The six 7.3 saves place empty categories for mirrored saves, test data
+    # and notifications after 31. Reuse the localized empty tab, never IDs
+    # belonging to the sample projects.
+    folders = list(BUILTIN_VARIABLES)
+    index, = [i for i, (_, _, folder) in enumerate(folders) if (1, 0, 31) in folder]
+    prototype = folders[index][2]
+    folders[index + 1:index + 1] = [(1, 2, put(prototype, (1,), key)) for key in (70, 71, 72)]
+    sections[6] = folders
+    sections[50] = [(2, 0, 1)]  # script-folder marker even without Lua files
+    sections[54], sections[55] = [], []
+    return sections
+
+
 # 编辑器存档还会写下面几项，含义尚未逐一确认，照同一份官方教学关卡原样写入。
 # 字段 21 是一组编号；字段 46 是若干对 64 位编号；顶层字段 1、52 是编号，40、53 是时间戳。
 EDITOR_IDS = [(1, 2, b'\x18')]

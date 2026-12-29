@@ -17,7 +17,8 @@ from miliastra.native.graph_package import package
 from miliastra.native.graph_source import SourceError
 from miliastra.native.graph_words import COMPOSITE, Words
 from miliastra.native.new_graph import add_graph
-from node_contracts import node_contracts, port_evidence
+from node_contracts import graph_calls, graph_reviews, node_contracts, port_evidence
+from node_table import nodes
 
 PLUGIN = Path(__file__).resolve().parents[1]
 JOB = {'schema', 'graphs', 'formats', 'base_gil', 'project_resources', 'bindings', 'mounts', 'required_mounts', 'replace_graphs',
@@ -67,6 +68,7 @@ def check_node_calls(tree, path, scope, inputs):
             result['timer_sequences'] = timer_checks
     contracts = node_contracts()
     verified = {}
+    calls = {}
     parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
     for item in ast.walk(tree):
         if isinstance(item, ast.Call) and isinstance(item.func, ast.Name):
@@ -76,6 +78,9 @@ def check_node_calls(tree, path, scope, inputs):
         else:
             continue
         key = scope, name
+        ident = graph_calls().get(key)
+        if ident is not None and (nodes()[ident]['class'] == 'Trigger') == isinstance(item, ast.FunctionDef):
+            calls[key] = ident
         contract = contracts.get(key)
         if contract is None or isinstance(item, ast.FunctionDef) and not contract.get('event_handler'):
             continue
@@ -98,11 +103,19 @@ def check_node_calls(tree, path, scope, inputs):
             'line': item.lineno,
             'port_evidence': evidence,
         }])
+    reviewed = graph_reviews(calls, inputs)
+    if reviewed:
+        result['node_reviews'] = [
+            {'call': key[1], 'type_id': calls[key], **entry['port_review']} for key, entry in reviewed.items()
+        ]
+        for key, entry in reviewed.items():
+            if 'port_evidence' in entry:
+                verified.setdefault(key, entry['port_evidence'])
     if verified:
         result['official_node_references'] = [
             {'call': key[1], **{field: evidence[field] for field in (
                 'source_version', 'official_url', 'source_section', 'source_line', 'source_sha256', 'usage',
-            )}}
+            ) if field in evidence}}
             for key, evidence in verified.items()
         ]
     return result
@@ -157,6 +170,7 @@ class Build:
             found = resolve_input(job['bindings'], self.base)
             self.bindings, self.inputs[str(found)] = read_bindings(found, self.original if job.get('base_gil') else None)
         self.data, self.graphs, self.problems, self.checks, self.references, self.timers = self.original, [], [], {}, {}, {}
+        self.reviews = {}
 
     def declare(self, root=None):
         """The signals, structures and composites of the project."""
@@ -171,7 +185,7 @@ class Build:
             place = path.relative_to(Path(root)).as_posix()
             self.problems += [{**row, 'source': place} for row in head.get('timer_sequences', {}).get('diagnostics', ())]
             self.checks[ident] = {'resource': place, 'scope': 'server', 'coverage': 'graph_code_source_calls',
-                                  **{key: head[key] for key in ('official_node_references', 'timer_sequences') if key in head}}
+                                  **{key: head[key] for key in ('official_node_references', 'node_reviews', 'timer_sequences') if key in head}}
 
     @cached_property
     def sources(self):
@@ -192,6 +206,8 @@ class Build:
             seen |= {('id', head['graph_id']), ('name', head['graph_name'])}
             self.timers.update({head['graph_id']: head['timer_sequences']} if 'timer_sequences' in head else {})
             self.references.update({head['graph_id']: head['official_node_references']} if 'official_node_references' in head else {})
+            if 'node_reviews' in head:
+                self.reviews[head['graph_id']] = head['node_reviews']
             result.append((source, raw, code, head, row.get('category')))
         return result
 
@@ -318,7 +334,7 @@ def build(spec_path, out_dir, *, resolved_bindings=None, gia_only=False):
             'gil': {'required_mounts_verified': len(required)} if 'gil' in job['formats'] else None,
             **({'binding_identity': 'passed' if job.get('base_gil') else 'not_checked'} if work.bindings.ids or job.get('bindings') else {}),
             **{key: value for key, value in (('official_node_references', work.references), ('timer_sequences', work.timers),
-                                             ('composite_source_checks', work.checks)) if value},
+                                             ('node_reviews', work.reviews), ('composite_source_checks', work.checks)) if value},
             'files_sha256': {file.relative_to(stage).as_posix(): sha_file(file) for file in sorted(stage.rglob('*')) if file.is_file()},
         }
         for artifact in artifacts:

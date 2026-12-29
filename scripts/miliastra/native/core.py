@@ -23,7 +23,7 @@ from level_inventory import (
 )
 from level_authoring import msg, integer, pack, set_section
 from authoring_io import sha, read_json, schema, resolve, write_json
-from node_table import SIDES, catalogue as node_catalog, fill, nodes, specialisations, type_number
+from node_table import RECEIVE_MIRROR, SIDES, catalogue as node_catalog, fill, nodes, specialisations, type_number
 
 
 STRUCTURE_RESOURCES = (29, 37)
@@ -111,6 +111,8 @@ def structure_ids(n, kind, index, definitions):
     registrations = vals(fields(n), 10)
     if d is None:
         ids.update(get(get(r, 100, default=b''), 1, 0) for r in registrations)
+        if (kind, index) == (4, 2) and ref(get(n, 2, default=b'')) == RECEIVE_MIRROR:
+            ids.update(get(get(r, 101, default=b''), 3, 0) for r in registrations)
     if ref(get(n, 2, default=b'')) == 18 and kind == 4 and index == 1:
         for p in vals(fields(n), 4):
             if slot(p) != (3, 0):
@@ -251,7 +253,10 @@ def model_from_container(header, root) -> dict[str, Any]:
         'mounts': mounts,
         'entities': entities,
         'graph_library': libraries,
+        'level_settings': vals(root, 11) if header[3] != 3 else [],
         'storage_templates': storage,
+        'mirror_templates': [get(t, 2, default=b'') for s in vals(root, 54)
+                             for t in vals(fields(s), 1)] if header[3] != 3 else [],
         'resources': resources,
         'custom_variables': variables,
     }
@@ -510,6 +515,18 @@ def audit_model(m, digest, strict=True) -> dict[str, Any]:
     edges = 0
     catalog = node_catalog()[0]
     conflicts = {}
+
+    from miliastra.native.level_rules import check_spawn_capacity
+    from miliastra.native.components import Problem
+
+    for level in m.get('level_settings', ()):
+        try:
+            check_spawn_capacity(level)
+        except Problem as error:
+            issues.append({'section': 11, 'error': str(error)})
+        except ValueError:
+            # Do not reject an older or unfamiliar layout on a guessed interpretation.
+            pass
 
     def type_at(graph, n, kind, index, definitions):
         return audited_port_type(graph, n, kind, index, definitions, conflicts=conflicts)
@@ -849,6 +866,11 @@ def audit_model(m, digest, strict=True) -> dict[str, Any]:
         'layer': 'static',
         'host_tested': False,
     }
+    if issues or unknown:
+        from preflight_advice import native_advice
+        advice = list(native_advice(result))
+        if advice:
+            result['advice'] = advice
     return result
 
 

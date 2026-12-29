@@ -126,10 +126,19 @@ class ToolConsistency(unittest.TestCase):
             self.assertEqual('generate' in current['actions'], ident in compiled)
             for old in ('7.1', '7.2'):
                 self.assertNotIn(ident, {n['type_id'] for n in catalog(title, version=old)['nodes']})
-        for ident in (4553, 4556, 4560):
+        for ident in (833, 200302):
             node = catalog(str(ident))['nodes'][0]
             self.assertEqual(node['actions'], ['query'])
             self.assertIsNone(node['signature'])
+            self.assertIn('raw_ports', node)
+        for ident in (4553, 4556, 4560):
+            node = catalog(str(ident))['nodes'][0]
+            self.assertEqual(node['actions'], ['query', 'generate'])
+            self.assertTrue(node['signature'])
+            self.assertEqual(node['introduced_in'], '7.3')
+            self.assertIn('启用的镜像存档结构体' if ident == 4560 else '已绑定同一普通结构体', node['description'])
+            for old in ('7.1', '7.2'):
+                self.assertNotIn(ident, {r['type_id'] for r in catalog(str(ident), version=old)['nodes']})
 
     def test_named_click_requires_a_hit_on_the_visible_part(self):
         from client_preview import run

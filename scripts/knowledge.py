@@ -322,6 +322,10 @@ IMPACT = {
     'node_ports': ('knowledge', 'native', 'platform'),
     'models': ('knowledge', 'scene', 'asset_fit'),
     'model_observations': ('knowledge', 'scene', 'asset_fit'),
+    'node_review': ('knowledge', 'native', 'platform'),
+    'official_guide': ('knowledge', 'platform'),
+    'resource_evidence': ('knowledge', 'ui', 'native_assets'),
+    'model_bounds': ('knowledge', 'scene', 'asset_fit'),
     'media': ('knowledge', 'ui', 'native_assets'),
     'images': ('knowledge', 'ui', 'native_assets'),
     'sounds': ('knowledge', 'ui', 'native_assets'),
@@ -350,9 +354,11 @@ def fingerprints(sources):
             for line in rows[1:]:
                 add(line.partition('\t')[0], line)
         elif name == 'native_format':
-            from platform_schema import EDITOR_BUILDS
+            from platform_schema import EDITOR_BUILDS, initial_sections
             for key, build in EDITOR_BUILDS.items():
                 add(key, repr(build))
+                for number, section in initial_sections(key).items():
+                    add(f'{key}/section/{number}', repr(section))
         elif name == 'editor_limits':
             from platform_profiles import profile
             for mode in ('classic', 'beyond'):
@@ -365,6 +371,19 @@ def fingerprints(sources):
                 for batch in doc['batches']:
                     for row in batch['rows']:
                         add(f"{batch['type']}/{batch['source']['source_version']}/{row[0]}", row)
+            elif name in ('node_review', 'official_guide', 'model_bounds'):
+                records = doc['rows'] if name == 'node_review' else doc['documents'] if name == 'official_guide' else doc
+                for ident, row in records.items():
+                    add(ident, row)
+            elif name == 'resource_evidence':
+                # A field icon and an interface image may have the same ID but different meanings.
+                for kind in ('icon', 'image', 'sound', 'ui_effect'):
+                    group = doc[kind]
+                    rows = group['extra_ids'] if kind == 'sound' else group['rows']
+                    for row in rows:
+                        ident = row['id'] if kind == 'icon' else row[0]
+                        add(f'{kind}/{ident}', row)
+                    add(f'{kind}/source', {k: v for k, v in group.items() if k not in ('rows', 'extra_ids')})
             elif name == 'node_ports':
                 for row in doc['nodes']:
                     add(row['scope'] + '/' + row['call'], row)
@@ -374,6 +393,8 @@ def fingerprints(sources):
                 for version, observation in doc['template_id_observations'].items():
                     for ident, record in observation['record_ids'].items():
                         add(version + '/' + ident, record)
+                        if 'observed_instance_solid' in observation:
+                            add(f'{version}/{ident}/solid', observation['observed_instance_solid'])
             else:
                 for row in doc['nodes' if name == 'native_nodes' else 'assets']:
                     add(row['id'], row)
@@ -508,10 +529,21 @@ def main(argv=None):
     add_project(q)
     sub.add_parser('sources')
     sub.add_parser('snapshot')
+    sub.add_parser('coverage', help='显示当前版本核对覆盖率和待核实项')
+    inspector = sub.add_parser('inspect-editor', help='只读比对本地 Windows 7.3 GIL 的构建与结构')
+    inspector.add_argument('gil', type=Path)
     diff = sub.add_parser('diff')
     diff.add_argument('before')
     diff.add_argument('after')
     a = p.parse_args(argv)
+    if a.operation == 'coverage':
+        from platform_maintenance import report
+        print(json.dumps(report(), ensure_ascii=False, indent=2))
+        return 0
+    if a.operation == 'inspect-editor':
+        from editor_comparison import compare_editor
+        print(json.dumps(compare_editor(a.gil.read_bytes()), ensure_ascii=False, indent=2))
+        return 0
     result = (
         api(a.symbol, version=arguments(a)['version'])
         if a.operation == 'api'

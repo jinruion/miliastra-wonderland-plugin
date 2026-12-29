@@ -8,8 +8,12 @@ def diagnose(path):
     path = Path(path).resolve()
     spec = read_json(path)
     if isinstance(spec, dict) and spec.get('schema') == 2:
-        if not {'version', 'mode', 'objects'} <= spec.keys():
-            raise ValueError('诊断可读取 schema 1 检查清单，或含 version、mode 和 objects 的 schema 2 平台配置。')
+        if 'uses' in spec:
+            from resource_catalogue import check as check_resources
+
+            return check_resources(path)
+        if not {'mode', 'objects'} <= spec.keys():
+            raise ValueError('诊断可读取 schema 1 检查清单、schema 2 平台配置或资源使用清单。')
         from platform_profiles import check
 
         report = check(spec)
@@ -90,6 +94,10 @@ def main(argv=None):
         print(json.dumps(report, ensure_ascii=False, indent=2))
     elif report['schema'] == 1:
         print(report['summary'])
+    elif 'resources' in report:
+        print(f"资源使用 {report['version']} [{report['status']}]")
+        for advice in report.get('advice', []):
+            print(advice['action'])
     else:
         print(f"平台配置 {report['profile']['version']}（{report['profile']['mode']}） [{report['status']}]")
         for row in report['checks']:
@@ -97,6 +105,8 @@ def main(argv=None):
             if not isinstance(detail, str):
                 detail = json.dumps(detail, ensure_ascii=False)
             print(f"{row['object']}  {row['rule']} [{row['status']}]  {detail}")
+            if 'advice' in row:
+                print(row['advice'])
         for source in report['sources'].values():
             print(f"{source['title']}  {source['official_url']}")
         if 'native' in report:

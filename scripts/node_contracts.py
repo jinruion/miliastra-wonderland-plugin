@@ -6,9 +6,10 @@ import re
 import json
 
 from authoring_io import PLUGIN, sha
-from graph_language import identifier, library, table_line
+from graph_language import identifier, library, table_line, type_text, visible
 from node_table import TABLE, nodes, table
 from platform_version import DEFAULT_VERSION, SERVER_ADDED_73
+from prepare_node_review import REVIEW, coverage
 
 
 REGISTRY = PLUGIN / 'scripts/node-contracts.json'
@@ -53,6 +54,75 @@ def _port_evidence(contract, records):
         'documented_inputs': [{'name': name, 'type': kind} for name, kind in contract['inputs']],
         'documented_outputs': [{'name': name, 'type': kind} for name, kind in contract['outputs']],
     }
+
+
+@lru_cache(maxsize=1)
+def reviewed_nodes():
+    """The review covers native type IDs, including types Graph Code does not expose."""
+    raw = REVIEW.read_bytes()
+    data = json.loads(raw)
+    if (data['schema'] != 1 or data['version'] != DEFAULT_VERSION or data['table_sha256'] != _digest(TABLE)
+            or set(data['rows']) != {str(ident) for ident in nodes()}):
+        raise ValueError('Node review differs from the bundled node table')
+    data['source'] = {'path': REVIEW.relative_to(PLUGIN).as_posix(), 'sha256': sha(raw)}
+    data['coverage'] = {**coverage(data), 'manual_contracts': len(node_contracts()), 'graph_code': len(library())}
+    return data
+
+
+def _review(ident, records):
+    data = reviewed_nodes()
+    row = data['rows'][str(ident)]
+    result = {key: deepcopy(value) for key, value in row.items() if key != 'locations'}
+    result['version'] = data['version']
+    result['references'] = []
+    for key, section, header, last in row.get('locations', ()):
+        doc = records.get(key)
+        if not doc or doc['source_version'] != data['version'] or doc['source_sha256'] != data['documents'][key]:
+            return {'status': 'not_checked', 'version': data['version'], 'reasons': ['source_changed'], 'references': []}
+        result['references'].append({
+            'id': key, 'source_line': section, 'parameter_header_line': header, 'last_parameter_line': last,
+            'source_sha256': doc['source_sha256'], 'official_url': doc['official_url'],
+        })
+    return result
+
+
+def reviewed_ports(ident, records):
+    """Only exact, unambiguous value port matches get machine-comparable evidence."""
+    review = _review(ident, records)
+    result = {'port_review': review}
+    if review['status'] == 'matched':
+        node = nodes()[ident]
+        first = review['references'][0]
+        doc = records[first['id']]
+        result['port_evidence'] = {
+            **{key: doc[key] for key in ('id', 'path', 'sha256', 'source_kind', 'official_url',
+                                         'requested_version', 'source_version', 'source_sha256', 'inherited')},
+            'source_section': node['zh'], 'source_line': first['source_line'],
+            'scope': 'documented_value_ports', 'contract': dict(reviewed_nodes()['source']),
+            **{key: [{'name': node[side][i][0], 'type': type_text(node[side][i][1])} for i in visible(node, side)]
+               for side, key in (('in', 'documented_inputs'), ('out', 'documented_outputs'))},
+        }
+    return result
+
+
+@lru_cache(maxsize=1)
+def graph_calls():
+    return {(row['scope'], row['call']): row['id'] for row in library()}
+
+
+def graph_reviews(calls, inputs):
+    """Record static matches without promoting ambiguous or partial declarations to hard errors."""
+    from platform_profiles import CATALOGUE, documents
+
+    if not calls:
+        return {}
+    records = documents(DEFAULT_VERSION)
+    data = reviewed_nodes()
+    if inputs is not None:
+        inputs.bind(TABLE, data['table_sha256'], 'graph_node_contract')
+        inputs.bind(REVIEW, data['source']['sha256'], 'graph_node_contract')
+        inputs.bind(CATALOGUE, next(iter(records.values()))['sha256'], 'graph_node_contract')
+    return {key: reviewed_ports(ident, records) for key, ident in calls.items()}
 
 
 def signature(spec):
@@ -119,7 +189,7 @@ def _matches(query, scope, version):
             if version in ('7.1', '7.2') and entry['type_id'] in SERVER_ADDED_73:
                 continue
             if all(term in text for term in terms):
-                if normalized in names or str(entry['type_id']) == normalized:
+                if normalized in names or normalized == str(entry['type_id']):
                     rank = 0
                 elif normalized and any(label.startswith(normalized) for label in labels):
                     rank = 1
@@ -141,22 +211,41 @@ def catalog(query='', scope='all', limit=20, *, version=None):
     target = DEFAULT_VERSION if version is None else version
     records = documents(target)
     matches = _matches(query, scope, target)
-    nodes = []
-    for _, entry, digest in matches[:limit]:
+    nodes, other = [], []
+    for rank, entry, digest in matches:
+        # A callable and a raw definition may share the exact same name. Keep
+        # the native-only view available even when the first fills the page.
+        if len(nodes) >= limit:
+            if rank != 0 or target != DEFAULT_VERSION or len(other) >= limit:
+                break
+            if entry['call'] is not None:
+                continue
         node = deepcopy(entry)
         node.update(source={'source_kind': 'node_table', 'path': node['implementation'], 'game': table()['game'],
                             'line': node['implementation_line'], 'sha256': digest},
                     platform_version=None, platform_applicability='not_checked', editor='not_checked', host='not_checked')
-        node['actions'] = ['query', 'generate'] if node['call'] else ['query']
-        if not node['call']:
+        node['graph_code'] = node['call'] is not None
+        node['actions'] = ['query', 'generate'] if node['graph_code'] else ['query']
+        if not node['graph_code']:
             node['reason'] = '仅有原生节点定义，未注册可调用的编译签名'
         if node['type_id'] in SERVER_ADDED_73:
             node['introduced_in'] = '7.3'
         key = node['scope'], node['call']
+        if target == DEFAULT_VERSION:
+            node.update(reviewed_ports(node['type_id'], records))
         if key in node_contracts():
             node['port_evidence'] = _port_evidence(node_contracts()[key], records)
-        nodes.append(node)
+        if len(nodes) < limit:
+            nodes.append(node)
+        if rank == 0 and target == DEFAULT_VERSION and not node['graph_code']:
+            other.append({k: deepcopy(v) for k, v in node.items() if k not in ('call', 'signature')})
     result = {'requested_version': target, 'matches': len(matches), 'nodes': nodes}
-    if not nodes:
+    if target == DEFAULT_VERSION:
+        result['coverage'] = deepcopy(reviewed_nodes()['coverage'])
+        result['review_source'] = dict(reviewed_nodes()['source'])
+        if other:
+            result['table_only_nodes'] = other
+            result['hint'] = 'table_only_nodes 只列节点表中的记录，不能按 Graph Code 函数调用。'
+    if not nodes and 'hint' not in result:
         result['hint'] = '可换用节点名称中的短词或别名，也可用 scope=all 同时查客户端和服务端。'
     return result

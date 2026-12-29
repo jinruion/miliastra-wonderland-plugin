@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 from authoring_io import DiagnosticError, PLUGIN, read_json, sha, sha_file, write_json
-from level_authoring import flt, initial_level, integer, msg, pack, set_section, text, vi
+from level_authoring import flt, initial_level, integer, msg, pack, register_script, set_section, text, vi
 from level_inventory import container, fields, unique, vals
 from miliastra.native.changes import apply_plan, difference, fingerprint, plan, save_reviewed_copy
 from miliastra.native.core import get
@@ -77,15 +77,38 @@ class EntityTransformTests(unittest.TestCase):
             with self.subTest(size=size):
                 legacy = initial_level('fixture', size, platform_version='7.2')
                 self.assertEqual(sha(legacy), digest)
-                # Apart from the two version fields, preserve the calibrated bytes
-                # on the current target as well. Test the build numbers separately.
+                # Only the editor build, seat reservation and 7.3 folders differ.
+                # Their exact structure is checked against the pinned editor samples.
                 data = initial_level('fixture', size)
-                self.assertEqual(unique(container(data)[1], 43), b'7.3.0')
-                for field in (29, 43):
+                _, root = container(data)
+                self.assertEqual(unique(root, 43), b'7.3.0')
+                self.assertEqual(root[-2][3] + root[-1][3], msg(54) + msg(55))
+                self.assertEqual(unique(root, 50), integer(2, 1))
+                folders = vals(fields(unique(root, 6)), 1)
+                added = [f for f in folders if get(f, 1, 0) in (70, 71, 72)]
+                self.assertEqual([get(f, 1, 0) for f in added], [70, 71, 72])
+                self.assertTrue(all(not vals(fields(get(f, 3)), 5) for f in added))
+                self.assertEqual(b''.join(msg(1, f) for f in folders if f not in added),
+                                 unique(container(legacy)[1], 6))
+                data = pack(b''.join(raw for _, _, _, raw in root[:-2]))
+                for field in (5, 6, 11, 14, 25, 29, 36, 43, 50):
+                    self.assertNotEqual(unique(container(data)[1], field), unique(container(legacy)[1], field))
                     data = set_section(data, field, unique(container(legacy)[1], field))
                 self.assertEqual(data, legacy)
                 _, root = container(initial_level('second', list(size)))
                 self.assertEqual(unique(root, 2, 2), b'second')
+
+    def test_new_script_folder_marker_survives_registration(self):
+        groups = []
+        for version in ('7.2', '7.3'):
+            data = initial_level('scripts', platform_version=version)
+            for name in ('first.lua', 'second.lua'):
+                data, _ = register_script(data, name, b'return {}')
+            group = unique(container(data)[1], 50)
+            self.assertEqual(unique(fields(group), 2, 0), 1)
+            self.assertEqual(len(vals(fields(group), 1)), 2)
+            groups.append(group)
+        self.assertEqual(*groups)
 
     def test_project_manifest_preserves_text_error_locations(self):
         import json

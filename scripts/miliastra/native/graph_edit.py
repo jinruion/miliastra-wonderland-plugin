@@ -6,6 +6,7 @@ import struct
 from level_authoring import integer, msg
 from level_inventory import fields, vals
 from miliastra.native.core import get, put, set_section
+from miliastra.native.dynamic_nodes import NOTIFICATIONS, bind
 from miliastra.native.graph_file import heading_of, read, variable_bytes, write
 from miliastra.native.graph_frame import frame_pin, frame_pins, role, take_frame
 from miliastra.native.graph_ir import SERVER, Constant, Link, Node, decode, node_body, place
@@ -318,11 +319,19 @@ def edit(record, code, words, *, new=False):
         given = new.graph[ident].inputs[index]
         kept = source.get(chosen[ident])
         if kept is None or index not in kept.inputs or not isinstance(kept.inputs[index], Link) \
-                or (names[kept.inputs[index].node], kept.inputs[index].output) != (chosen[given.node], given.output):
+                or (names[kept.inputs[index].node], kept.inputs[index].output) != (chosen[given.node], given.output) \
+                or kept.pin_type('in', index) != new.graph[ident].pin_type('in', index) \
+                or old.graph[kept.inputs[index].node].pin_type('out', given.output) != new.graph[given.node].pin_type('out', given.output):
             raise SourceError(reason, line=line)
     before, after = translated(old.graph, names), translated(new.graph, chosen)
     old_pins, new_pins = take_frame(before), take_frame(after)
     added = [ident for ident in after if ident not in stored]
+    changed = [ident for ident, node in after.items()
+               if ident not in stored or changed_pins(before[ident], node) != set()]
+    try:
+        bind(words.contents, after, changed)
+    except ValueError as exc:
+        raise SourceError(str(exc)) from exc
     spots, gone = arrange(after, added, stored), set(old_pins) - set(new_pins)
     nodes, report = [], {'added': len(added), 'changed': 0, 'removed': sum(ident not in after for ident in stored)}
     for ident, node in stored.items():
@@ -395,6 +404,8 @@ def registrations(raw, graph):
     stored = vals(fields(raw), 7)
     result, known = [msg(7, item) for item in stored], {get(item, 1, default=b'') for item in stored}
     for node in graph.values():
+        if node.row['id'] in NOTIFICATIONS and 'witness' not in node.row:
+            continue  # Unchanged nodes keep their existing registration.
         found = key(node.row, node.types) if not node.declared and node.category == SERVER else None
         if found and found not in known:
             known.add(found)

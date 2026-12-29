@@ -1,10 +1,14 @@
 # 知识可信度
 
+用 `python scripts/qianxing.py docs search 怎么做电梯` 或 MCP 的 `docs_search` 查询常见玩法。7.3 的 `tasks` 把运动器、碰撞、搭乘和负载等问题分别指向 `documents` 里的资料。步骤是制作建议，实际依据看对应版本的来源。可运行示例见[示例目录](../../samples/worked-examples/README.md)。文档编号或链接仍只返回指定文章。
+
+`knowledge coverage` 可查看未核实项。预检发现接线、资源编号、运动器冲突和容量问题时，按返回的 `advice` 检查具体对象。候选资源需自行核实版本及模式，工具不会替换编号或改写原件。
+
 入口为 `python scripts/qianxing.py knowledge api QUERY`、`knowledge sources` 和 MCP `api_lookup`。后者沿用 `symbol` 参数，可传正式符号、英文片段或中文用途。输出包含正式符号、随包索引的说明和行号、SHA-256 校验值、推导标记及冲突说明。非精确匹配最多返回 20 项。
 
 `match_basis` 说明候选为何匹配。可直接粘贴 `ClientUIBaseControl:SetVisible(false)` 这类调用来查正式签名。枚举结果保留正式枚举名，匹配的成员及其索引行号见 `matched_values`。查不到匹配项时，`retry_hint` 提供重新查询的建议。
 
-Lua API 和节点查询默认使用 7.3 资料。查看旧版可用 `knowledge api OnLevelUpdate --version 7.2` 或向 MCP 的 `api_lookup` 传相同的版本。结果分别给出目标版本 `requested_version` 和实际来源 `source_version`。7.2 沿用 7.1 的这篇文档，结果会标出 `inherited`。
+Lua API 和节点查询沿用工程目标，无工程时默认使用 7.3 资料。查看旧版可用 `knowledge api OnLevelUpdate --version 7.2` 或向 MCP 的 `api_lookup` 传相同的版本。结果分别给出目标版本 `requested_version` 和实际来源 `source_version`。7.2 沿用 7.1 的这篇文档，结果会标出 `inherited`。
 
 在 7.3 查询中，`member_evidence` 记录与官方正文逐项核对的范围和原文行号，包括方法声明、字段类型和读写及补间权限、生命周期参数、枚举值。枚举成员的 `matched_values[].source_line` 可直接定位原文。另有用法说明的成员提供 `official_rule`，可按 `usage`、章节和行号追溯。旧版查询只提供在对应来源中核对过的证据。
 
@@ -19,7 +23,7 @@ Lua API 和节点查询默认使用 7.3 资料。查看旧版可用 `knowledge a
 
 `documented` 表示包内文档明确记载，`derived` 表示根据属性、描述或关联枚举整理出的类型提示，`unknown` 表示没有确认参数类型。未知查询返回 `not_checked`。只有文档明确声明的参数类型可据此给出硬错误。推导参数的 `parameter_enforced` 为 `false`，推导返回类型不会成为下游的已知类型。API 整理稿自身的发布版本和官方出处尚待核实时保留空值。
 
-`nodes_lookup` 的作用域、调用签名与端口来自包内 Graph Code 编译器定义。结果的 `source.game` 标明节点表的游戏版本。查旧版时排除已确认在 7.3 新增的节点。编译器使用同一份节点表。`actions` 只有 `query` 表示仅能查阅原生定义，`raw_ports` 不可直接当作调用参数。节点的版本适用性未经验证时 `platform_version` 为空。13 个服务端节点另有 `port_evidence`，记录 47 个值端口对应的文档、段落、行号和校验值。例如「创建实体」在 7.3 执行节点文档第 288 行，列出两项入参，未列值出参。
+`nodes_lookup` 的作用域、调用签名与端口来自包内 Graph Code 编译器定义。结果的 `source.game` 标明节点表的游戏版本。查旧版时排除已确认在 7.3 新增的节点。编译器使用同一份节点表。`actions` 只有 `query` 表示仅能查阅原生定义，`raw_ports` 不可直接当作调用参数。节点的版本适用性未经验证时 `platform_version` 为空。7.3 的 `port_review` 按 832 种原生节点逐项给出对照状态。649 种完整匹配的节点可查 `port_evidence`，其余保留未匹配、歧义、缺证或有差异的原因。原有 13 个服务端节点的 47 个值端口另有人工核对记录。例如「创建实体」在 7.3 执行节点文档第 288 行，列出两项入参，未列值出参。
 
 原文、整理说明和实测结果分别记录。用 `docs search/show/diff` 查看官方资料的版本、原始链接和 SHA-256 校验值。7.2 沿用的旧资料标为未重新验证。资料冲突时，保留双方依据，结论限于资料明确支持的范围。标准 Lua 或其他引擎的行为只适用于各自环境。
 

@@ -193,6 +193,11 @@ def check(source, bindings_path=None, job_path=None):
     })
     if 'official_node_references' in meta:
         report['official_node_references'] = meta['official_node_references']
+    if 'node_reviews' in meta:
+        report['node_reviews'] = meta['node_reviews']
+    if report['diagnostics']:
+        from preflight_advice import graph_advice
+        graph_advice(report['diagnostics'], meta.get('node_reviews', ()))
     if 'timer_sequences' in meta:
         report['checks']['timer_sequences'] = meta['timer_sequences']
     if binding_digest is not None:

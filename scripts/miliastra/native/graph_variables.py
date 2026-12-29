@@ -5,8 +5,8 @@ from miliastra.native.core import get,ref,slot,audited_port_type,structure_id,no
 from level_inventory import fields,vals
 
 
-ELEMENTS={7:2,8:3,9:4,10:5,11:6,13:1,15:12,22:20,23:21,24:17,26:25}
-CLASSES={1:1,2:1,3:2,4:6,5:4,6:5,12:7,14:6,17:1,20:1,21:1,25:10001,27:10003,
+ELEMENTS={7:2,8:3,9:4,10:5,11:6,13:1,15:12,22:20,23:21,24:17,26:25,31:30}
+CLASSES={1:1,2:1,3:2,4:6,5:4,6:5,12:7,14:6,17:1,20:1,21:1,25:10001,27:10003,30:1,
          **{t:10002 for t in ELEMENTS}}
 
 

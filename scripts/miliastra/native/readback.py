@@ -312,11 +312,50 @@ class Level:
     def _apply(self, view, place, record, was, now, label):
         return edit(record, place, lambda inner: view.write(inner, was, now, label, self.ctx))
 
+    def _write_settings(self, was, now, label):
+        from miliastra.native.gameplay import set_native_player_group
+        from miliastra.native.level_rules import check_spawn_capacity
+
+        settings = SETTINGS.write(self.settings, was, now, label, self.ctx)
+        old, new = was.get('groups') or [], now.get('groups') or []
+        def seats(groups):
+            return [(g.get('players'), g.get('most_players')) for g in groups]
+
+        if seats(old) != seats(new):
+            if len(old) != 1 or len(new) != 1:
+                raise Problem('多个参赛分组不能在关卡设置中重新分配席位，请用 set_native_player_group 指定分组')
+            previous, group = old[0], new[0]
+            players = group.get('players')
+            maximum = group.get('most_players')
+            if players != previous.get('players') and maximum == previous.get('most_players'):
+                maximum = len(players or [])
+            # Apply the requested size to the original group, with any changes
+            # to the spawn layout already visible. Prior entity edits survive.
+            original = get(get(get(self.settings, 6), 1), 4)
+            groups = get(settings, 6)
+            restored = patch_fields(get(groups, 1), {4: (2, original)})
+            base = patch_fields(settings, {6: (2, patch_fields(groups, {1: (2, restored)}))})
+            data, result = set_native_player_group(set_section(self.result(), 11, base), {
+                'min_players': group.get('least_players'), 'max_players': maximum})
+            if players != previous.get('players') and players != result['slots']:
+                raise Problem('玩家席位与可用分组不一致')
+            _, root = container(data)
+            settings = unique(root, 11)
+            check_spawn_capacity(settings)
+            for name, model_field in (('template', 2), ('entity', 8)):
+                table = self.tables[name]
+                for row in vals(fields(unique(root, table.section)), table.field):
+                    if get(row, model_field, 0) == PLAYER_MODEL:
+                        table.put(get(row, table.number, 0), row)
+        elif any(was.get(key) != now.get(key) for key in ('shared_spawns', 'spawns')):
+            check_spawn_capacity(settings)
+        self.settings = settings
+
     def write(self, kind, key, was, now, label=None):
         """Change one record from what `read` said to NOW."""
         label = label or f'{key}'
         if kind == 'settings':
-            self.settings = SETTINGS.write(self.settings, was, now, label, self.ctx)
+            self._write_settings(was, now, label)
             return
         view, place, table = self.view(kind, key)
         rows, ident = self.tables[table], self.records[kind, key]

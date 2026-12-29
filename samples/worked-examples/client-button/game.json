@@ -1,0 +1,25 @@
+{
+  "schema": "miliastra-game/v1",
+  "name": "点亮航灯",
+  "ui": {
+    "script": "lamp.lua",
+    "templates": [
+      {"name": "Label", "kind": "text", "size": [320, 84]},
+      {"name": "Hit", "kind": "area", "size": [320, 84]}
+    ],
+    "case": {
+      "format": "qxqy-autotest", "version": 1, "name": "点击中心开关",
+      "events": [
+        {"t": 0.2, "kind": "tap", "x": 400, "y": 450},
+        {"t": 0.4, "kind": "tap", "x": 800, "y": 450},
+        {"t": 0.6, "kind": "tap", "x": 800, "y": 450}
+      ],
+      "asserts": [
+        {"at": 0.1, "kind": "hit", "x": 800, "y": 450, "equals": "Switch"},
+        {"at": 0.3, "kind": "control", "name": "Lamp", "field": "text", "equals": "点亮航灯"},
+        {"at": 0.5, "kind": "control", "name": "Lamp", "field": "text", "equals": "熄灭航灯"},
+        {"at": 0.7, "kind": "control", "name": "Lamp", "field": "text", "equals": "点亮航灯"}
+      ]
+    }
+  }
+}

@@ -444,7 +444,8 @@ class ChineseLookupTests(unittest.TestCase):
         )
         self.assertIsNone(compiler['platform_version'])
         self.assertEqual((compiler['editor'], compiler['host']), ('not_checked', 'not_checked'))
-        self.assertNotIn('port_evidence', compiler)
+        self.assertEqual(compiler['port_review']['status'], 'matched')
+        self.assertEqual(compiler['port_evidence']['source_line'], 14)
 
         create = catalog('创建实体', 'server', 1)['nodes'][0]
         ports = create['port_evidence']
@@ -470,7 +471,10 @@ class ChineseLookupTests(unittest.TestCase):
         with patch('platform_profiles.documents', return_value=selected):
             with self.assertRaisesRegex(ValueError, 'port evidence differs'):
                 catalog('创建实体', 'server', 1)
-            self.assertEqual(catalog('打印字符串', 'server', 1)['nodes'][0]['name'], '打印字符串')
+            retained, = catalog('打印字符串', 'server', 1)['nodes']
+            self.assertEqual(retained['name'], '打印字符串')
+            self.assertEqual(retained['port_review']['status'], 'not_checked')
+            self.assertNotIn('port_evidence', retained)
 
         for version in ('7.1', '7.2', '7.3'):
             with self.subTest(version=version):

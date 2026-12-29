@@ -3,13 +3,16 @@ from pathlib import Path
 from unicodedata import normalize
 import argparse,gzip,json,re
 from authoring_io import schema,sha,read_json,resolve
-from check_resource_sources import CHARACTER_TABLE
+from check_resource_sources import CHARACTER_TABLE, MODEL_GUIDES
 from platform_profiles import selection,CATALOGUE
 from platform_version import DEFAULT_VERSION
 
 
 MODEL_SELECTIONS = ('native_verified', 'catalogue_listed', 'preview_only', 'whitebox_recipe')
 MODEL_CANDIDATES = Path(__file__).with_name('scene-model-candidates.json')
+RESOURCE_EVIDENCE = Path(__file__).with_name('resource-evidence.json')
+RESOURCE_EVIDENCE_SHA256 = '9d5321fcb86fd8f3ff2f98be06f3fb9e10cd44aab77bee6c4307d70e8afb316f'
+MODEL_BOUNDS = Path(__file__).resolve().parents[1] / 'vendor/miliastra-crazyworld/data/measured_bounds_seed.json'
 MEDIA_OBSERVATIONS = Path(__file__).with_name('media-resource-observations.json')
 MEDIA_OBSERVATIONS_SHA256 = '430d3f111eaaee0fa7be9a3f9c5fb6862053308a468f983a1dc83bda8a327467'
 # miliastra-2d-lua-skill digests: interface images (UI_ASSETS) and sound effects, read unchanged.
@@ -22,6 +25,82 @@ LISTED_SOURCE = ('https://github.com/8itlab/genshin-miliastra-mcp/blob/70470757d
 LISTED_GROUPS = ('建筑装饰', '自然景观', '建筑构件', '几何体')
 # Icons are the V7.1 set; sounds come from a 2026-10-01 game configuration snapshot (7.1 release window).
 TWO_D_SOURCE_VERSION = '7.1'
+
+
+def supplementary_index(kind, inputs):
+    raw = RESOURCE_EVIDENCE.read_bytes()
+    digest = sha(raw)
+    if digest != RESOURCE_EVIDENCE_SHA256:
+        raise ValueError('Bundled resource evidence changed')
+    inputs[str(RESOURCE_EVIDENCE)] = digest
+    record = json.loads(raw)[kind]
+    source = record['source']
+    link_kind = 'tree' if 'samples_sha256' in source else 'blob'
+    source.update(url=f"{source['repository']}/{link_kind}/{source['commit']}/{source['upstream_path']}",
+                  path='scripts/resource-evidence.json', sha256=digest)
+    return record
+
+
+def component_icons(version, inputs):
+    """A component-specific icon field is not a static image binding."""
+    record = supplementary_index('icon', inputs)
+    if version != record['source']['source_version']:
+        return
+    for row in record['rows']:
+        yield {
+            **row, 'type': 'icon', 'name': f"{row['category']}图标 {row['id']}",
+            'requested_version': version, 'source_version': version, 'version': version,
+            'applicability': 'field_binding_only', 'evidence': 'observed_component_icon',
+            'native_write_evidence': 'none', 'mode': None, 'dimensions': None,
+            'dependencies': None, 'host': 'not_checked', 'source': record['source'],
+        }
+
+
+def ui_effects(version, inputs):
+    # UI/screen animations and scene effects have overlapping IDs. Never join the two.
+    record = supplementary_index('ui_effect', inputs)
+    for ident, scope, name, width, height, loop, seconds in record['rows']:
+        yield {
+            'type': 'ui_effect', 'id': ident, 'name': name, 'scope': scope,
+            'category': {'ui': '界面动效', 'screen': '全屏动效'}[scope],
+            'dimensions': [width, height], 'dimensions_unit': 'px', 'loop': loop,
+            'reported_duration_s': seconds, 'requested_version': version,
+            'source_version': None, 'version': None, 'applicability': 'unversioned_candidate',
+            'evidence': 'third_party_index', 'native_write_evidence': 'none',
+            'mode': None, 'dependencies': None, 'host': 'not_checked', 'source': record['source'],
+        }
+
+
+def enrich_media(rows, kind, version, inputs):
+    """Enrich the bundled records before merging them with caller-provided catalogues."""
+    if kind == 'image':
+        record = supplementary_index(kind, inputs)
+        icons = {r['id']: r for r in rows}
+        if set(icons) != {entry[0] for entry in record['rows']}:
+            raise ValueError('Icon advice and digest disagree on asset IDs')
+        for ident, subject, anchor, rotate, repeat, review in record['rows']:
+            icons[ident].update(subject=subject, layout_advice={
+                'anchor': anchor, 'rotate': rotate, 'repeat': repeat, 'review_required': review,
+                'source': record['source'],
+            })
+    elif kind == 'sound' and version == '7.3':
+        record = supplementary_index(kind, inputs)
+        previous = sorted([r['id'], r['name']] for r in rows)
+        digest = sha(json.dumps(previous, ensure_ascii=False, separators=(',', ':')).encode())
+        if len(previous) != record['previous_count'] or digest != record['previous_sha256']:
+            raise ValueError('Recheck the 7.3 sound ID and name comparison')
+        for row in rows:
+            row['identity_evidence'] = record['source']
+        for ident, action in record['extra_ids']:
+            rows.append({
+                'type': 'sound', 'id': ident, 'name': f'人物动作 · {action} · {ident}',
+                'category': '人物动作', 'name_basis': 'generated_action_label',
+                'version': version, 'source_version': version, 'requested_version': version,
+                'applicability': 'id_for_requested_version', 'evidence': 'third_party_id',
+                'mode': None, 'dimensions': None, 'dependencies': None,
+                'native_write_evidence': 'none', 'host': 'not_checked', 'source': record['source'],
+                'identity_evidence': record['source'],
+            })
 
 
 def media_observations(version, resource_type, inputs):
@@ -100,6 +179,7 @@ def two_d_index(version, resource_type, inputs):
             if cells['dur']:
                 row['reported_duration_s'] = float(cells['dur'])
         rows.append(row)
+    enrich_media(rows, resource_type, version, inputs)
     return rows
 
 
@@ -196,6 +276,15 @@ def listed_models(version, inputs, existing):
     if sha(raw) != record['sha256']:
         raise ValueError('随包物件目录与 SOURCE.json 不一致')
     inputs[str(LISTED_MODELS)] = sha(raw)
+    manifest = read_json(MODEL_BOUNDS.parents[1] / 'SOURCE.json')
+    bound_file = manifest['files']['data/measured_bounds_seed.json']
+    measured = MODEL_BOUNDS.read_bytes()
+    if sha(measured) != bound_file['sha256']:
+        raise ValueError('Bundled model bounds differ from SOURCE.json')
+    inputs[str(MODEL_BOUNDS)] = bound_file['sha256']
+    boxes = json.loads(measured)
+    source = {**bound_file, 'source': manifest['source'], 'source_version': None,
+              'scope': 'third_party_model_bounds_only'}
     rows = []
     for item in json.loads(raw.decode('utf-8'))['assets']:
         ident = item['id']
@@ -212,7 +301,17 @@ def listed_models(version, inputs, existing):
             'source': {'path': str(LISTED_MODELS), 'sha256': record['sha256'], 'url': LISTED_SOURCE,
                        'blob_sha': record['git_blob_sha1'], 'source_version': None,
                        'version_basis': 'mixed_catalogue_without_per_model_version'},
+            'collision': {'shape': None, 'template_default_solid': None, 'climbable': None},
         })
+        box = boxes.get(str(ident))
+        if box:
+            # Same Blender Z-up to native Y-up conversion as the scene preview.
+            low, high = ([box[key][i] for i in (0, 2, 1)] for key in ('lo', 'hi'))
+            extent = [round(b - a, 6) for a, b in zip(low, high)]
+            rows[-1]['bounds'] = {
+                'min_m': low, 'max_m': high, 'size_m': extent, 'up_axis': 'Y', 'source': source,
+                'delta_from_catalogue_m': [round(a - b, 6) for a, b in zip(extent, size)] if size else None,
+            }
     return rows
 
 
@@ -264,8 +363,12 @@ def catalogue(version=DEFAULT_VERSION, extensions=(), *, include_model_candidate
             # A template in a saved GIL says nothing about the catalogue's size or mode metadata.
             if observations and str(model['id']) in observations['record_ids']:
                 model['template_id_evidence'] = {
-                    **{k: v for k, v in observations.items() if k != 'record_ids'},
+                    **{k: v for k, v in observations.items() if k not in ('record_ids', 'observed_instance_solid')},
                     'source_version': version, 'record_id': observations['record_ids'][str(model['id'])],
+                }
+                model['collision']['instance_observation'] = {
+                    **model['template_id_evidence'], 'scope': 'static_instance_collision_switch',
+                    'solid': observations['observed_instance_solid'],
                 }
             rows.append(model)
         existing = {row['id'] for row in rows if row['type'] == 'model' and row['id'] is not None}
@@ -369,6 +472,9 @@ def check(path):
     result['inputs'][str(path)]=sha(path.read_bytes())
     for filename,digest in result['inputs'].items():
         if sha(Path(filename).read_bytes())!=digest:raise ValueError('Resource input changed')
+    if errors or unknown:
+        from preflight_advice import resource_advice
+        result['advice'] = list(resource_advice(result, spec['mode']))
     return result
 
 
@@ -411,6 +517,13 @@ def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, cat
     result = catalogue(version, catalogues, include_model_candidates=resource_type in (None, 'model'))
     media = ('sound', 'effect', 'image')
     existing = {(row['type'], row['id']): row for row in result['resources']}
+    for kind, lookup in (('icon', component_icons), ('ui_effect', ui_effects)):
+        if resource_type in (None, kind):
+            result['resources'].extend(lookup(version, result['inputs']))
+    if resource_type == 'icon':
+        result['scope'] = 'observed_component_icon_fields'
+    elif resource_type == 'ui_effect':
+        result['scope'] = 'ui_and_screen_effect_metadata'
     for kind in media:
         if resource_type not in (None, kind):
             continue
@@ -428,6 +541,9 @@ def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, cat
                 # Preserve the selected evidence and attach the listening note as a search aid.
                 known.update(description=row['description'], description_basis=row['description_basis'],
                              description_source=row['source'])
+                if ('identity_evidence' in row and known['name'] == row['name']
+                        and known['evidence'] == 'third_party_editor_observation'):
+                    known['identity_evidence'] = row['identity_evidence']
         result['scope'] = 'resource_metadata_and_editor_observations'
     normalized = normalize('NFKC', query).casefold().strip()
     terms = normalized.split()
@@ -438,7 +554,7 @@ def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, cat
         and (mode is None or row['mode'] in (None, mode, 'both'))
         and (str(row['id']) == normalized if exact_id else all(
             term in normalize('NFKC', ' '.join(
-                str(row.get(key) or '') for key in ('name', 'id', 'type', 'category', 'description')
+                str(row.get(key) or '') for key in ('name', 'subject', 'id', 'type', 'category', 'description')
             )).casefold()
             for term in terms
         ))
@@ -446,7 +562,7 @@ def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, cat
     if resource_type is None:
         matches.sort(key=lambda row: (normalize('NFKC', row['name']).casefold() != normalized,
                                       row['version'] != version, row['type'], row['id'] or 0))
-    elif resource_type in media:
+    elif resource_type in (*media, 'icon', 'ui_effect'):
         matches.sort(key=lambda row: (row['version'] != version, row['id']))
     # Count every match, before pagination. A query target never upgrades an observation.
     coverage = {}
@@ -456,6 +572,22 @@ def search(version=DEFAULT_VERSION, query='', resource_type=None, mode=None, cat
     from collections import Counter
     result['matches_by_type'] = dict(Counter(row['type'] for row in matches))
     result['matches_by_source_version'] = coverage
+    if resource_type == 'sound' and version == '7.3':
+        result['matched_identities_73'] = sum('identity_evidence' in row for row in matches)
+    if resource_type in ('model', 'effect') and version == '7.3':
+        _, _, documents, _ = selection(version)
+        ids = ('mhrutdio6904', 'mhmshmimtegs') if resource_type == 'model' else ('mh4ppo02m1o8',)
+        result['attachment_rules'] = {
+            'scope': 'entity' if resource_type == 'model' else 'effect_playback_component',
+            'sources': [{**{key: documents[ident][key] for key in ('id', 'official_url', 'source_version',
+                          'source_sha256', 'mirror_url')}, 'source_lines': list(MODEL_GUIDES[ident])} for ident in ids],
+        }
+        if resource_type == 'model':
+            result['attachment_rules'].update(default_point='中心原点', local_offset_m=[0, 0, 0],
+                                                custom_point_follows_bone=False, model_specific_points=None)
+        else:
+            result['attachment_rules'].update(point_types=['固有挂接点', '额外挂接点'],
+                                                offset_and_rotation_relative_to='attachment_point')
     result['resources'] = matches[:limit]
     result['matches'] = len(matches)
     return result

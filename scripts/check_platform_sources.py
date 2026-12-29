@@ -20,17 +20,32 @@ COMMITS = {
 
 def snapshot(directory, version):
     """Read only guide and client entries. Do not extract or redistribute the originals."""
-    prefix = f'Miliastra-knowledge-{COMMITS[version]}/'
+    path = directory / ('knowledge' + version.replace('.', '') + '.zip')
+    return read_snapshot(path, COMMITS[version], version)
+
+
+def read_snapshot(path, revision, version='candidate'):
+    if not re.fullmatch('[0-9a-f]{40}', revision):
+        raise ValueError('Expected a full knowledge mirror revision')
+    prefix = f'Miliastra-knowledge-{revision}/'
     articles = {}
-    with ZipFile(directory / ('knowledge' + version.replace('.', '') + '.zip')) as archive:
+    remaining = 64 * 1024 * 1024
+    with ZipFile(path) as archive:
         for entry in archive.infolist():
             if not entry.filename.startswith(prefix):
                 continue
             name = PurePosixPath(entry.filename[len(prefix):])
             if name.parent.as_posix() not in ('client', 'official/guide') or name.suffix != '.md':
                 continue
+            if name.name == 'category.md':
+                continue
             key, sep, _ = name.stem.partition('_')
-            if not sep or key == 'mh47p30a87qo':  # Separate client walkthrough
+            if not sep or not re.fullmatch('[a-zA-Z0-9_-]+', key):
+                raise ValueError('Invalid article path in mirror')
+            remaining -= entry.file_size
+            if remaining < 0 or entry.file_size > 8 * 1024 * 1024:
+                raise ValueError('Mirror exceeds review size limit')
+            if key == 'mh47p30a87qo':  # Separate client walkthrough
                 continue
             # 7.1 also archived an older title under the same ID. The catalogue
             # uses 语音和文字聊天 and the 7.3 comparison starts with its 7.2 record.
@@ -48,6 +63,8 @@ def snapshot(directory, version):
                 'sha256': hashlib.sha256(text.encode()).hexdigest(),
                 'body': body.strip(), 'original': text,
             }
+    if not articles:
+        raise ValueError('Empty guide or unrecognised mirror layout')
     return articles
 
 

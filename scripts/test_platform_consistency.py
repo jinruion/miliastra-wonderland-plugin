@@ -71,10 +71,13 @@ class PlatformConsistencyTests(unittest.TestCase):
             async with Client(server) as client:
                 for operation, inputs, command in (
                     ('docs_search', {'query': '预设按钮控件'}, ['docs', 'search', '预设按钮控件']),
+                    ('docs_search', {'query': '怎么做电梯'}, ['docs', 'search', '怎么做电梯']),
                     ('api_lookup', {'symbol': 'ClientUIBaseControl.SetVisible'},
                      ['knowledge', 'api', 'ClientUIBaseControl.SetVisible']),
                     ('nodes_lookup', {'query': '创建实体', 'scope': 'server'},
                      ['nodes', '创建实体', '--scope', 'server']),
+                    ('resources_lookup', {'query': '51097', 'resource_type': 'sound'},
+                     ['resources', 'search', '51097', '--type', 'sound', '--limit', '20']),
                     ('resources_lookup', {'query': '10000147', 'resource_type': 'character'},
                      ['resources', 'search', '10000147', '--type', 'character', '--limit', '20']),
                 ):
@@ -84,7 +87,10 @@ class PlatformConsistencyTests(unittest.TestCase):
                         actual = result.structured_content['result']
                         if operation == 'docs_search':
                             actual = actual['matches']
-                            self.assertEqual(actual['documents'][0]['content_scope'], 'rule_notes')
+                            if inputs['query'] == '怎么做电梯':
+                                self.assertEqual(actual['tasks'][0]['id'], 'moving-platform')
+                            else:
+                                self.assertEqual(actual['documents'][0]['content_scope'], 'rule_notes')
                         expected = json.loads(subprocess.check_output([*CLI, *command], timeout=40))
                         self.assertEqual(actual, expected)
                         self.assertEqual(actual.get('requested_version', actual.get('version')), DEFAULT_VERSION)

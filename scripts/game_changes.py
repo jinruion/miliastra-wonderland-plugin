@@ -129,6 +129,13 @@ def compare(old: list[dict[str, Any]], new: list[dict[str, Any]], old_dir: Path,
         if kind == 'set':
             if not fresh and (key == 'set_native_teams' or _fewer(before[at], row)):
                 blocked.append(f'改了{SETTERS[key]}里已经写进关卡、又不能覆盖的部分')
+            if key == 'set_level_settings':
+                for points in ('spawns', 'respawns'):
+                    if points not in row:
+                        continue
+                    if fresh or row[points] != before[at].get(points):
+                        blocked.append(f'已有出生点或复苏点请通过关卡设置修改，不能直接重建 players.{points}')
+                    row = {k: v for k, v in row.items() if k != points}
             operations.append(row)
         elif kind == 'variable':
             section, target = (4, 'template_id') if key.startswith('template:') else (5, 'entity_id')

@@ -8,10 +8,12 @@ import json
 from authoring_io import PLUGIN
 from level_authoring import integer, msg
 from miliastra.native.graph_ir import CLASSES, LIST, MAP, SERVER, SERVER_TYPES, SHELL, STRUCT, base, signature, struct_of
-from node_table import fill, nodes, options, plain, split_types
+from node_table import PAYLOAD_PORTS, RECEIVE_MIRROR, fill, nodes, options, plain, split_types
 
 # The editor's number for each node in this list. It writes 1 for nodes that have none.
 FAMILIES = {22: 27, 50: 23, 128: 73, 135: 76, 142: 79, 153: 77, 169: 47, 509: 8, 1158: 320, 3360: 427}
+# miliastra-search/test/cases/engine73/save_mirror.gil, graph 1073741825, node 5.
+FAMILIES[RECEIVE_MIRROR] = 73010
 QUERY = 1158              # 以键查询字典值 lists the key and value types a dictionary takes
 KEYS, VALUES = 7, 22      # how many key types, and value types for each, the editor counts
 INNER = {36, 323, 337, 509}   # nodes the editor builds from smaller ones, whose inner graph it stores along
@@ -50,6 +52,10 @@ def dictionary_of(types):
 
 def key(row, types):
     """The variant's key, or None for a node without a structure."""
+    if 'witness' in row:
+        return row['witness']['key']
+    if row['id'] in PAYLOAD_PORTS and row['id'] != RECEIVE_MIRROR:
+        raise ValueError('玩家通知节点缺少已核对的同类注册记录。')
     ident = next((struct_of(found) for found in types.values() if struct_of(found)), None)
     if ident is None:
         return None
@@ -58,7 +64,9 @@ def key(row, types):
     if pair is None:
         return shell + integer(2, variant_number(row, types)) + integer(3, 1) + msg(100, integer(1, ident))
     first, second = split_types(pair[2:-1])
-    return (shell + integer(2, variant_number(row, types)) + integer(3, 2)
+    # The mirror event only accepts Cred -> Struct. Its key omits the usual dictionary index.
+    index = b'' if row['id'] == RECEIVE_MIRROR else integer(2, variant_number(row, types))
+    return (shell + index + integer(3, 2)
             + msg(101, integer(1, SERVER_TYPES[plain(base(first))]) + integer(2, SERVER_TYPES[plain(base(second))]) + integer(3, ident)))
 
 
@@ -67,6 +75,9 @@ def port_type(row, side, index, types):
     token = fill(row[side][index][1], types)
     number = SERVER_TYPES[plain(base(token))]
     same = integer(3, number) + integer(4, number)
+    if row['id'] == RECEIVE_MIRROR and token.startswith('E<'):
+        enum = int(token[2:-1])
+        return integer(1, CLASSES['Enum']) + integer(3, 10000 + enum) + integer(4, number) + msg(101, integer(1, enum))
     if token.startswith('D<'):
         first, second = split_types(token[2:-1])
         pair = integer(3, SERVER_TYPES[plain(base(first))]) + integer(4, SERVER_TYPES[plain(base(second))])
@@ -93,6 +104,8 @@ def port_type(row, side, index, types):
 
 def registration(row, types):
     """The entry in the graph's list."""
+    if 'witness' in row:
+        return row['witness']['registration']
     inner = b''
     if row['id'] in INNER:
         stored = inner_graphs().get(f"{row['id']}:{variant_number(row, types)}")
