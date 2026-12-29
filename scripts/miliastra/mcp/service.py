@@ -115,11 +115,11 @@ def server(bridge):
         return await call('api_lookup',ctx,symbol=symbol,version=version)
     @app.tool(structured_output=True, annotations=READ_ONLY)
     async def diagnose(
-        spec: Annotated[str, Field(description='诊断清单或平台配置 JSON 的路径。')],
+        spec: Annotated[str, Field(description='诊断清单、平台配置或资源使用合同 JSON 的路径。')],
         ctx: Context,
         sha256: OptionalSpecChecksum = None,
     ) -> dict[str, Any]:
-        """检查工程文件，或直接用平台配置检查目标版本和模式的官方规则。"""
+        """检查工程、平台规则或资源引用，给出可用的修正建议。"""
         return await call('diagnose',ctx,spec=spec,sha256=sha256)
     @app.tool(structured_output=True, annotations=READ_ONLY)
     async def doctor(
@@ -139,7 +139,7 @@ def server(bridge):
         ctx: Context,
         version: TargetVersion = DEFAULT_VERSION,
     ) -> dict[str, Any]:
-        """查询随包规则要点及官方链接。结果标为 index_only 时需查原文，无法访问时说明未查到规则依据。"""
+        """查询规则要点及官方链接。电梯等任务还会返回关联章节和示例。index_only 表示需核对原文，无法访问时说明未查到规则依据。"""
         return await call('docs_search',ctx,version=version,query=query)
     @app.tool(structured_output=True, annotations=READ_ONLY)
     async def nodes_lookup(
@@ -187,7 +187,7 @@ def server(bridge):
         limit: Annotated[int, Field(description='最多返回的资源数，范围 1 到 100。')] = 20,
         catalogue: Annotated[str | None, Field(description='补充查询的本地资源目录 JSON 路径。')] = None,
         catalogue_sha256: Annotated[str | None, Field(description='catalogue 文件的 SHA-256 校验值。')] = None,
-        resource_type: Annotated[str | None, Field(description='资源类型，例如 model、sound、effect 或 image。')] = None,
+        resource_type: Annotated[str | None, Field(description='资源类型，例如 model、sound、effect、ui_effect、icon 或 image。')] = None,
     ) -> dict[str, Any]:
         """按目标版本查询模型、角色、模板、音效或特效。默认查模型，省略模式时不筛选经典或超限。"""
         return await call('resources_lookup',ctx,version=version,query=query,mode=mode,limit=limit,

@@ -305,6 +305,9 @@ def findings(facts) -> dict[str, Any]:
                 advisories.append({'level': 'warn', 'type': kind[:-1] + '-count-exceeded',
                                    'used': count, 'max': LIMITS[kind]})
     order = {'warn': 0, 'info': 1}
+    from preflight_advice import limit_advice
+    for warning in advisories:
+        limit_advice(warning)
     advisories.sort(key=lambda a: order[a['level']])
     return {'advisories': advisories, 'limits': limits, 'limit_evidence': LIMIT_EVIDENCE}
 

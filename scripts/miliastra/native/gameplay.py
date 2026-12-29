@@ -2,7 +2,7 @@
 import struct
 
 from authoring_io import schema
-from level_authoring import integer, msg, set_section, stream, text, vi
+from level_authoring import editor_record, integer, msg, set_section, stream, text, vi
 from level_inventory import container, fields, unique, vals
 from miliastra.native.core import get, model, replace_message
 from miliastra.native.scene import typed_record
@@ -143,6 +143,8 @@ def add_respawn_points(data, op):
     respawns = get(level, 4)
     presets = get(level, 5, default=b'')
     existing = vals(fields(respawns), 1)
+    if len(existing) + len(op['points']) > 30:
+        raise ValueError('复苏点总数不能超过 30')
     used_ids = [get(r, 1, 0, 0) for r in existing]
     used_names = {get(r, 501, default=b'').decode('utf-8') for r in existing}
     used_points = {get(r, 2, 0) for r in existing}
@@ -150,7 +152,7 @@ def add_respawn_points(data, op):
         raise ValueError('Existing respawn references are inconsistent')
     result = []
     for item in op['points']:
-        schema(item, ('point_id', 'name', 'initially_active'), ('point_id', 'name'))
+        schema(item, ('point_id', 'name', 'priority', 'initially_active'), ('point_id', 'name'))
         name = name_value(item['name'])
         point = int_range(item['point_id'], 'Preset point ID')
         if name in used_names or point in used_points:
@@ -160,17 +162,57 @@ def add_respawn_points(data, op):
         if type(active) is not bool:
             raise ValueError('initially_active must be boolean')
         ident = int_range(max(used_ids, default=0) + 1, 'Respawn ID')
-        respawns += msg(1, integer(1, ident) + integer(2, point) + text(501, name))
+        priority = int_range(item.get('priority', 0), 'Respawn priority', 0)
+        respawns += msg(1, integer(1, ident) + integer(2, point) + (integer(3, priority) if priority else b'') + text(501, name))
         used_names.add(name)
         used_points.add(point)
         used_ids.append(ident)
         if active:
             listed += vi(ident)
-        result.append({'respawn_id': ident, 'point_id': point, 'name': name, 'initially_active': active})
+        result.append({'respawn_id': ident, 'point_id': point, 'name': name, 'priority': priority, 'initially_active': active})
     new_revive = replace_message(revive, 14, settings, patch_fields(settings, {10: (2, listed or None)}))
     new_template = replace_message(template, 6, revive, new_revive)
     data = set_section(data, 4, replace_message(source, 1, template, new_template))
     return set_section(data, 11, patch_fields(level, {4: (2, respawns)})), {'respawn_points': result}
+
+
+def _resize_members(data, root, level, before, after):
+    """Keep a single group's template, placed players and default faction in sync."""
+    from miliastra.native.level_rules import check_spawn_capacity
+
+    check_spawn_capacity(level, len(after))
+
+    def resize(record, carrier):
+        # A placed player may override unrelated properties in this same block.
+        # Only the slot list is shared, and its previous value must agree.
+        component = typed_record(record, carrier, 3, strict=True)
+        settings = get(component or b'', 12, default=b'')
+        if stream(get(settings, 4, default=b'')) != [n - 1 for n in before]:
+            raise ValueError('玩家模板或实例与分组的席位不一致，无法安全调整人数')
+        membership = patch_fields(settings, {4: (2, bytes(n - 1 for n in after))})
+        return replace_message(record, carrier, component, replace_message(component, 12, settings, membership))
+
+    templates = unique(root, 4, default=b'')
+    player = one((r for r in vals(fields(templates), 1) if get(r, 2, 0) == 1000000), 'Player template')
+    updated = set_section(data, 4, replace_message(templates, 1, player, resize(player, 6)))
+    placed = []
+    for field, wire, unit, raw in fields(unique(root, 5)):
+        if (field, wire) == (1, 2) and get(unit, 8, 0) == 1000000:
+            locator = get(unit, 2, default=b'')
+            if get(locator, 1, 0) != get(player, 1, 0) or get(locator, 2, 0):
+                raise ValueError('已放置玩家的模板引用不一致')
+            raw = msg(1, resize(unit, 5))
+        placed.append(raw)
+    updated = set_section(updated, 5, b''.join(placed))
+    factions = get(level, 2, default=b'')
+    rows = vals(fields(factions), 1)
+    assigned = [r for r in rows if get(r, 4)]
+    if len(assigned) == 1 and get(assigned[0], 4) == bytes(before) and 0 in get(assigned[0], 11, default=b''):
+        member = patch_fields(assigned[0], {4: (2, bytes(after))})
+        level = replace_message(level, 2, factions, replace_message(factions, 1, assigned[0], member))
+    elif any(set(stream(get(row, 4))) - set(after) for row in assigned):
+        raise ValueError('新人数会移除已被阵营使用的玩家席位')
+    return updated, level
 
 
 def set_native_player_group(data, op):
@@ -183,11 +225,29 @@ def set_native_player_group(data, op):
     slots = list(stream(get(target, 4, default=b'')))
     if not slots or len(set(slots)) != len(slots) or min(slots) < 1 or max(slots) > 16:
         raise ValueError('A calibrated player group with an explicit list of slots is required')
-    upper = int_range(op['max_players'], 'Maximum players', 1, 16)
+    # Reserve only seats with a real placed player and an unambiguous index in section 14.
+    mapping = vals(fields(unique(root, 14, default=b'')), 1)
+    indices = [get(row, 1, 0, 0) for row in mapping]
+    ids = [get(row, 2, 0) for row in mapping]
+    players = [get(row, 1, 0) for row in vals(fields(unique(root, 5, default=b'')), 1) if get(row, 8, 0) == 1000000]
+    if (sorted(indices) != list(range(len(mapping))) or len(set(ids)) != len(mapping)
+            or None in ids or len(set(players)) != len(players) or not set(ids) <= set(players)):
+        raise ValueError('玩家席位与已放置的玩家实体不一致')
+    basics = get(level, 1, default=b'')
+    capacity = min(len(mapping), get(basics, 7, 0, 8), get(basics, 9, 0, 8),
+                   16 if editor_record(data).get('platform_version') == '7.3' else 8)
+    if max(slots) > capacity:
+        raise ValueError('已有参赛分组超出可核实的席位')
+    upper = int_range(op['max_players'], 'Maximum players', 1, capacity)
     lower = int_range(op['min_players'], 'Minimum players', 1, upper)
     # 3 is the least number of players, 4 the slots of the group (as many as the most), 501 says that the
     # number may vary, 502 is the most (twenty editor levels agree with their own player counts on this).
-    slots = list(range(1, upper + 1))
+    if upper != len(slots):
+        if len(vals(fields(groups), 1)) != 1:
+            raise ValueError('不能把多个已有分组的席位改成同一段编号')
+        new_slots = list(range(1, upper + 1))
+        data, level = _resize_members(data, root, level, slots, new_slots)
+        slots = new_slots
     group = patch_fields(target, {3: (0, lower), 4: (2, b''.join(map(vi, slots))), 501: (0, 1 if lower < upper else None), 502: (0, upper)})
     payload = replace_message(groups, 1, target, group)
     return set_section(data, 11, replace_message(level, 6, groups, payload)), {

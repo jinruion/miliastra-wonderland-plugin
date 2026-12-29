@@ -88,6 +88,7 @@ COMPONENT_TESTS = "test_components test_compositions test_game_build test_interf
 MCP_CAPABILITIES = "test_mcp_native_workflow.NativeWorkflowTests.test_tool_metadata_and_compact_capabilities"
 NPM_PREVIEW = "test_release.ReleaseTests.test_npm_preview_uses_only_committed_files_and_discards_output"
 SAMPLES = {
+    "samples/worked-examples/*": "test_worked_examples test_task_search",
     "samples/screen-button/*": "test_playtest",
     "samples/creator-demos/moon/*": (
         "test_mcp_native_workflow.NativeWorkflowTests.test_moon_chess_pointer_uses_the_delivered_lua "
@@ -130,6 +131,32 @@ SUITES = {
     "test_play_page test_game_build test_interfaces": ("miliastra/client/regressions.py",),
     "test_client_types test_chinese_lookup": ("miliastra/client/luals.py", "miliastra/client/check.py"),
     "test_chinese_lookup": ("knowledge*", "platform-sources.json", "capabilit*"),
+    "test_platform_maintenance": (
+        "platform_maintenance.py", "official-guide-digests.json", "platform-sources.json", "editor_comparison.py",
+        "check_editor_samples.py", "check_*_sources.py", "knowledge*.py", "node-review.json", "native-nodes.json",
+    ),
+    "test_resource_evidence test_platform_maintenance": (
+        "resource-evidence.json", "resource_catalogue.py", "check_resource_sources.py",
+        "check_editor_samples.py", "scene-model-candidates.json", "media-resource-observations.json",
+    ),
+    "test_player_layout": (
+        "game_build.py", "game_changes.py", "game_systems.py", "level_authoring.py", "platform_schema.py",
+        "miliastra/native/gameplay.py", "miliastra/native/level_rules.py", "miliastra/native/readback.py",
+        "check_editor_samples.py",
+    ),
+    "test_dynamic_nodes": (
+        "miliastra/native/dynamic_nodes.py", "miliastra/native/graph*.py", "miliastra/native/variables.py",
+        "node_table.py", "node_build.py", "graph_language.py", "graph_variables.py", "graph_validation.py",
+    ),
+    "test_node_review": (
+        "node-review.json", "prepare_node_review.py", "node_contracts.py", "node_table.py",
+        "native-nodes.json", "graph_language.py", "check_contract_sources.py", "node_build.py",
+    ),
+    "test_preflight_advice": (
+        "preflight_advice.py", "project_diagnosis.py", "graph_validation.py", "platform_profiles.py",
+        "resource_catalogue.py", "miliastra/native/lint.py", "miliastra/native/core.py",
+    ),
+    "test_task_search": ("task_search.py", "platform_profiles.py", "platform-sources.json"),
     "test_platform_consistency": (
         "platform*.py", "platform-sources.json", "knowledge*", "capabilit*", "node_contracts.py",
         "node-contracts.json", "native-nodes.json", "resource_catalogue.py", "qianxing.py",

@@ -161,4 +161,4 @@ python scripts/qianxing.py capabilities --platform 7.2 --mode classic --evidence
 
 反例：players 改为 17、characters 改为 3000、成员 type 改为 player_credential、initializes_on_enter 改为 false，均不通过。
 
-7.3 新增的节点（玩家昵称、好友存档凭证、镜像存档、物件模型参数等）可以查询、编译和审计。请求向玩家发送通知、玩家通知获取时、镜像存档获取时三个节点的端口取决于通知或存档的结构，目前只能读取和审计。Graph Code 只认当前名称，写了改名前的旧名时，报错会列出相近的现名。
+7.3 新增的节点（玩家昵称、好友存档凭证、镜像存档、物件模型参数等）可以查询、编译和审计。镜像存档获取时可按已启用的镜像模板生成。请求向玩家发送通知、玩家通知获取时分别要求同一关卡有同类型、同结构体的可用绑定，见[动态端口](../gil/dynamic-nodes.md)。Graph Code 只认当前名称，写了改名前的旧名时，报错会列出相近的现名。

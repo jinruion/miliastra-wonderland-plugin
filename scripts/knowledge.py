@@ -422,10 +422,21 @@ def main(argv=None):
     q.add_argument('--version', help='要制作的关卡面向的平台版本')
     sub.add_parser('sources')
     sub.add_parser('snapshot')
+    sub.add_parser('coverage', help='显示当前版本核对覆盖率和待核实项')
+    inspector = sub.add_parser('inspect-editor', help='只读比对本地 Windows 7.3 GIL 的构建与结构')
+    inspector.add_argument('gil', type=Path)
     diff = sub.add_parser('diff')
     diff.add_argument('before')
     diff.add_argument('after')
     a = p.parse_args(argv)
+    if a.operation == 'coverage':
+        from platform_maintenance import report
+        print(json.dumps(report(), ensure_ascii=False, indent=2))
+        return 0
+    if a.operation == 'inspect-editor':
+        from editor_comparison import compare_editor
+        print(json.dumps(compare_editor(a.gil.read_bytes()), ensure_ascii=False, indent=2))
+        return 0
     result = (
         api(a.symbol, version=a.version)
         if a.operation == 'api'

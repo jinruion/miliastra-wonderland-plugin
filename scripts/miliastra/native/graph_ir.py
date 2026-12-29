@@ -11,7 +11,8 @@ from level_authoring import integer, msg
 from level_inventory import fields, vals
 from miliastra.native import client_nodes as client
 from miliastra.native.core import get, put, ref, slot
-from node_table import CLIENT_TYPES, SERVER_TYPES, choice, fill, nodes, options, plain, specialisations, split_types
+from node_table import (CLIENT_TYPES, PAYLOAD_PORTS, SERVER_TYPES, choice, fill, nodes, options, plain,
+                        specialisations, split_types)
 
 SERVER, SHELL, DECLARED = 20000, 22000, 22001
 LIST, STRUCT, MAP, VARIANT = 10002, 10001, 10003, 10000
@@ -375,6 +376,8 @@ def kernel_of(graph, ident, side, index):
 
 def server_kernel(row, types):
     """The fixed kernel of the chosen types, or None when a structure has none of its own."""
+    if row['id'] in PAYLOAD_PORTS:
+        return None
     if not row.get('kernels'):
         return row.get('kernel', row['id'])
     if any(struct_of(found) or found in ('Struct', 'L<Struct>') for found in types.values()):
@@ -397,11 +400,14 @@ def server_pins(node, graph):
                 raise ValueError(f"节点「{row['zh']}」的「{entry[0]}」还没有确定类型。")
             constant = given if isinstance(given, Constant) else None
             body = msg(1, signature(kind, index)) + msg(2, signature(kind, options(entry).get('kernel', index)))
-            if generic:
+            if generic and 'witness' in row:
+                body = row['witness']['binding']
+            elif generic:
                 body += msg(3, server_variant(row, token, types, server_value(found, constant)))
             elif constant is not None:
                 body += msg(3, server_value(found, constant))
-            body += integer(4, SERVER_TYPES[plain(base(found))])
+            if not (generic and 'witness' in row):
+                body += integer(4, SERVER_TYPES[plain(base(found))])
             if isinstance(given, Link):
                 body += link_message(given.node, 4, given.output, kernel_of(graph, given.node, 'out', given.output))
             result.append(((kind, index), body))
@@ -537,5 +543,6 @@ def node_body(node, graph):
         return client_node(node, graph)
     locator = lambda number: integer(1, 10001) + integer(2, SERVER) + integer(3, SHELL) + integer(5, number)
     kernel = server_kernel(node.row, node.types)
-    return (msg(2, locator(node.row['id'])) + (msg(3, locator(kernel)) if kernel is not None else b'')
-            + b''.join(msg(4, body) for _, body in server_pins(node, graph)))
+    locators = (node.row['witness']['locators'] if 'witness' in node.row else
+                msg(2, locator(node.row['id'])) + (msg(3, locator(kernel)) if kernel is not None else b''))
+    return locators + b''.join(msg(4, body) for _, body in server_pins(node, graph))

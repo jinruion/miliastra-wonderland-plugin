@@ -1,0 +1,28 @@
+{
+  "schema": "miliastra-game/v1",
+  "name": "双岸集结",
+  "players": {
+    "count": {"min": 2, "max": 16},
+    "teams": [
+      {"name": "东岸", "players": [1, 3, 5, 7, 9, 11, 13, 15]},
+      {"name": "西岸", "players": [2, 4, 6, 8, 10, 12, 14, 16]}
+    ],
+    "shared_spawns": true,
+    "spawns": [
+      {"name": "东岸入口", "position_m": [8, 0.1, 0], "rotation_deg": [0, -90, 0]},
+      {"name": "西岸入口", "position_m": [-8, 0.1, 0], "rotation_deg": [0, 90, 0]}
+    ],
+    "respawns": [
+      {"name": "营地", "position_m": [0, 0.1, -5], "priority": 1, "initially_active": true},
+      {"name": "前哨", "position_m": [0, 0.1, 5], "priority": 2, "initially_active": false}
+    ],
+    "revive": {"lives": 3, "delay_seconds": 3, "health_percent": 100, "automatic": true}
+  },
+  "scene": {
+    "version": "7.3",
+    "objects": [
+      {"key": "east", "name": "东岸旗柱", "shape": "cube", "color": "#DB663C", "position_m": [9, 1.5, 2], "scale": [0.4, 3, 0.4]},
+      {"key": "west", "name": "西岸旗柱", "shape": "cube", "color": "#307DB7", "position_m": [-9, 1.5, 2], "scale": [0.4, 3, 0.4]}
+    ]
+  }
+}

@@ -322,7 +322,7 @@ def register_script(data,name,code,display_name=None,script_id=None):
  entry=integer(1,sid)+text(2,display_name or name[:-4])+text(3,name)+msg(5,code)
  # field2 is the observed script-folder marker, not a sequence counter.
  if len([f for f in entries if f[:2]==(2,0)])>1:raise ValueError('脚本文件夹标记重复，拒绝重写')
- payload=b''.join(raw for n,w,v,raw in entries)+msg(1,entry)
+ payload=msg(1,entry)+old if old==integer(2,1) else old+msg(1,entry)
  if not any(f[:2]==(2,0) for f in entries):payload+=integer(2,1)
  return set_section(data,50,payload),sid
 
@@ -363,7 +363,7 @@ def bind_script(data,control_guid,script_id):
 @lru_cache(maxsize=4)
 def _initial_level_fields(width, height, offsets, platform_version):
     # Keep the editor build in the cache key, even for identical maps.
-    sections = {n: encode(getattr(platform, name)) for n, name in platform.PLATFORM_SECTIONS.items()}
+    sections = {n: encode(rows) for n, rows in platform.initial_sections(platform_version).items()}
     origin = msg(1, flt(1, -547.5) + flt(2, -2.5) + flt(3, -547.5)) + msg(2)
     enabled = integer(2, 1)
     # The legacy map_size order is Z then X, starting at index 100. Cell (110, 110)
@@ -381,9 +381,11 @@ def _initial_level_fields(width, height, offsets, platform_version):
         25, 27, 29, 30, 31, 32, 33, 35, 36, 37, 38,
     )
     after = (43, 44, 45, 46, 48, 49, 50)
+    tail = integer(52, head[52]) + integer(53, head[53])
+    tail += b''.join(msg(n, sections[n]) for n in (54, 55) if n in sections)
     # 字段顺序照编辑器存档；字段 41 照官方教学关卡写 5，它不是经典/超限模式的标记。
     return (b''.join(msg(n, sections.get(n, b'')) for n in before) + integer(40, head[40]) + integer(41, 5)
-            + b''.join(msg(n, sections.get(n, b'')) for n in after), integer(52, head[52]) + integer(53, head[53]))
+            + b''.join(msg(n, sections.get(n, b'')) for n in after), tail)
 
 
 def check_editor_version(data):

@@ -19,6 +19,8 @@ python scripts/qianxing.py resources check uses.json --out resource-report.json
 ```text
 python scripts/qianxing.py resources search "界面音效 按钮点击" --type sound
 python scripts/qianxing.py resources search 10019173 --type effect
+python scripts/qianxing.py resources search 10001003 --type ui_effect
+python scripts/qianxing.py resources search 货币 --type icon
 python scripts/qianxing.py resources search 金币 --type image --version 7.3
 ```
 
@@ -27,6 +29,17 @@ python scripts/qianxing.py resources search 金币 --type image --version 7.3
 图鉴返回每批原始来源、固定提交、版本依据和本地目录摘要。模式未知写为 `null`，实机状态为 `not_checked`。这些观察仅供检索。项目要在制作中引用资源，仍需提供与目标版本、模式匹配的项目资源声明和来源。 [音效源](https://github.com/8itlab/genshin-miliastra-mcp/blob/70470757d6fcb319c5afec13b178c87f2d8d54b3/src/scene/media/sounds.json) · [特效源](https://github.com/8itlab/genshin-miliastra-mcp/blob/70470757d6fcb319c5afec13b178c87f2d8d54b3/src/scene/media/effects.json) · [7.2.0 采集证据](https://github.com/8itlab/genshin-miliastra-mcp/blob/70470757d6fcb319c5afec13b178c87f2d8d54b3/docs/evidence/7.2/secret-fx-capture.json)
 
 音效另合并 [miliastra-2d-lua-skill](https://github.com/HarukaTea/miliastra-2d-lua-skill) 的音效索引，共 1997 条，取自 2026-10-01 的游戏配置快照，按 7.1 计。与上面重复的条目保留编辑器观察，只附上它的 `description`。`description` 是 AI 听音频写的短描述，`description_basis` 为 `ai_generated_listening_note`，只作检索线索。界面图片取自同一项目的图片资产索引，共 1543 条（100001–112042），图标为 V7.1 版。`name` 是外观摘要，`usage` 给出界面角色、使用方式、能否染色（`tint`）、能否裁切（`crop`）、拉伸策略（`aspect`）和层级。两份索引原样随包，`evidence` 为 `third_party_index`，校验值见 [SOURCE.json](../../vendor/miliastra-2d-lua-skill/SOURCE.json)。
+
+### 7.3 交叉核对和适用范围
+
+[补充索引](../../scripts/resource-evidence.json) 只记录元数据，按资源类型分别检索。索引中的编号不能直接用于制作合同。
+
+| 类型 | 可核对的内容 | 仍需验证的内容 |
+| --- | --- | --- |
+| `sound` | [duduk233 的音效库](https://github.com/duduk233/miliastra-sfx-search/blob/6e7fe444891bb2d8fe605d655be527c9fc1ba52a/data/sound-v2.json) 在 [说明](https://github.com/duduk233/miliastra-sfx-search/blob/6e7fe444891bb2d8fe605d655be527c9fc1ba52a/README.md) 中标明 7.3。原有 1997 对编号和名称逐项一致，另有 51097–51146 共 50 个编号。查询返回的 `matched_identities_73` 含分页外的匹配项。 | 上游未声明许可，仅记录核对摘要、编号和动作类别。新增名称由本项目组合生成。旧记录的听感描述和时长沿用原版证据，`identity_evidence` 只适用于身份核对。 |
+| `icon` | [klee-windtrace 的三个 7.3 存档](https://github.com/klee-windtrace/miliastra-search/tree/21abb15f16f5462bb52e3eb7528efb7bbe00d94c/test/cases)（项目 0BSD）均可读出 8 个图标编号，用于按钮、单位状态、道具、货币、装备槽和扫描标签。结果含组件、字段、记录编号和样本摘要。 | 仅证明指定字段中出现该值。同号的通用图片和 `SetImage` 调用仍需单独校准。 |
+| `image` | 用 [HarukaTea 的图标索引](https://github.com/HarukaTea/miliastra-2d-lua-skill/blob/e91ff63d3bea163c175f858c6bb6395c2f39483d/assets/asset-index.jsonl.gz)（MIT）核对 1543 个编号，补充 `subject` 和布局建议 `layout_advice`。 | 来源仍为 7.1，其中 22 项标有 `review_required`。 |
+| `ui_effect` | [duduk233 的界面动效数据](https://github.com/duduk233/miliastra-beyond-simulator/blob/eb1cf19bbcaaae6a20fafa8bb6e274f9c3a9a5d8/studio/assets/ui-vfx-data.json)（GPL-3.0-only）含 159 个界面动效和 37 个全屏动效，可查像素尺寸、循环和标注时长。 | `ct-v1` 只标记上游目录修订，游戏版本未知。42 个编号与场景特效重叠。例如 10001003 在 `effect` 中是黄色反馈，在 `ui_effect` 中是草能量满值1。 |
 
 ## 使用合同
 
@@ -77,7 +90,11 @@ produce在生成前检查合同，failed或not_checked均不提交输出。成�
 
 随包[物件目录](../../vendor/genshin-miliastra-mcp-models/SOURCE.json) 汇合了多个来源，缺少每个模板的校准版本。2232 个可检索物件和白盒围墙配方均标记为 `unversioned_candidate`，`source_version` 为 `null`。`candidate_for_version` 只标明检索目标。项目提供的原生模型目录必须与目标版本匹配。
 
-在 [miliastra-search 的三份 7.3.0 存档](https://github.com/klee-windtrace/miliastra-search/tree/21abb15f16f5462bb52e3eb7528efb7bbe00d94c/test/cases) 中核对了静态模板编号 20001028、20001942、20002270。查询 7.3 时，`template_id_evidence` 单独列出这三项的记录编号和样本摘要。核对范围限于编号，尺寸、模式和游戏内效果仍待确认。
+在 [miliastra-search 的三份 7.3.0 存档](https://github.com/klee-windtrace/miliastra-search/tree/21abb15f16f5462bb52e3eb7528efb7bbe00d94c/test/cases) 中核对了静态模板编号 20001028、20001942、20002270。查询 7.3 时，`template_id_evidence` 单独列出这三项的记录编号和样本摘要。三个实例的碰撞开关均开启，见 `collision.instance_observation`。模板默认值、碰撞形状和攀爬属性仍未知。可用 [样本检查脚本](../../scripts/check_editor_samples.py) 复核编号、碰撞开关和组件图标。
+
+[FurinaWai77 的包围盒数据](https://github.com/FurinaWai77/miliastra-crazyworld-3d-modeling/blob/98f0f7709376951dde9bfc4ba67ee86de717d7b6/data/measured_bounds_seed.json)（GPL-3.0）中 185 项与目录的模板编号一致，按 Y 轴向上显示 `bounds`。其中 168 项可计算包围盒尺寸与目录值的差 `delta_from_catalogue_m`，16 项有至少一轴相差超过 1 毫米。来源版本未知，保留两组值供排查，不能据此指定碰撞形状或自动启用 `size_m`。
+
+7.3 的 `attachment_rules` 附上资料页、行号和正文摘要。[实体](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhrutdio6904) 默认挂接点为中心原点，[额外挂接点](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhmshmimtegs) 按固定偏移设置，各模型专属挂点仍未知。[特效播放组件](https://act.mihoyo.com/ys/ugc/tutorial/detail/mh4ppo02m1o8) 的偏移和旋转相对选中的挂接点计算。
 
 `dimensions_evidence` 为 `sample_bound_measurement_record` 时，尺寸记录的摘要、模板 ID、尺寸、原生样本摘要、版本和模式相符，记录附有测量方法。只有这种来源可用于 `size_m`。只核对了模板 ID 和尺寸的旧记录为 `matching_measurement_record_only`，仍可供查阅。工具核对的是记录关联，测量方法与编辑器和游戏内的尺寸应按项目另行验证。 [静态场景](../editor/native-scene.md#查找模型并搭建静态场景)
 

@@ -2,6 +2,24 @@
 
 维护对象包括平台资料索引、插件自有规则说明、Lua API 符号与已有样本支持的格式。先确认版本、模式及证据类型。资料版本未知时保留空值。 [来源判断](../../references/platform/knowledge-reliability.md)
 
+## 每周和发版前的核对
+
+`python -B scripts/qianxing.py knowledge coverage` 离线列出资料、Lua、节点、存档样本的覆盖范围和待核实编号。节点分母为原生底表中的全部类型，包括没有开放给 Graph Code 的类型。完整匹配只说明文档中的值端口与底表相符。
+
+```text
+python -B scripts/platform_maintenance.py --online --out platform-review.json
+python -B scripts/platform_maintenance.py --archives ARCHIVE_DIR
+python -B scripts/qianxing.py knowledge inspect-editor EXAMPLE.gil
+```
+
+第一条命令在临时目录重验下文的三个资料快照、上游节点表和六份固定存档。随后独立比对[奇匠学院目录](https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/catalog.json)、正文和章节索引、[资料镜像](https://github.com/duduk233/Miliastra-knowledge)及 [miliastra-search](https://github.com/klee-windtrace/miliastra-search)。每周及构建发版候选包的全量 CI 执行同一命令，保留 `platform-review` 报告 14 天。普通 PR 只跑命中的离线用例。
+
+- 官网按文档 ID 对照标题、更新时间和正文、标题层级的摘要。镜像按固定版本与最新提交比较文档及 Lua 方法、属性、回调和枚举。两者独立报告。如果只有官网更新，先查对应原文，等镜像同步后再核实具体签名。节点上游按节点、枚举和内核编号比较。模型尺寸、界面图标、音效和界面特效各自比对公开索引的 Git 文件摘要，变化项需要复查适用范围。报告仅列出变化，不会自动改写基线。
+- `impact` 给出建议复跑的模块，`pending` 保留待查的文档链接、节点类型及样本缺口。新资料触发复核提醒。固定证据失配、下载失败或无法识别的格式会让检查失败，避免把未能检查显示为没有变化。
+- 经人工核对后，使用 `platform_maintenance.official_index(catalog, textMap, headingsMap)` 重算 `official-guide-digests.json` 的 `documents`。三个参数是官网同目录下的 JSON 内容。资料原文、上游存档和本地测试报告不随包。
+- 第二条命令离线重放固定输入。目录中需有下文三个 ZIP、miliastra-search 的 `data/nodes.json` 另存为 `nodes.json`，以及相同目录层级的 `test/cases/`。
+- 第三条命令只读指定的 Windows 7.3 存档，列出区域、构建号、席位、结构差异和可复用通知绑定数量。不会上传、保存或替换基线。项目自定义场景也会产生差异，构建号一致无法证明文件由编辑器保存。国服样本和实机导入仍待单独验证。
+
 ## 更新资料并核对影响
 
 1. 从仓库根运行 `python -B scripts/qianxing.py knowledge snapshot`，将 JSON 输出保存为开发记录。核对官方出处和原文校验值。授权待核的原文保留在发布目录外。

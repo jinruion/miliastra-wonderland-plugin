@@ -10,7 +10,7 @@ from level_authoring import flt,integer,msg,set_section,text
 from level_inventory import calibrated_container,container,fields,unique,vals
 from miliastra.native.core import get,replace_message
 
-TYPES={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,17,20,21,22,23,24,25,26,27}
+TYPES={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,17,20,21,22,23,24,25,26,27,31}
 
 
 def read(root):
@@ -180,6 +180,9 @@ def audit_default_types(value,context,issues,unknown,expected=None):
         issues.append({**context,'error':'custom variable default type mismatch'})
     payload=get(value,10+typ)if typ in TYPES else None
     if typ in TYPES and payload is None:issues.append({**context,'error':'custom variable value carrier absent','type_id':typ})
+    # OSRELWin7.3.0 save_mirror.gil contains this placeholder on both templates and instances.
+    if typ == 31 and payload is not None and payload != msg(1, bytes(10)):
+        unknown.append({**context, 'error': 'custom credential list payload unresolved'})
     children=[]
     if typ in(25,26):children=[(child,[10+typ,1,i])for i,child in enumerate(vals(fields(payload or b''),1))]
     elif typ==27:

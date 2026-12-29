@@ -191,8 +191,12 @@ def search(version, query, limit=20, *, source_root=None):
                                      record['title'], record['id']))
     if not matches:
         matches = _chinese_matches(records, folded, version)
+    from task_search import related
+    tasks, matches = related(folded, records, matches, limit, version)
     result = {'schema': 2, 'version': version, 'query': query, 'matches': len(matches),
               'documents': matches[:limit]}
+    if tasks:
+        result['tasks'] = tasks
     if not matches:
         result['retry_hint'] = '当前版本的离线资料未找到匹配项。请用短关键词、平台术语或正式名称重查，也可查看奇匠学院。'
     return result
@@ -336,12 +340,12 @@ def check(spec):
             # The 7.1 prose and matrix disagree for point/rotation pairs.
             # Keep that conflict visible instead of choosing the permissive row.
             for i,a in enumerate(active):
-                for b in active[i+1:]:
+                for j,b in enumerate(active[i+1:],i+1):
                     reason=mover_conflicts.get('/'.join(sorted((a,b))))
                     if reason:
-                        checks.append({'object':obj['id'],'rule':'movers.compatibility','status':'not_checked','detail':{'types':[a,b],'reason':reason}});continue
+                        checks.append({'object':obj['id'],'rule':'movers.compatibility','status':'not_checked','detail':{'types':[a,b],'indices':[i,j],'reason':reason}});continue
                     compatible='linear'in(a,b)or set((a,b))=={'path','point'}
-                    result(obj,'movers.compatibility',compatible,{'types':[a,b]})
+                    result(obj,'movers.compatibility',compatible,{'types':[a,b], **({} if compatible else {'indices':[i,j]})})
             if len(active)<2:result(obj,'movers.compatibility',True,{'types':active})
         elif kind=='timer':
             entity=obj['entity'];sequence=obj['sequence']
@@ -397,6 +401,8 @@ def check(spec):
             selectors.add(selector);logical=objects_by_id[ident]['entity']
             if logical in entities and entities[logical]!=binding['entity']:raise ValueError('Logical timer entity has conflicting native bindings')
             entities[logical]=binding['entity']
+    from preflight_advice import platform_advice
+    platform_advice(checks)
     status='failed'if any(r['status']=='failed'for r in checks)else'not_checked'if not checks or any(r['status']=='not_checked'for r in checks)else'passed'
     return {'schema':2,'status':status,'scope':'declared_configuration','artifact_verified':False,'profile':context,
             'configuration_sha256':sha(canonical(spec).encode()),'checks':checks,'sources':sources,

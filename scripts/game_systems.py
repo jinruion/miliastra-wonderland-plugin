@@ -244,7 +244,6 @@ class Systems:
                     self.starts.append((team['players'], spot['position_m'], spot.get('rotation_deg', [0, 0, 0])))
             if TEAM not in {v.get('name') for v in players.get('variables', []) if isinstance(v, dict)}:
                 self.before.append({'op': 'add_native_variables', 'template_id': PLAYER, 'variables': [{'name': TEAM, 'type': 'integer', 'default': 0}]})
-            self.before.append({'op': 'set_native_teams', 'teams': [{k: t[k] for k in ('name', 'players')} for t in teams]})
         for n, item in enumerate(listed(players['skills'], 'players.skills', 4) if 'skills' in players else (), 1):
             row = {'skill': item} if isinstance(item, str) else keys(item, ('skill', 'slot'), ('skill',), f'players.skills[{n}]')
             slot = whole(row.get('slot', n), f'players.skills[{n}].slot', 1, 4)
@@ -255,10 +254,18 @@ class Systems:
             self.slots.append((row['skill'], SLOTS[slot - 1]))
 
     def level(self, spec: dict[str, Any]) -> None:
-        keys(spec, ('variables', 'ranking', 'settle_by', 'start_hour', 'minutes_per_second'), (), 'level')
+        keys(spec, ('variables', 'ranking', 'settle_by', 'start_hour', 'minutes_per_second', 'factions'), (), 'level')
         changes = {k: spec[k] for k in ('start_hour', 'minutes_per_second', 'settle_by', 'ranking') if k in spec}
-        if 'teams' in self.game.get('players', {}):
+        players = self.game.get('players', {})
+        changes.update({k: players[k] for k in ('spawns', 'shared_spawns', 'respawns') if k in players})
+        teams = {}
+        if 'teams' in players:
+            teams['teams'] = [{k: t[k] for k in ('name', 'players')} for t in players['teams']]
             changes.setdefault('settle_by', 'team')
+        if 'factions' in spec:
+            teams['factions'] = spec['factions']
+        if teams:
+            self.before.append({'op': 'set_native_teams', **teams})
         if changes:
             self.before.append({'op': 'set_level_settings', **changes})
 

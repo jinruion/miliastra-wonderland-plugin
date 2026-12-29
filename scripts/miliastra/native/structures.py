@@ -105,6 +105,7 @@ def audit_value(value,context,known,issues,unknown,expected=None,declared=None,r
 
 
 def audit_references(model,references=None,*,type_at=audited_port_type):
+    from miliastra.native.dynamic_nodes import audit_bindings
     known={get(get(s,1,default=b''),1,0)for s in model['structs']}
     issues=[];unknown=[]
     if None in known:issues.append({'error':'structure ID absent'})
@@ -162,6 +163,7 @@ def audit_references(model,references=None,*,type_at=audited_port_type):
             primary_id=get(get(get(primary,4,default=b''),104,default=b''),2,0)
             if primary_id!=sid:issues.append({'definition':ident,'error':'structure helper identity mismatch','structures':[sid,primary_id]})
     for g in model['graphs']+model['composite_graphs']:
+        audit_bindings(model, g, issues, unknown, references)
         for ident,n in g['nodes'].items():
             context={'graph':g['id'],'graph_kind':g['kind'],'node':ident}
             for registration in vals(fields(n),10):

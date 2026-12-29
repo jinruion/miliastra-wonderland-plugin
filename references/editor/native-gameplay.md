@@ -27,7 +27,8 @@
 | `native_leaderboard`、`native_achievement`、`native_score_group` | 新建排行榜、成就或段位计分组，写法见[排行榜、成就和段位](../workflows/game-systems.md#排行榜成就和段位)。返回节点图要用的序号。 | 25 |
 | `native_scan_tag` | 新建扫描标签：`range_m`、`icon_id`、`view` 和三种状态的 `effects`。元件用 `native_components` 的 `scan_tags` 引用。 | 6、15 |
 | `set_native_faction_relations` | `faction_id`、`hostile_to` 设置一个已有阵营对其它阵营的关系。 | 11 |
-| `set_native_teams`、`set_level_settings` | 按玩家序号分队；设置开局时间、时间流速、结算方式和排名。 | 11 |
+| `set_native_teams` | 按参赛席位分队。7.3 可另用 `factions` 提供额外阵营名，含内置阵营在内最多 30 个。 | 11 |
+| `set_level_settings` | 设置开局时间、时间流速、结算、排名和出生复苏点。 | 11，配置初始激活的复苏点还需 4、5 |
 
 角色模板上的「实体创建时」可用「添加角色技能」将已登记的技能配置 ID 放入 `技能1-E` 等槽位。技能图调用「通知服务器节点图」，角色模板上的「技能节点调用时」接收参数。攻击者须配置同名能力单元。对已有受击盒和生命配置的目标发起攻击后，在目标图的「受到攻击时」更新可见性或状态。已有 Graph Code 的布尔和整数筛选类别仍可通过构建描述中的 `category` 选择。 [职业](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhodlcrpht3q) · [角色技能](https://act.mihoyo.com/ys/ugc/tutorial/detail/mho81frl33im) · [服务端执行节点](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhw66orrrfkm)
 
@@ -52,7 +53,9 @@
 
 ## 多人推进与存档
 
-`set_native_player_group` 按 `group_id` 配置 `min_players`、`max_players`，范围须落在己方已保存的玩家槽内。`add_respawn_points` 用 `player_template_id` 和带 `point_id`、`name` 的 `points` 配置复苏点。可设 `initially_active`，或在踩到检查点后使用「激活复苏点」。写入范围分别为字段 11 以及字段 4、11。
+`set_native_player_group` 按 `group_id` 配置 `min_players`、`max_players`，范围须落在存档已有席位内。7.3 最多 16 人。调整单组席位数量会同步玩家模板、已放置玩家和默认玩家阵营，需要允许字段 4、5、11。已有多个分组时保留各组原来的席位编号。
+
+`add_respawn_points` 用 `player_template_id` 和带 `point_id`、`name` 的 `points` 追加复苏点。可设非负整数 `priority` 和 `initially_active`，或在踩到检查点后使用「激活复苏点」。新建 7.3 关卡的 `set_level_settings` 接受 `spawns`、`shared_spawns` 和 `respawns`，字段写法见[玩家和对局](../workflows/game-systems.md#玩家和对局)。复苏点初始激活同步到玩家模板和实例，需要允许字段 4、5、11。已有复苏点请追加，避免覆盖原来的关联。
 
 `set_native_revive` 用 `player_template_id` 选择已有复苏设置，可改 `lives`、整数 `delay_seconds`、`automatic`、`show_screen`、`health_percent` 和 `fall_loss_percent`。所选字段写到玩家模板所在字段 4。角色的复苏、倒下和异常掉落事件可继续由业务图处理。
 

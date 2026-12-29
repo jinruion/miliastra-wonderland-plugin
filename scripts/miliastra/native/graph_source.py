@@ -13,7 +13,7 @@ from miliastra.native.graph_sugar import LOOKUPS, plain_calls
 from miliastra.native.graph_text import (BRANCH, BREAKS, WAYS, OPERATORS, RANGES, RETURNS, SWITCH, WALKS, automatic, flow_node, visible)
 from miliastra.native.graph_types import Typed, generic_names, infer, literal_type, stored_value
 from miliastra.native.graph_words import (COMPOSITE, KINDS, LISTEN, MODIFY, PACK, SEND, SEND_SCRIPT, SIGNALS, UNPACK)
-from node_table import enum_values, fill, nodes, option_number, options, plain
+from node_table import PAYLOAD_PORTS, RECEIVE_MIRROR, enum_values, fill, nodes, option_number, options, plain
 
 CATEGORIES = {'server': 20000, 'filter': 20001, 'skill': 20002, 'creation_skill': 20002, 'creation_decision': 20007,
               'creation_status': 20007}
@@ -1199,6 +1199,9 @@ class Reader:
                         raise SourceError(f"「{node.row['zh']}」的「{name}」：{exc}", line=line) from exc
             missing = [name for name in generic_names(node.row) if name not in node.types and not self.left_open(node, name)] if not node.declared else []
             if missing:
+                if node.row['id'] in PAYLOAD_PORTS:
+                    annotation = '玩家凭证-结构体:名称字典' if node.row['id'] == RECEIVE_MIRROR else '对应的普通结构体或结构体列表'
+                    raise SourceError(f"「{node.row['zh']}」需要指定{annotation}。", line=line)
                 raise SourceError(f"「{node.row['zh']}」的类型没法确定，请给变量加上类型标注，或者写明 类型=\"整数\"。", line=line)
             if node.declared:
                 if self.words.declaration_kind(node.row['id']) == MODIFY:
@@ -1219,9 +1222,11 @@ class Reader:
 
     def check_link(self, node, index, value, token, line):
         found = self.pin_type(value)
-        if found is None or plain(base(found)) == plain(base(token)):
-            return
         source = self.graph[value.node]
+        exact = (PAYLOAD_PORTS.get(node.row['id']) == (3, index) or
+                 PAYLOAD_PORTS.get(source.row['id']) == (4, value.output))
+        if found is None or (found == token if exact else plain(base(found)) == plain(base(token))):
+            return
         self.mismatches[node.id, index] = (f"「{source.row['zh']}」给出的是{self.words.type_text(found)}，"
                           f"「{node.row['zh']}」的「{self.words.ports(node.row['id'])['in'][index]}」要{self.words.type_text(token)}。", line)
 

@@ -67,6 +67,16 @@ jobs:
         run: python -B .github/ci_plan.py
       - run: python -B scripts/check_repository.py
       - run: python -B -m unittest discover -s .github -bv
+      - name: Verify platform evidence and check for upstream changes
+        if: steps.plan.outputs.tests == 'all'
+        run: python -B scripts/platform_maintenance.py --online --out "$RUNNER_TEMP/platform-review.json"
+      - name: Save platform review
+        if: always() && steps.plan.outputs.tests == 'all'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: platform-review
+          path: ${{ runner.temp }}/platform-review.json
+          retention-days: 14
       - name: Check whether packages may be uploaded
         id: distribution
         if: steps.plan.outputs.packages == 'true'

@@ -28,6 +28,19 @@ class WorkflowPolicy(unittest.TestCase):
                 tests, _ = ci_plan.plan("pull_request", ["scripts/" + name])
                 self.assertIn("test_platform_consistency", tests.split())
 
+    def test_platform_review_runs_only_for_full_checks(self):
+        ci = (ci_plan.ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIn("if: steps.plan.outputs.tests == 'all'\n        run: python -B scripts/platform_maintenance.py --online", ci)
+        self.assertIn("name: platform-review", ci)
+        for event, changes in (("schedule", {}), ("push", {"version_changed": True}), ("workflow_dispatch", {})):
+            self.assertEqual(ci_plan.plan(event, [], **changes)[0], "all")
+        for path, module in (("scripts/official-guide-digests.json", "test_platform_maintenance"),
+                             ("scripts/node-review.json", "test_node_review"),
+                             ("scripts/miliastra/native/dynamic_nodes.py", "test_dynamic_nodes"),
+                             ("samples/worked-examples/multiplayer/game.json", "test_worked_examples")):
+            selected, _ = ci_plan.plan("pull_request", [path])
+            self.assertIn(module, selected.split())
+
     def test_preview_is_independent_and_uses_the_triggering_run(self):
         folder = ci_plan.ROOT / ".github/workflows"
         ci = (folder / "ci.yml").read_text(encoding="utf-8")
@@ -175,7 +188,7 @@ class CiPlan(unittest.TestCase):
         self.assertEqual(ci_plan.plan("pull_request", paths), ("test_components test_game_build test_interfaces test_play_page", False))
         cases = {
             "scripts/validation_evidence.py": {"test_mcp_native_workflow", "test_release_behaviors"},
-            "scripts/level_authoring.py": {"test_game_existing", "test_release_behaviors", "test_scene_target", "test_scene_terrain"},
+            "scripts/level_authoring.py": {"test_player_layout", "test_game_existing", "test_release_behaviors", "test_scene_target", "test_scene_terrain"},
             "scripts/miliastra/native/lod_depth.mjs": {"test_scene_lod", "test_scene_district", "test_region_switch",
                                                       "test_native_entity_transform", "test_native_lint",
                                                       "test_creator_journeys", "test_game_versions", "test_game_existing"},

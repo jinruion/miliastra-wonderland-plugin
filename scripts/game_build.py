@@ -283,7 +283,13 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
 
     # Players: variables live on the player template; logic mounted there runs once per player.
     players = game.get('players', {})
-    schema(players, ('variables', 'logic', 'timer', 'count', 'class', 'revive', 'teams', 'skills'), (), 'players')
+    schema(players, ('variables', 'logic', 'timer', 'count', 'class', 'revive', 'teams', 'skills',
+                     'spawns', 'shared_spawns', 'respawns'), (), 'players')
+    if 'spawns' in players and ('spawn' in game or 'spawn' in scene):
+        raise ValueError('players.spawns 与单个 spawn 只能选一种')
+    extra_factions = isinstance(game.get('level'), dict) and 'factions' in game['level']
+    if version != '7.3' and (extra_factions or players.keys() & {'spawns', 'respawns', 'shared_spawns'}):
+        raise ValueError('新增阵营及多点出生、复苏生成需要 7.3')
     variables = players.get('variables', [])
     if variables:
         for item in variables:
@@ -336,7 +342,7 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
     if 'creatures' in game:
         systems.enemies(game['creatures'], element_keys)
     systems.players(players)
-    if level_spec or 'teams' in players:
+    if level_spec or players.keys() & {'teams', 'spawns', 'shared_spawns', 'respawns'}:
         systems.level(level_spec)
     creature_keys = set(systems.creatures)
     parts: list[dict[str, Any]] = []

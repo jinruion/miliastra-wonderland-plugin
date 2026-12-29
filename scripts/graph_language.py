@@ -2,7 +2,7 @@
 from functools import lru_cache
 import re
 
-from node_table import TABLE, enum_values, nodes, options
+from node_table import PAYLOAD_PORTS, RECEIVE_MIRROR, SEND_NOTIFICATION, TABLE, enum_values, nodes, options
 
 TYPES = {
     'Ety': '实体', 'Gid': 'GUID', 'Int': '整数', 'Bol': '布尔值', 'Flt': '浮点数', 'Str': '字符串', 'Vec': '三维向量',
@@ -16,7 +16,7 @@ RETURNS = {200000, 200122}      # Graph Code writes these as `return`.
 # Signals and structures take their further ports from a declaration, which the code names here.
 DECLARED = {300000: '信号名', 300001: '信号名', 300002: '结构体名', 300003: '结构体名', 300004: '结构体名'}
 # Written by the name of a signal or structure, or not writable yet because no sample shows what they are bound to.
-UNLISTED = {300005, 200124, 200160, 200161, 833, 4553, 4556, 4560}
+UNLISTED = {300005, 200124, 200160, 200161, 833}
 
 
 def identifier(text):
@@ -107,6 +107,8 @@ def ports(row, side):
         shown = [(name, index) for index, name in names.items()]
     for name, index in shown:
         token = row[side][index][1]
+        if PAYLOAD_PORTS.get(row['id']) == (3 if side == 'in' else 4, index):
+            token = token.replace('R<T>', 'Struct').replace('R<K>', 'Cred').replace('R<V>', 'Struct')
         choosing = token == 'R<T>' and row.get('choices', {}).get('T', [''])[0].startswith('E<')
         listed.append((name, '枚举' if choosing else type_text(token)))
         if 'E<' in token and enum_values(token[2:-1] if token.startswith('L<') else token):
@@ -135,6 +137,13 @@ def library():
             entry.update({f'{key}_{name}': found for name, found in (('enum_options', enums), ('types', types)) if found})
         if ident in DECLARED:
             entry['inputs'].insert(len(flow_names(row, 'in')), (DECLARED[ident], '字符串'))
+        if ident in PAYLOAD_PORTS:
+            if ident == RECEIVE_MIRROR:
+                note = '镜像存档字典标注为“玩家凭证-结构体:名称字典”，使用当前启用的镜像存档结构体。'
+            else:
+                annotation = '结构体:名称' if ident == SEND_NOTIFICATION else '结构体列表:名称'
+                note = f'通知内容使用“{annotation}”。生成需要当前关卡中已绑定同一普通结构体的同类节点样本。'
+            entry['description'] += '\n' + note
         if fill_ins(row):
             entry['input_defaults'] = fill_ins(row)
         result.append(entry)

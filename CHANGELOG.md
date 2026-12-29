@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+- 7.3 超限关卡可配置 16 人、30 个阵营及各 30 个出生点和复苏点。默认仍为 8 人。[多人设置](references/workflows/game-systems.md#玩家和对局)
+- 节点查询显示 832 种节点与资料的核对结果。可使用启用的镜像存档模板编译事件，玩家通知须复用同一关卡已有的结构体绑定。[动态端口](references/gil/dynamic-nodes.md)
+- [资源目录](references/platform/resource-catalogue.md) 可对照模型测量尺寸与目录值，核实 7.3 音效编号，区分界面特效与场景特效。
+- 搜索电梯等玩法可联查规则与[可运行示例](samples/worked-examples/README.md)。预检会对接线、资源引用、运动器和容量问题给出修改建议。[资料核对](docs/contributing/platform-maintenance.md)
+
 - 平台文档、Lua、节点和资源默认查 7.3。补齐 182 篇离线说明，按 7.3 资料核对旧条目、角色编号和节点容量。指定旧版仍可回查，旧资源注明实际来源。[版本与依据](references/platform/platform-profiles.md)
 - 新建关卡默认使用 7.3 国际服 Windows 样本的版本字段，续改已有存档保留原字段。[核对范围](references/gil/native-authoring.md)
 

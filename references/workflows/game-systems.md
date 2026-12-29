@@ -113,12 +113,16 @@
 
 | 字段 | 内容 |
 | --- | --- |
-| `players.count` | `{"min": 2, "max": 8}`，开局人数。 |
+| `players.count` | `{"min": 2, "max": 16}`，参赛人数。7.3 新关卡预留 16 个席位，默认允许 1 至 8 人。7.2 最多 8 人，旧档不会自动扩容。 |
+| `players.spawns` | 7.3 新关卡可写 1 至 30 个出生点，如 `[{"name":"入口","position_m":[0,0,3]}]`。可加 `rotation_deg`。和顶层或场景中的单个 `spawn` 二选一。 |
+| `players.shared_spawns` | 默认允许共享出生点。设置为 `false` 时，独立出生点数量至少要达到参赛人数上限。读回后增加人数也会检查，重复引用同一个预设点只算一次。 |
+| `players.respawns` | 7.3 新关卡可写 1 至 30 个复苏点，如 `[{"name":"营地","position_m":[0,0,5],"priority":1,"initially_active":true}]`。优先级默认 0，数值越大越优先。默认未激活。 |
 | `players.class` | 生命 `health`、攻击 `attack`、防御 `defence`、体力 `stamina`，以及 `jump`、`sprint`、`climb`、`glide` 是否允许。`camera` 是开局用的[镜头](#镜头)。 |
 | `players.revive` | 复苏：等待秒数 `delay_seconds`、次数 `lives`、恢复比例 `health_percent`、是否自动 `automatic` 等。 |
 | `players.teams` | `[{"name": "红队", "players": [1, 2], "spawn": {"position_m": [-15, 0, 0]}}]`。`players` 是玩家序号，不同队互为敌对，技能可以打到对方。`spawn` 是这一队的出生位置。 |
 | `players.skills` | 角色带的技能，按顺序放进四个技能槽，最多四个。要指定槽位写 `{"skill": "射箭", "slot": 2}`。 |
 | `level.variables` | 整局共用的变量，写法同 `players.variables`，名字不能相同。 |
+| `level.factions` | 7.3 的额外阵营名列表，如 `["守卫","商旅"]`。额外阵营无玩家，和其余阵营互为敌对，保留原有阵营间的关系。首个玩家队伍沿用默认玩家阵营。加上内置玩家、物件、造物阵营以及其余队伍，总数最多 30。 |
 | `level.ranking` | 结算排名 `high_first`（数值大的在前）、`low_first` 或 `none`。 |
 | `level.settle_by` | `player` 或 `team`，按个人或队伍结算。写了 `teams` 时默认 `team`。 |
 | `level.start_hour`、`level.minutes_per_second` | 开局几点，每秒过几分钟。 |

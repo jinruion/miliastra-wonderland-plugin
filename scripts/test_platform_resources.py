@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from authoring_io import sha
-from check_resource_sources import CHARACTER_TABLE, EDITOR_LIMITS, LIMIT_ROWS, verify_resources
+from check_resource_sources import CHARACTER_TABLE, EDITOR_LIMITS, LIMIT_ROWS, MODEL_GUIDES, verify_resources
 from resource_catalogue import catalogue, main, search
 
 
@@ -45,12 +45,12 @@ class ResourceTests(unittest.TestCase):
                 catalogue(extensions=[file])
 
     def test_historical_observations_have_no_current_write_evidence(self):
-        for kind, coverage in [('image', {'7.1': 1543}), ('sound', {'7.1': 1997}),
+        for kind, coverage in [('image', {'7.1': 1543}), ('sound', {'7.1': 1997, '7.3': 50}),
                                ('effect', {'7.1': 405, '7.2': 26})]:
             with self.subTest(kind=kind):
                 result = search(resource_type=kind, limit=1)
                 self.assertEqual(result['matches_by_source_version'], coverage)
-                (row,) = result['resources']
+                (row,) = (search(query='10002', resource_type='sound') if kind == 'sound' else result)['resources']
                 self.assertEqual(row['requested_version'], '7.3')
                 self.assertEqual(row['source_version'], row['source']['source_version'])
                 self.assertEqual(row['applicability'], 'historical_observation')
@@ -84,6 +84,11 @@ class EditorLimitTests(unittest.TestCase):
         for key, (number, label) in LIMIT_ROWS.items():
             rows[number - 1] = f'| {label} | {values[key]} |  |'
         bodies = {EDITOR_LIMITS: '\n'.join(rows), CHARACTER_TABLE: 'guide\n| 10000002 | 神里绫华 |'}
+        for ident, evidence in MODEL_GUIDES.items():
+            lines = ['guide'] * max(evidence)
+            for line, phrase in evidence.items():
+                lines[line - 1] = phrase
+            bodies[ident] = '\n'.join(lines)
         briefs = {key: {'source_sha256': sha((text + '\n').encode())} for key, text in bodies.items()}
         index = {
             'documents': {key: {'versions': {'7.3': brief}} for key, brief in briefs.items()},

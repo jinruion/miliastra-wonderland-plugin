@@ -1,0 +1,34 @@
+{
+  "schema": "miliastra-game/v1",
+  "name": "八秒踏印",
+  "players": {
+    "count": {"min": 1, "max": 1},
+    "variables": [{"name": "印记", "type": "integer"}],
+    "timer": {
+      "name": "限时", "seconds": 8,
+      "on_end": [
+        {"if": {"var": "印记", ">=": 1}, "then": [{"finish": "win"}], "else": [{"finish": "lose"}]}
+      ]
+    }
+  },
+  "scene": {
+    "version": "7.3",
+    "objects": [
+      {"key": "seal", "name": "石印", "shape": "cube", "position_m": [0, 0.05, 9],
+       "scale": [3, 0.1, 3], "color": "#E09B40"}
+    ]
+  },
+  "behaviors": [
+    {"object": "seal", "trigger": {"size_m": [3, 2, 3], "offset_m": [0, 1, 0]},
+     "on_enter": [{"add": "印记"}, {"trigger_off": "self"}]}
+  ],
+  "routes": {
+    "及时抵达": {"steps": [
+      {"walk": [0, 9], "expect": {"variables": {"印记": 1}, "movement": {"reached": true}}},
+      {"wait": 8, "expect": {"result": "win"}}
+    ]},
+    "原地超时": {"steps": [
+      {"wait": 9, "expect": {"variables": {"印记": 0}, "result": "lose"}}
+    ]}
+  }
+}

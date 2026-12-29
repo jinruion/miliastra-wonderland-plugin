@@ -81,10 +81,11 @@ def _api_tables(lines):
         if not name or name.startswith(('---', '**')) or owner == '客户端控件':
             continue
         sections[number] = section
-        if cells[2] in ('读写', '只读'):
+        # Earlier guide editions placed the tween marker in the permission cell.
+        if cells[2] in ('读写', '只读', '读写、Tweenable'):
             for field in name.split(', '):
                 symbol = owner + '.' + field
-                fields[symbol] = (cells[1], cells[2] == '读写', 'Tweenable' in cells[3])
+                fields[symbol] = (cells[1], cells[2] != '只读', 'Tweenable' in cells[2] or 'Tweenable' in cells[3])
                 positions['field_type_access_tweenable'][symbol] = number
         elif name.startswith('Enum.'):
             positions['enum_values'].setdefault(name, number)
@@ -143,4 +144,8 @@ def _api(index, originals):
 
 def verify_contracts(index, originals):
     """Validate declarations and usage locations. Prose meaning still requires editorial review."""
-    return {**_nodes(index, originals), **_api(index, originals)}
+    from prepare_node_review import REVIEW, coverage, review
+
+    batch = review(index, originals)
+    _check(batch, read_json(REVIEW), 'node review manifest')
+    return {**_nodes(index, originals), **_api(index, originals), 'node_review': coverage(batch)}
