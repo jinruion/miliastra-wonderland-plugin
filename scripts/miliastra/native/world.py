@@ -16,8 +16,14 @@ def _indexed(root, section, number):
     return {ident: item for item in items if counts[ident := get(item, 1, 0)] == 1}
 
 
-def _look(record, carrier):
+def _look(record, carrier, *, include_surfaces=False):
     result = read_object_look(record, carrier)
+    # An unsupported finish must not make a wall vanish from movement or collision queries.
+    if include_surfaces:
+        from miliastra.native import surface
+        paint = typed_record(record, carrier, 22, strict=True) or b''
+        if finish := surface.read(get(paint, 32, default=b''), host=carrier == 6):
+            result['surface'] = finish
     hit = typed_record(record, carrier, 5, strict=True)
     if hit is not None:
         switches = get(hit, 15, default=b'')
@@ -47,7 +53,7 @@ def host_collisions(root, scene):
     return result
 
 
-def read_world(data, objects=None, *, include_models=False):
+def read_world(data, objects=None, *, include_models=False, include_surfaces=False):
     """Return whiteboxes, optionally keeping native model references for bounded walk checks."""
     header, root = container(data)
     incomplete = set()
@@ -65,12 +71,13 @@ def read_world(data, objects=None, *, include_models=False):
             continue
         model = obj['model']['id']
         try:
-            host = _look(placements[ident], 6)
+            host = _look(placements[ident], 6, include_surfaces=include_surfaces)
             parts = []
             for part in obj.get('decorations', ()):
                 if (include_models or part['model']['id'] in WHITEBOX) and part['id'] in decorations:
                     parts.append({'id': part['id'], 'template_id': part['model']['id'], 'name': part['name'],
-                                  **part['transform'], **_look(decorations[part['id']], 5)})
+                                  **part['transform'], **_look(decorations[part['id']], 5,
+                                                              include_surfaces=include_surfaces)})
         except (ValueError, OverflowError):
             continue
         if model in WHITEBOX or include_models and model != HOST:

@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 
 from authoring_io import finish, output_directory, sha, write_json
+from miliastra.native import surface
 from miliastra.native.model_gia import decode, normalize
 from model_preview import tinted
 from model_web import RUNTIME, _linear, _official_note, _primitives, pack_glb
@@ -37,14 +38,20 @@ def layered_glb(elements, sizes):
                     raise ValueError(f'模型 {ident} 没有可用的预览三角形')
                 shapes[ident] = [(g['attributes'], rgb) for g, rgb in zip(groups, bases)]
             primitives = []
+            finish = surface.resolved(element.get('host_surface'), part.get('surface')) or {}
+            metal = finish.get('metallic', 0)/100
+            rough = .78
+            if 'smoothness' in finish:
+                rough = max(0, (rough if finish['mode'] == 'add' else 1) - finish['smoothness']/100)
             for attributes, base in shapes[ident]:
                 rgb = tinted(base, part['colour'])
-                if (base, rgb) not in palette:
-                    palette[base, rgb] = len(materials)
+                key = base, rgb, metal, rough
+                if key not in palette:
+                    palette[key] = len(materials)
                     materials.append(dict(doubleSided=True, extras={'baseRGB': base},
                         pbrMetallicRoughness=dict(baseColorFactor=[*map(_linear, rgb), 1],
-                                                  metallicFactor=0, roughnessFactor=.78)))
-                primitives.append(dict(attributes=attributes, material=palette[base, rgb]))
+                                                  metallicFactor=metal, roughnessFactor=rough)))
+                primitives.append(dict(attributes=attributes, material=palette[key]))
             key = (ident, tuple(p['material'] for p in primitives))
             if key not in variants:
                 variants[key] = len(meshes)
@@ -68,11 +75,11 @@ def build(path, out, template_id=None):
     bound = None
     if ext == '.gil':
         from miliastra.native.studio_gil import binding
-        original = _gil_elements(raw, template_id)
+        original = _gil_elements(raw, template_id, strict_scale=True)
         bound = binding(raw, original, template_id)
         elements = normalize(editable_spec(original))
     elif ext == '.gia':
-        elements = normalize(editable_spec(decode(raw)))
+        elements = normalize(editable_spec(decode(raw, strict_scale=True)))
     elif ext == '.json':
         elements = normalize(json.loads(raw.decode('utf-8-sig')))
     else:
@@ -86,6 +93,7 @@ def build(path, out, template_id=None):
     payload = json.dumps(dict(spec=spec, notes=notes, bound=bound), separators=(',', ':'), allow_nan=False)
     page = (page.replace('__LICENSE__', (RUNTIME / 'LICENSE').read_text(encoding='utf-8').replace('*/', '* /'))
             .replace('__RUNTIME__', (RUNTIME / 'viewer.min.js').read_text(encoding='utf-8'))
+            .replace('__TOOLS__', Path(__file__).with_name('studio_tools.js').read_text(encoding='utf-8'))
             .replace('__BINARY__', base64.b64encode(data).decode('ascii'))
             .replace('__INPUT__', payload.replace('<', r'\u003c')))
     with output_directory(out) as stage:

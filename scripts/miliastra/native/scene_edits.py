@@ -7,6 +7,7 @@ from authoring_io import read_json, resolve, schema
 from level_inventory import container, entity_graph_ids, fields, unique, vals
 from level_authoring import flt, integer, msg, set_section, stream, text, vi
 from miliastra.native.core import get, replace_message
+from miliastra.native.surface import FILL as MATERIALS
 from miliastra.native.scene import (
     CREATURE_ID_END, CREATURE_ID_START, GIL_HEADER, OBJECT_ID_END, OBJECT_ID_START, TRS, encode_vector, is_creature_id, is_object_id, ordinary_object,
     placed_details, read_gia, read_templates, read_transform, read_vector, singular, typed_record, vector,
@@ -527,9 +528,6 @@ def set_entity_transform(data, op):
     if after != {**before, 'transform': expected}:
         raise ValueError('Placed entity transform readback differs')
     return result, {'section': 5, 'entity_id': ident, 'before': before, 'after': after}
-
-
-MATERIALS = {'ice': 6710, 'stone': 6711}   # 填充材质: 冰冻, 石化
 
 
 def colour_value(colour):

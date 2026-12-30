@@ -375,6 +375,8 @@ scripts/miliastra/native/structures.py
 scripts/miliastra/native/studio.html
 scripts/miliastra/native/studio.py
 scripts/miliastra/native/studio_gil.py
+scripts/miliastra/native/studio_tools.js
+scripts/miliastra/native/surface.py
 scripts/miliastra/native/terrain_layout.py
 scripts/miliastra/native/ui.py
 scripts/miliastra/native/ui_check.py

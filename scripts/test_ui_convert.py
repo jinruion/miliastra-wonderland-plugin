@@ -37,6 +37,40 @@ def values(data):
 
 
 class UiConversionTest(unittest.TestCase):
+    def test_diagnose_and_repair_only_with_matching_reference(self):
+        from miliastra.native.ui_convert import _payload, _rewrite_image, diagnose, repair_images
+        ref = original()
+        raw, _ = convert(ref, CLIENT)
+        header, rows = container(raw)
+        row = next(r for r in vals(rows, 2) if 96 in _read(r, True)[3])
+        image = _payload(_read(row, True)[3][96], 84)
+        def broken(marker, mismatch=0):
+            image_data = integer(501, marker) + integer(502, unique(fields(image), 502, 0) ^ mismatch)
+            image_data += integer(503, unique(fields(image), 503, 0))
+            patch = msg(2, _rewrite_image(row, image_data))
+            return pack(b''.join(patch if n == 2 and r == row else b for n, _, r, b in rows), header[1:4])
+        bad = broken(1)
+        issue, = diagnose(bad)
+        self.assertEqual((issue['component'], issue['field']), (96, 501))
+        with self.assertRaises(ValueError):
+            convert(bad, SERVER)
+        repaired, changes = repair_images(bad, ref)
+        self.assertEqual(repaired, raw)
+        self.assertEqual(changes, [issue['control']])
+        self.assertEqual(diagnose(repaired), [])
+        for candidate in (broken(1, 1), broken(2), raw):
+            with self.assertRaises(ValueError):
+                repair_images(candidate, ref)
+        with tempfile.TemporaryDirectory() as tmp:
+            src, match, out = Path(tmp)/'bad.gia', Path(tmp)/'ref.gia', Path(tmp)/'out'
+            src.write_bytes(bad)
+            match.write_bytes(ref)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main(['ui-check', str(src), '--to', SERVER]), 2)
+                main(['ui-check', str(src), '--repair-from', str(match), '--out', str(out)])
+            self.assertEqual(src.read_bytes(), bad)
+            self.assertEqual((out/'asset.gia').read_bytes(), raw)
+
     def test_multi_group_order_mode_and_duplicate_ids(self):
         rows = [dict(type='rectangle', size=[24, 24], name='图标')]
         groups = [picture_gia('图层', read(dict(elements=rows)), first=i) for i in (1073742500, 1073742600)]

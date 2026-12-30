@@ -143,6 +143,8 @@ def main(argv=None):
     check.add_argument('source')
     check.add_argument('--to', choices=tuple(FORMATS.values()))
     check.add_argument('--after', help='已转换的 GIA，提供时核对前后顺序和遮罩开关')
+    check.add_argument('--repair-from', help='参考已验证的对应控件，只另存可唯一匹配的异常图片')
+    check.add_argument('--out', help='与 --repair-from 一起使用，指定新目录')
     exchange = sub.add_parser('ui-convert', help='转换多组图文、动画和两端控件模板')
     exchange.add_argument('source')
     exchange.add_argument('--to', choices=tuple(FORMATS.values()), required=True)
@@ -161,7 +163,17 @@ def main(argv=None):
     convert.add_argument('--out', required=True)
     args = parser.parse_args(argv)
     if args.op == 'ui-check':
-        result = preflight(Path(args.source).read_bytes(), args.to, Path(args.after).read_bytes() if args.after else None)
+        from miliastra.native.ui_convert import diagnose, repair_copy
+        if args.repair_from or args.out:
+            if not (args.repair_from and args.out) or args.to or args.after:
+                parser.error('--repair-from 和 --out 必须配对，不能与 --to 或 --after 混用')
+            result = repair_copy(args.source, args.repair_from, args.out)
+        else:
+            raw = Path(args.source).read_bytes()
+            result = preflight(raw, args.to, Path(args.after).read_bytes() if args.after else None)
+            result['conversion_issues'] = diagnose(raw, result['target'] if args.to or args.after else None)
+            if result['conversion_issues'] and (args.to or args.after):
+                result['status'] = 'failed'
     elif args.op == 'ui-convert':
         from miliastra.native.ui_convert import run
         result = run(args.source, args.out, args.to, args.drop_mask)

@@ -85,7 +85,7 @@ def selector_name(n):
     return name if isinstance(name, str) else None
 
 
-def collect(m) -> dict[str, Any]:
+def collect(m, *, include_generic=False) -> dict[str, Any]:
     """Read the facts the advisory rules need from a (resolved) native model."""
     from miliastra.native.graph_variables import read, accesses
 
@@ -95,12 +95,13 @@ def collect(m) -> dict[str, Any]:
     graphs = []
     signal_uses = []
     for g in m['graphs'] + m['composite_graphs']:
-        calls = []
+        calls, call_sites = [], []
         for ident, n in g['nodes'].items():
             target = composite_target(n, definitions, composite_ids)
             if target is not None:
                 calls.append(target)
-            if not roles:
+                call_sites.append((ident, target))
+            if not roles and not include_generic:
                 continue
             use = roles.get(definition_id(n, definitions))
             if use is None:
@@ -114,7 +115,7 @@ def collect(m) -> dict[str, Any]:
                 )
         graphs.append(
             {'kind': g['kind'], 'id': g['id'], 'name': g['name'],
-             'nodes': len(g['nodes']), 'calls': calls}
+             'nodes': len(g['nodes']), 'calls': calls, 'call_sites': call_sites}
         )
     declarations = [
         {k: r[k] for k in ('graph_kind', 'graph', 'name')} for r in read(m)
@@ -132,6 +133,50 @@ def collect(m) -> dict[str, Any]:
         'graph_variables': declarations,
         'graph_variable_accesses': variable_accesses,
     }
+
+
+def signal_paths(facts, signal=None, *, limit=1000):
+    """List concrete call sites. Distinguish roots and composites even when IDs coincide."""
+    from collections import defaultdict
+
+    groups = {(g['kind'], g['id']): g for g in facts['graphs']}
+    uses, parents = defaultdict(list), defaultdict(list)
+    for use in facts['signal_uses']:
+        if signal is None or use['signal'] == signal:
+            uses[use['graph_kind'], use['graph']].append(use)
+    for key, graph in groups.items():
+        for node, target in graph['call_sites']:
+            parents['composite', target].append((key, node))
+
+    paths, cycles = [], []
+    budget = 50000
+    for key, items in uses.items():
+        pending = [(key, (), frozenset())]
+        while pending:
+            budget -= 1
+            if budget < 0 or len(paths) >= limit or len(cycles) >= limit:
+                return dict(paths=paths, cycles=cycles, truncated=True)
+            current, chain, seen = pending.pop()
+            if current in seen:
+                cycles.append(list(chain))
+                continue
+            if len(chain) >= 256:
+                return dict(paths=paths, cycles=cycles, truncated=True)
+            if current[0] == 'ordinary' or not parents[current]:
+                for use in items:
+                    if len(paths) >= limit:
+                        return dict(paths=paths, cycles=cycles, truncated=True)
+                    paths.append(dict(signal=use['signal'], role=use['role'], root=current[1],
+                                      ordinary_root=current[0] == 'ordinary', calls=list(chain),
+                                      graph=key[1], graph_kind=key[0], node=use['node']))
+                continue
+            for caller, node in reversed(parents[current]):
+                if len(pending) >= 10000:
+                    return dict(paths=paths, cycles=cycles, truncated=True)
+                frame = dict(graph=caller[1], kind=caller[0], name=groups[caller]['name'],
+                             node=node, composite=current[1])
+                pending.append((caller, (frame, *chain), seen | {current}))
+    return dict(paths=paths, cycles=cycles, truncated=False)
 
 
 def reachable(starts, edges, seen):

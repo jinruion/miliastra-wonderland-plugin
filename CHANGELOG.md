@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- [元件工作台](references/editor/native-scene.md)支持本地 GLB 预览、多选拖动、镜像、材质和挂接点，非均匀缩放逐件检查剪切。
+- [本机试玩](references/workflows/level-play.md)可逐帧调试、导出快照和追溯信号调用。[界面检查](references/assets/native-assets.md)可定位不兼容控件，按参考文件另存修复后的图片设置。
+
 - 构建和审计会拦截误用在旧版关卡中的 7.3 节点。新增 132 个造物及操控节点的[调用签名](references/graph-code/graph-authoring.md)，查询可区分同名节点的适用图。
 - [离线试玩](references/workflows/game-systems.md#模拟玩家请求)可测试昵称、好友、通知、镜像存档与离场结算。客户端会检查玩家凭证的使用方向和描边文案长度。
 - [场景诊断](references/editor/native-scene.md#核对步行路线和负载)可定位桥缝、窄墙和移动平台风险，支持导入实测碰撞盒和负载记录。资源查询新增九种人物体型的动作时长、7.3 图片编号和特效比对结果。

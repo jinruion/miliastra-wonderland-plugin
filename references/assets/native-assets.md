@@ -19,9 +19,12 @@ python scripts/qianxing.py assets ui-convert group/asset.gia --to server-control
 ```text
 python scripts/qianxing.py assets ui-check group.gia --to server-control
 python scripts/qianxing.py assets ui-check group.gia --to client-control --after client.gia
+python scripts/qianxing.py assets ui-check client.gia --repair-from verified.gia --out repaired
 ```
 
 支持一组或多组同格式的素材组 `asset-group`、服务端控件模板 `server-control` 和客户端控件模板 `client-control`。第一条预检父子引用、编号、顺序和遮罩开关，发现转服务端模板会丢失遮罩时返回失败。第二条核对已转换的两个文件，先核对根顺序，再在每组内按是否跨越客户端边界决定是否反转子控件顺序。存在父变换时 `flatten_parent` 提醒核对位置。检查不会修改文件，不验证像素效果、变换数值、动画或嵌套组。
+
+`conversion_issues` 列出各个受阻控件的编号、名称、组件与原因。指定 `--to` 后，存在不兼容项时检查失败。只有客户端图片组件 96 仅含字段 501、502、503 且 501 为 1 时，才可用 `--repair-from` 显式提供对应的正常版本。参考文件必须能转换并回读，同名、同资源、同颜色的图片必须给出唯一一致的参考值。工具不推断 501 的含义，只恢复匹配的图片设置，再检查全部控件。遇到歧义或其他不兼容项则不输出。成功时另存 `repaired/asset.gia`。
 
 `assets gia-mode` 可在经典与超限两种模式之间转换已有 GIA，做法参考 Miliastra-toolbox-primitive-shape。两种模式只差顶层的模式标记，工具转换后回读，确认其余内容不变；已是目标模式时原样写出。
 

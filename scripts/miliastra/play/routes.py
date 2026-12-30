@@ -97,7 +97,7 @@ def compare(expected, state, prefix=''):
 class Run:
     """One route: a new game of the level and the players in it."""
 
-    def __init__(self, book, players=1, faults=(), simulation=None):
+    def __init__(self, book, players=1, faults=(), simulation=None, *, recent=None):
         from miliastra.play.screen import plain
         from miliastra.play.world import World
 
@@ -120,7 +120,7 @@ class Run:
                     run.log('enter' if number == ENTERED else 'exit', player=outs[0].player.number, area=unit.name)
                 return World.emit(world, unit, number, *outs, token=token)
 
-        self.world = w = Played(book, players=players, seed=1, simulation=simulation)
+        self.world = w = Played(book, players=players, seed=1, simulation=simulation, recent=recent)
         self.ground, self.footing, self.carried, self.blocked = Ground(w), {}, set(), {}
         w.space._look()
         w.settle_queue()

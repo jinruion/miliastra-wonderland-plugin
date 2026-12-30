@@ -3,13 +3,14 @@ import json
 from pathlib import Path
 
 from authoring_io import finish, output_directory, schema, sha, write_json
-from miliastra.native.model_gia import comparable, decode, encode, normalize
+from miliastra.native import surface
+from miliastra.native.model_gia import apply_host_scale, comparable, decode, encode, normalize
 from miliastra.native.scene import OBJECT_ID_START, OBJECT_ID_END, TRS, read_gia, static_gia, vector
 
 
 def _placed(raw, ids):
     from miliastra.native.world import read_world, world_parts
-    world = read_world(raw, include_models=True)
+    world = read_world(raw, include_models=True, include_surfaces=True)
     if len(set(ids)) != len(ids):
         raise ValueError('摆放编号重复')
     result = []
@@ -18,15 +19,13 @@ def _placed(raw, ids):
         if not owner or not owner['empty_host'] or not owner['parts']:
             raise ValueError(f'找不到可核实的空模型摆放及其零件 {ident}')
         scale = owner['transform']['scale']
-        if min(scale) <= 0 or len(set(scale)) != 1:
-            raise ValueError('无法无损展开非均匀缩放的摆放')
-        if 'material' in owner['look'] or any('material' in p for p in owner['parts']):
-            raise ValueError('自定义材质无法保存为普通零件')
+        apply_host_scale(owner['parts'], scale, strict=True)
         parts = world_parts({ident: owner})
         for part, local in zip(parts, owner['parts'], strict=True):
-            part.update(name=local['name'], record_id=local['id'], solid=local.get('solid', True))
+            part.update(name=local['name'], record_id=local['id'], solid=local.get('solid', True),
+                        surface=local.get('surface'))
         result.append(dict(name=owner['name'], record_id=ident, host_solid=owner['look'].get('solid', True),
-                           parts=parts))
+                           host_surface=owner['look'].get('surface'), parts=parts))
     return result
 
 
@@ -36,9 +35,9 @@ def _load(path, raw, ids):
     if ids and suffix != '.gil':
         raise ValueError('--entity-id 只用于关卡 GIL')
     if suffix == '.gil':
-        return _placed(raw, ids) if ids else _gil_elements(raw, require_uniform=True)
+        return _placed(raw, ids) if ids else _gil_elements(raw, strict_scale=True)
     if suffix == '.gia':
-        return decode(raw, require_uniform=True)
+        return decode(raw, strict_scale=True)
     if suffix == '.json':
         return normalize(json.loads(raw.decode('utf-8-sig')))
     raise ValueError('请提供模型 JSON、元件 GIA 或关卡 GIL')
@@ -66,7 +65,10 @@ def _groups(elements, request, mode):
         if len(switches) != 1:
             raise ValueError('不能合并宿主碰撞设置不同的元件')
         key = f'group-{len(groups)+1}'
-        groups.append(dict(key=key, name=name, host_solid=switches.pop(), parts=parts))
+        host = element.get('host_surface')
+        if any(by_index[tuple(ref)][0].get('host_surface') != host for ref in refs):
+            raise ValueError('宿主材质不同，无法无损合并')
+        groups.append(dict(key=key, name=name, host_solid=switches.pop(), host_surface=host, parts=parts))
         mapping.append(dict(key=key, sources=sources))
 
     if mode == 'merge':
@@ -103,6 +105,9 @@ def _objects(elements):
                           static=True, solid=bool(element['host_solid'] and part['solid']))
             if part.get('colour') is not None:
                 record['colour'] = part['colour']
+            finish = surface.resolved(element.get('host_surface'), part.get('surface'))
+            if finish:
+                record['surface'] = finish
             rows.append(record)
             mapping.append(dict(owner=element['record_id'], part=part['record_id'], object_id=ident))
     if not rows:

@@ -219,7 +219,7 @@ SUITES = {
                          "miliastra/native/model_gia.py"),
     "test_regroup": ("miliastra/native/regroup.py", "miliastra/native/world.py", "miliastra/native/model_gia.py",
                      "miliastra/native/scene.py", "scene_authoring.py"),
-    "test_studio": ("miliastra/native/studio*", "miliastra/native/scene_edits.py",
+    "test_studio": ("miliastra/native/studio*", "miliastra/native/scene_edits.py", "miliastra/native/surface.py",
                     "miliastra/native/changes.py", "scene_authoring.py", "model_web.py",
                     "model_preview.py", "miliastra/native/model_gia.py"),
     "test_gallery": ("miliastra/assets/gallery.*", "resource_catalogue.py", "resource-preview-73.json",

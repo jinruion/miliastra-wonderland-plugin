@@ -561,6 +561,8 @@ def _part_spec(part):
         spec['template_id'] = part['template_id']
     # JSON can preserve the native floats. Rounding here moves seams and can collapse thin parts.
     spec.update(position_m=part['position_m'], rotation_deg=part['rotation_deg'], scale=part['scale'])
+    if part.get('surface'):
+        spec['surface'] = part['surface']
     colour = part.get('colour')
     if colour:
         spec['color'] = '#%06X' % colour['rgb']
@@ -573,11 +575,12 @@ def _part_spec(part):
     return spec
 
 
-def _gil_elements(raw, template_id=None, *, require_uniform=False):
+def _gil_elements(raw, template_id=None, *, strict_scale=False):
     """Empty-model elements of a level with their decorations, as normalized element dicts."""
     from level_inventory import container, fields, unique, vals
     from miliastra.native.core import get
     from miliastra.native.model_gia import HOST, apply_host_scale, read_colour, read_host_solid
+    from miliastra.native import surface
     from miliastra.native.scene import read_templates, typed_record
     from miliastra.native.scene_edits import decoration_links, describe_decoration
 
@@ -600,12 +603,8 @@ def _gil_elements(raw, template_id=None, *, require_uniform=False):
         _, links = decoration_links(record, 4)
         if not links:
             continue
-        if require_uniform:
-            if ident not in templates:
-                raise ValueError('无法核实元件的宿主变换')
-            scale = templates[ident]['transform']['scale']
-            if min(scale) <= 0 or len(set(scale)) != 1:
-                raise ValueError('无法无损展开非均匀缩放的元件')
+        if strict_scale and ident not in templates:
+            raise ValueError('无法核实元件的宿主变换')
         parts = []
         for link in links:
             if link not in records:
@@ -621,11 +620,13 @@ def _gil_elements(raw, template_id=None, *, require_uniform=False):
                           'position_m': detail['position_m'], 'rotation_deg': detail['rotation_deg'],
                           'scale': detail['scale'],
                           'colour': read_colour(fields(get(comp, 32, default=b''))) if comp is not None else None,
+                          'surface': surface.read(get(comp or b'', 32, default=b'')),
                           'solid': unique(hit_fields, 1, 0) == 1 and unique(hit_fields, 2, 0) == 1 if hit else True})
         found.append({'record_id': ident, 'name': (templates.get(ident) or {}).get('name') or f'元件{ident}',
                       'host_solid': read_host_solid(record),
+                      'host_surface': surface.read(get(typed_record(record, 7, 22) or b'', 32, default=b''), host=True),
                       'parts': apply_host_scale(parts, templates[ident]['transform']['scale'] if ident in templates
-                                                else [1, 1, 1])})
+                                                else [1, 1, 1], strict=strict_scale)})
     if template_id is not None and not found:
         raise ValueError(f'关卡里没有编号 {template_id} 的白盒元件（空模型主体加装饰物）')
     if not found:
@@ -667,6 +668,8 @@ def editable_spec(elements):
         spec['elements'].append({'key': key, 'name': element['name'][:60] or key,
                                  'host_solid': element['host_solid'], 'separate_coplanar': False,
                                  'parts': [_part_spec(p) for p in element['parts']]})
+        if element.get('host_surface'):
+            spec['elements'][-1]['host_surface'] = element['host_surface']
     return spec
 
 
@@ -749,6 +752,9 @@ def main(argv=None):
     navigation.add_argument('--cell', type=float, default=.5)
     navigation.add_argument('--tile', dest='tiles', action='append', nargs=3, type=float, metavar=('X', 'Y', 'Z'))
     navigation.add_argument('--out', required=True)
+    trace = commands.add_parser('trace', help='列出信号收发节点和每层复合节点的调用位置')
+    trace.add_argument('input')
+    trace.add_argument('--signal', help='只追踪此信号')
     build_command = commands.add_parser('build')
     build_command.add_argument('spec')
     build_command.add_argument('--out', required=True)
@@ -833,7 +839,12 @@ def main(argv=None):
     prefab_command.add_argument('--template-id', required=True,type=int)
     prefab_command.add_argument('--out',required=True)
     args = parser.parse_args(argv)
-    if args.operation == 'navigation':
+    if args.operation == 'trace':
+        from miliastra.native.core import model as native_model
+        from miliastra.native.lint import collect, signal_paths
+        facts = collect(native_model(Path(args.input).read_bytes()), include_generic=True)
+        result = signal_paths(facts, args.signal)
+    elif args.operation == 'navigation':
         from miliastra.play.navigation import analyse
         result = analyse(args.input, args.out, args.start, args.goals, args.cell, args.tiles)
     elif args.operation == 'build':
