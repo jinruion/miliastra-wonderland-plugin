@@ -64,10 +64,23 @@ def object_scale(obj, model):
     """Use the same physical dimensions for a static object and a part that carries rules."""
     key = str(obj['key'])
     if 'size_m' not in obj:
+        if 'size_basis' in obj:
+            raise ValueError('size_basis 须与 size_m 一起使用：' + key)
         return vector(obj.get('scale', [1, 1, 1]), 'Scale for ' + key, positive=True)
     dims = model.get('dimensions')
-    measured = model.get('dimensions_verified') or model.get('dimensions_evidence') == 'third_party_catalogue'
-    if 'scale' in obj or not dims or not measured or min(dims) <= 0:
+    usable = model.get('dimensions_verified') or model.get('dimensions_evidence') == 'third_party_catalogue'
+    if 'size_basis' in obj:
+        from miliastra.native.model_gia import SHAPES
+
+        if model.get('selection') != 'catalogue_listed' or obj['size_basis'] not in ('bounds', 'catalogue'):
+            raise ValueError('size_basis 仅支持目录模型的 catalogue 或 bounds：' + key)
+        if obj['size_basis'] == 'bounds':
+            # Whitebox geometry comes from native shape definitions, not the display-mesh seed.
+            dims = model.get('bounds', {}).get('size_m')
+            if not dims or model['id'] in SHAPES.values():
+                raise ValueError('模型缺少可供 size_basis 使用的布景包围盒：' + key)
+            usable = True
+    if 'scale' in obj or not dims or not usable or min(dims) <= 0:
         raise ValueError('用 size_m 时模型须有样本里的正尺寸，且不能同时写 scale：' + key)
     size = vector(obj['size_m'], 'Size for ' + key, positive=True)
     return vector([value / basis for value, basis in zip(size, dims)], 'Scale for ' + key, positive=True)
@@ -111,7 +124,7 @@ def static_layout(path, spec, inputs, *, draft=False, elements=None, instances=N
                 mover(obj['motion'], obj['name'], key + '.motion')
                 instances[key]['motion'] = obj['motion']
             continue
-        schema(obj, ('key', 'name', 'template_id', 'shape', 'position_m', 'rotation_deg', 'scale', 'size_m',
+        schema(obj, ('key', 'name', 'template_id', 'shape', 'position_m', 'rotation_deg', 'scale', 'size_m', 'size_basis',
                      'color', 'opacity', 'blend', 'solid'),
                ('key', 'name', 'position_m'))
         if 'shape' in obj:
@@ -283,6 +296,7 @@ def build(path, out):
             model_instances=len(instances), elements=sorted(elements or ()),
             coplanar_faces_separated=coplanar_fixed,
             catalogue_listed_templates=sorted(i for i, m in models.items() if m.get('selection') == 'catalogue_listed'),
+            dimension_conflicts=sorted(i for i, m in models.items() if m.get('bounds', {}).get('conflict_axes')),
             checks={'readback': 'passed', 'editor': 'not_checked', 'host': 'not_checked'},
         )
 
@@ -456,23 +470,31 @@ def _listed_sizes():
     """Native model shapes for previews: CrazyWorld measured bounds first, then the bundled catalogue's
     sizes; each with the look measured from its editor thumbnail where there is one."""
     from authoring_io import PLUGIN
+    from model_dimensions import measured_bounds
     from model_looks import CENTRED, looks
 
     sizes = {}
     catalogue = json.loads((PLUGIN / 'vendor/genshin-miliastra-mcp-models/asset-catalog.json').read_text(encoding='utf-8'))
     measured = looks()
+    dimensions = {}
     for item in catalogue['assets']:
         size = item.get('size')
         if size and all(v > 0 for v in size):
             x, y, z = size
+            dimensions[item['id']] = size
             base = -y / 2 if item['id'] in CENTRED else 0.0
             sizes[item['id']] = {'lo': [-x / 2, base, -z / 2], 'hi': [x / 2, base + y, z / 2]}
     seed = PLUGIN / 'vendor/miliastra-crazyworld/data/measured_bounds_seed.json'
     if seed.exists():
-        for ident, box in json.loads(seed.read_text(encoding='utf-8')).items():
-            # Blender Z-up bounds: x, y (depth), z (height) -> native x, y (height), z
-            lo, hi = box['lo'], box['hi']
-            sizes[int(ident)] = {'lo': [lo[0], lo[2], lo[1]], 'hi': [hi[0], hi[2], hi[1]]}
+        for key, box in json.loads(seed.read_text(encoding='utf-8')).items():
+            ident = int(key)
+            bounds = measured_bounds(box, dimensions.get(ident))
+            shape = {'lo': bounds['min_m'], 'hi': bounds['max_m'], 'size_basis': 'bounds'}
+            if bounds['conflict_axes']:
+                # Only widen the uncertainty region. Keep the preview at the measured pivot.
+                shape['review_bounds'] = {side: [choose(a, b) for a, b in zip(shape[side], sizes[ident][side])]
+                                          for side, choose in (('lo', min), ('hi', max))}
+            sizes[ident] = shape
     for ident, shape in sizes.items():
         if ident in measured:
             shape['look'] = measured[ident]

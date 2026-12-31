@@ -21,12 +21,19 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual(result['resource_evidence']['icon_ids_7_3'], 8)
         self.assertEqual(result['resource_evidence']['measured_model_bounds'], 185)
         self.assertEqual(len(result['pending']['model_size_delta_over_1mm']), 16)
+        self.assertEqual(result['resource_evidence']['model_size_comparison'], {
+            'within_1mm': 152, 'different': 14, 'matches_including_origin': 2, 'no_catalogue_size': 17})
+        review = result['pending']['model_size_review']
+        self.assertEqual([r['id'] for r in review if r['comparison'] == 'matches_including_origin'],
+                         [20002072, 20002463])
         self.assertEqual(result['resource_evidence']['image_version'], '7.1')
         self.assertIsNone(result['resource_evidence']['ui_effect_version'])
         self.assertEqual(result['client_api']['declared_signature'], 155)
         counts = result['nodes']['by_status']
         self.assertEqual(result['nodes']['total'], 832)
-        self.assertEqual((result['nodes']['graph_code'], len(result['nodes']['query_only'])), (808, 24))
+        self.assertEqual((result['nodes']['graph_code'], len(result['nodes']['query_only'])), (814, 18))
+        self.assertTrue(all(result['nodes']['query_only_reasons'].values()))
+        self.assertIn('消息队列', result['nodes']['query_only_reasons']['833'])
         self.assertEqual(result['media_review']['image']['ids'], 1730)
         self.assertEqual(result['person_actions'], 632)
         self.assertEqual(sum(map(len, result['pending']['nodes'].values())), 832 - counts['matched'])
@@ -45,6 +52,8 @@ class MaintenanceTests(unittest.TestCase):
                 'model_bounds': '10005010'}
         self.assertIn('老人/8/点头', records['person_actions'])
         self.assertEqual(len([k for k in records['media_review'] if k.startswith('image/')]), 1730)
+        self.assertIn('effect/10002015', records['media_review'])
+        self.assertIn('ui_effect/10002015', records['media_review'])
         self.assertIn('sound/51097', records['resource_evidence'])
         self.assertIn('ui_effect/10001001', records['resource_evidence'])
         with TemporaryDirectory() as tmp:
@@ -111,8 +120,24 @@ class MaintenanceTests(unittest.TestCase):
                 patch.object(maintenance, 'revision', side_effect=[maintenance.COMMITS['7.3'], OSError()]), \
                 patch.object(maintenance, 'snapshot', return_value={}):
             result = maintenance.online(Path(tmp))
-            self.assertEqual(result['pending']['source_errors'], {'official': 'ValueError', 'miliastra-search': 'OSError'})
+            self.assertEqual(result['pending']['source_errors'],
+                             {'official': 'ValueError', 'miliastra-search': 'OSError', 'media': 'KeyError'})
             self.assertEqual(result['upstream']['mirror']['documents']['modified'], [])
+
+    def test_editor_report_does_not_overwrite_input(self):
+        from contextlib import redirect_stderr
+        from io import StringIO
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'input.gil'
+            path.write_bytes(b'original')
+            alias = Path(tmp) / 'report.json'
+            alias.hardlink_to(path)
+            for dest in (path, alias, Path(tmp) / 'other.GIA'):
+                args = ['review', '--editor-save', str(path), '--out', str(dest)]
+                with patch('sys.argv', args), redirect_stderr(StringIO()), self.assertRaises(SystemExit) as stop:
+                    maintenance.main()
+                self.assertEqual(stop.exception.code, 2)
+                self.assertEqual(path.read_bytes(), b'original')
 
     def test_editor_probe_only_reports_structural_facts(self):
         data = initial_level('private-level-name')

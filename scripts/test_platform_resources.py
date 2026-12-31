@@ -46,7 +46,7 @@ class ResourceTests(unittest.TestCase):
 
     def test_historical_observations_have_no_current_write_evidence(self):
         for kind, coverage in [('image', {'7.1': 1543, '7.3': 187}), ('sound', {'7.1': 1997, '7.3': 50}),
-                               ('effect', {'7.1': 405, '7.2': 26})]:
+                               ('effect', {'7.1': 405, '7.2': 3023})]:
             with self.subTest(kind=kind):
                 result = search(resource_type=kind, limit=1)
                 self.assertEqual(result['matches_by_source_version'], coverage)

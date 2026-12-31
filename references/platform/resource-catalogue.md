@@ -45,11 +45,13 @@ python scripts/qianxing.py resources search 金币 --type image --version 7.3
 | `sound` | [duduk233 的音效库](https://github.com/duduk233/miliastra-sfx-search/blob/6e7fe444891bb2d8fe605d655be527c9fc1ba52a/data/sound-v2.json) 在 [说明](https://github.com/duduk233/miliastra-sfx-search/blob/6e7fe444891bb2d8fe605d655be527c9fc1ba52a/README.md) 中标明 7.3。原有 1997 对编号和名称逐项一致，另有 51097–51146 共 50 个编号。查询返回的 `matched_identities_73` 含分页外的匹配项。 | 上游未声明许可，仅记录核对摘要、编号和动作类别。新增名称由本项目组合生成。旧记录的听感描述和时长沿用原版证据，`identity_evidence` 只适用于身份核对。 |
 | `icon` | [klee-windtrace 的三个 7.3 存档](https://github.com/klee-windtrace/miliastra-search/tree/21abb15f16f5462bb52e3eb7528efb7bbe00d94c/test/cases)（项目 0BSD）均可读出 8 个图标编号，用于按钮、单位状态、道具、货币、装备槽和扫描标签。结果含组件、字段、记录编号和样本摘要。 | 仅证明指定字段中出现该值。同号的通用图片和 `SetImage` 调用仍需单独校准。 |
 | `image` | 用 [HarukaTea 的图标索引](https://github.com/HarukaTea/miliastra-2d-lua-skill/blob/e91ff63d3bea163c175f858c6bb6395c2f39483d/assets/asset-index.jsonl.gz)（MIT）核对 1543 个编号，补充 `subject` 和布局建议 `layout_advice`。 | 来源仍为 7.1，其中 22 项标有 `review_required`。 |
-| `ui_effect` | [duduk233 的界面动效数据](https://github.com/duduk233/miliastra-beyond-simulator/blob/eb1cf19bbcaaae6a20fafa8bb6e274f9c3a9a5d8/studio/assets/ui-vfx-data.json)（GPL-3.0-only）含 159 个界面动效和 37 个全屏动效，可查像素尺寸、循环和标注时长。 | `ct-v1` 只标记上游目录修订，游戏版本未知。42 个编号与场景特效重叠。例如 10001003 在 `effect` 中是黄色反馈，在 `ui_effect` 中是草能量满值1。 |
+| `ui_effect` | [duduk233 的界面动效数据](https://github.com/duduk233/miliastra-beyond-simulator/blob/eb1cf19bbcaaae6a20fafa8bb6e274f9c3a9a5d8/studio/assets/ui-vfx-data.json)（GPL-3.0-only）含 159 个界面动效和 37 个全屏动效，可查像素尺寸、循环和标注时长。 | `ct-v1` 只标记上游目录修订，游戏版本未知。与场景特效的编辑器记录有 42 个相同编号，计入目录候选后有 145 个。例如 10001003 在 `effect` 中是黄色反馈，在 `ui_effect` 中是草能量满值1。 |
 
 用 `python scripts/qianxing.py resources search "孩童 跑动" --type person_action` 或 `resources_lookup` 的 `resource_type="person_action"` 按体型查动作。九种体型共 632 条结果，含状态值和单次循环秒数。同一数字可出现在不同体型甚至同一体型的多个预设中，`ambiguous_state` 为真时请核对编辑器选项。状态值不充当资源编号。人物动作本身不产生位移。[人物模型](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhbfkcr7jrp2) · [循环时长表](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhtz0294z98y)
 
 7.3 图片目录共 1,730 个编号，包含上述 1,543 项和 187 个补录项。后者按类别和编号显示。旧描述与布局建议保留原来源，`identity_evidence` 和 `dimensions_source` 分别标识编号与尺寸依据。场景特效只找到 7.2 对照目录，405 项同名，25 项仅前缀与属性相合，10013136 缺少对照。196 条界面动效经逐项复核，只有 10002015 另有第三方 7.3 可见性记录。核对结果不代表本机播放或写入验证。
+
+在 7.3 工程里搜索 `python scripts/qianxing.py resources search "火元素 激光" --type effect`，可按标签交叉筛选。原有 431 项观察中 430 项在 7.2 目录可查，另有 2,997 项只有目录记录，共 3,428 项。目录候选排在观察记录之后，显示类别和编号，保留循环属性、标注时长和来源，不自动写入作品。循环项没有固定秒数。使用 `--type ui_effect` 可单独筛选界面动效，例如「圆形 紫色」。同号的场景特效与界面动效分开核对。
 
 ## 使用合同
 
@@ -102,11 +104,28 @@ produce在生成前检查合同，failed或not_checked均不提交输出。成�
 
 在 [miliastra-search 的三份 7.3.0 存档](https://github.com/klee-windtrace/miliastra-search/tree/21abb15f16f5462bb52e3eb7528efb7bbe00d94c/test/cases) 中核对了静态模板编号 20001028、20001942、20002270。查询 7.3 时，`template_id_evidence` 单独列出这三项的记录编号和样本摘要。三个实例的碰撞开关均开启，见 `collision.instance_observation`。模板默认值、碰撞形状和攀爬属性仍未知。可用 [样本检查脚本](../../scripts/check_editor_samples.py) 复核编号、碰撞开关和组件图标。
 
-[FurinaWai77 的包围盒数据](https://github.com/FurinaWai77/miliastra-crazyworld-3d-modeling/blob/98f0f7709376951dde9bfc4ba67ee86de717d7b6/data/measured_bounds_seed.json)（GPL-3.0）中 185 项与目录的模板编号一致，按 Y 轴向上显示 `bounds`。其中 168 项可计算包围盒尺寸与目录值的差 `delta_from_catalogue_m`，16 项有至少一轴相差超过 1 毫米。来源版本未知，保留两组值供排查，不能据此指定碰撞形状或自动启用 `size_m`。
-
 7.3 的 `attachment_rules` 附上资料页、行号和正文摘要。[实体](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhrutdio6904) 默认挂接点为中心原点，[额外挂接点](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhmshmimtegs) 按固定偏移设置，各模型专属挂点仍未知。[特效播放组件](https://act.mihoyo.com/ys/ugc/tutorial/detail/mh4ppo02m1o8) 的偏移和旋转相对选中的挂接点计算。
 
-`dimensions_evidence` 为 `sample_bound_measurement_record` 时，尺寸记录的摘要、模板 ID、尺寸、原生样本摘要、版本和模式相符，记录附有测量方法。只有这种来源可用于 `size_m`。只核对了模板 ID 和尺寸的旧记录为 `matching_measurement_record_only`，仍可供查阅。工具核对的是记录关联，测量方法与编辑器和游戏内的尺寸应按项目另行验证。 [静态场景](../editor/native-scene.md#查找模型并搭建静态场景)
+### 模型尺寸选择
+
+[FurinaWai77 的包围盒数据](https://github.com/FurinaWai77/miliastra-crazyworld-3d-modeling/blob/98f0f7709376951dde9bfc4ba67ee86de717d7b6/data/measured_bounds_seed.json)（GPL-3.0）中 185 项与目录的模板编号一致。`bounds` 按本地 X、Y（高度）、Z 顺序保留相对枢轴的最小值和最大值。`delta_from_catalogue_m` 是包围盒尺寸减目录尺寸，`conflict_axes` 列出绝对差超过 1 毫米的轴。
+
+| `bounds.comparison` | 数量 | 说明 |
+|---|---:|---|
+| `within_1mm` | 152 | 三轴差值均不超过 1 毫米 |
+| `matches_including_origin` | 2 | 破碎石质围墙 20002072 和木质小船 20002463 的底面高于枢轴，纳入枢轴后高度与目录相符，未据此移动模型 |
+| `different` | 14 | 即使纳入枢轴仍有差异，需在目标编辑器复测 |
+| `no_catalogue_size` | 17 | 缺少目录尺寸，无法比较 |
+
+对于随包布景，`size_m` 默认使用目录尺寸，也可明确指定 `"size_basis": "catalogue"`。要与脚本建模的 `fit` 和预览包围盒对齐，可写 `"size_basis": "bounds"`。例如木质吊桥 20001522 的目录高度为 4.126 米，包围盒高度为 3.5554 米。以下布局会保持原缩放和枢轴，旋转在本地尺寸换算之后生效。
+
+```json
+{"key":"bridge","name":"吊桥","template_id":20001522,"position_m":[0,0,0],"size_m":[5.1843,3.5554,17.1735],"size_basis":"bounds"}
+```
+
+`size_basis` 必须与 `size_m` 一起使用，不能与 `scale` 并用。白盒或缺少包围盒的模型不能选 `bounds`。静态布景、阵列和挂行为的物件使用同一换算。场景构建结果的 `dimension_conflicts` 列出有差异的静态布景模板。自动拟合跳过有差异的候选，明确按名称匹配时仍可按包围盒拟合并收到提示。离线通行检查只将两组边界的并集用作待复核范围。第三方记录缺少版本依据，不能确定游戏碰撞形状。
+
+对于项目自带目录，只有 `dimensions_evidence` 为 `sample_bound_measurement_record` 的记录可用于 `size_m`。尺寸记录的摘要、模板 ID、尺寸、原生样本摘要、版本和模式须相符，且记录附有测量方法。只核对了模板 ID 和尺寸的旧记录为 `matching_measurement_record_only`，仍可供查阅。工具核对的是记录关联，测量方法与编辑器和游戏内的尺寸应按项目另行验证。 [静态场景](../editor/native-scene.md#查找模型并搭建静态场景)
 
 `project inspect` 返回已识别物件的 `spatial.model`，身份沿用目录的 `type: "template"` 和 `id`。`spatial.template.scope: "project"` 表示工程内的元件身份。原生文件提供实际定位器，目录的版本、模式和来源按资源合同检查。[三维实体身份](../editor/native-entity-transform.md)
 

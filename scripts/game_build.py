@@ -242,7 +242,7 @@ def expand(path: str | Path, source_dir: str | Path, earlier: Path | None = None
             raise ValueError(f'元件名 {element} 已被占用')
         part = {k: obj[k] for k in ('shape', 'template_id', 'scale', 'color', 'opacity', 'blend', 'solid', 'rotation_deg')
                 if k in obj}
-        if 'size_m' in obj:
+        if 'size_m' in obj or 'size_basis' in obj:
             from miliastra.native.model_gia import model_id
             from resource_catalogue import catalogue
             from scene_authoring import object_scale

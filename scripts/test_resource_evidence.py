@@ -72,7 +72,9 @@ class ResourceEvidenceTests(unittest.TestCase):
     def test_scene_and_ui_effect_identifiers_can_overlap(self):
         scene = {r['id']: r for r in search(resource_type='effect')['resources']}
         ui = {r['id']: r for r in search(resource_type='ui_effect')['resources']}
-        self.assertEqual(len(scene.keys() & ui.keys()), 42)
+        self.assertEqual(len(scene.keys() & ui.keys()), 145)
+        observed = {i for i, r in scene.items() if r['evidence'] == 'third_party_editor_observation'}
+        self.assertEqual(len(observed & ui.keys()), 42)
         self.assertNotEqual(scene[10001003]['name'], ui[10001003]['name'])
         self.assertEqual(Counter(r['scope'] for r in ui.values()), {'ui': 159, 'screen': 37})
         self.assertEqual(ui[10001003]['dimensions'], [174, 182])

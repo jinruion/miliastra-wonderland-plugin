@@ -115,7 +115,34 @@ def inspect(data):
                 children=parent['children'], names=[by_id[i] for i in parent['children']])
 
 
+def check_display(report, data, client):
+    """Read actual animation references and client text independently of the structural checks."""
+    from media_review import animation_references
+    from miliastra.client.ui_tree import outlined_records
+
+    objects = (message(message(row, 19), 1) for n, _, row, _ in container(data)[1] if n in (1, 2))
+    records = [(number(obj, 501), obj) for obj in objects]
+    animations = animation_references(records, client)
+    if animations:
+        report['animation_references'] = animations
+    if not client:
+        return report
+    outline = outlined_records(records)
+    report.update(structure_status=report['status'], text_outline=outline)
+    if outline['status'] == 'failed':
+        report['issues'].append('text_outline.length')
+        report['status'] = 'failed'
+    return report
+
+
 def preflight(data, target=None, after=None):
+    report = check_links(data, target, after)
+    current = after if after is not None else data
+    client = FORMATS.get(number(vals(container(current)[1], 1)[0], 5)) == 'client-control'
+    return check_display(report, current, client)
+
+
+def check_links(data, target=None, after=None):
     """Check what is preserved, and flag ambiguous order instead of asserting equivalence."""
     source = inspect(data)
     actual = inspect(after) if after is not None else None
@@ -131,7 +158,7 @@ def preflight(data, target=None, after=None):
         if actual and [g['id'] for g in source.get('groups', [source])] != [
                 g['id'] for g in actual.get('groups', [actual])]:
             issues.append('root_order_changed')
-        reports = [preflight(a, target, b) for a, b in zip(src, dst)]
+        reports = [check_links(a, target, b) for a, b in zip(src, dst)]
         issues.extend(issue for r in reports for issue in r['issues'] if issue not in issues)
         return dict(status='failed' if issues else 'passed', scope='ui_group_links_order_and_masks',
                     source=source, target=target, compared=actual is not None, issues=issues,

@@ -6,7 +6,7 @@ import re
 import json
 
 from authoring_io import PLUGIN, sha
-from graph_language import identifier, library, table_line, type_text, visible
+from graph_language import identifier, library, query_only_reason, table_line, type_text, visible
 from node_table import TABLE, nodes, table
 from platform_version import DEFAULT_VERSION, SERVER_ADDED_73, node_version_error
 from prepare_node_review import REVIEW, coverage
@@ -140,6 +140,11 @@ def signature(spec):
     """How Graph Code calls a node: every port by keyword, with the value an omitted one takes."""
     defaults = spec.get('input_defaults', {})
     ports = [name for name, kind in spec['inputs'] if kind != '流程']
+    if spec.get('project_binding') and spec['category'] != '事件节点':
+        binding = spec['project_binding']
+        if binding['dynamic_ports'] == 'inputs':
+            ports.append('**信号参数' if binding['keyword'] == '信号名' else '**结构体字段')
+        return ', '.join(['game', '*', *ports])
     return ', '.join(['game', *(
         f'*{name}' if '~' in name else identifier(name) + (f'={defaults[name]!r}' if name in defaults else '') for name in ports)])
 
@@ -148,7 +153,8 @@ def signature(spec):
 def _node_index(scope):
     """Every node of one scope, indexed once per process."""
     records = []
-    fields = ('name', 'category', 'inputs', 'outputs', 'description', 'input_defaults', 'input_enum_options', 'output_enum_options')
+    fields = ('name', 'category', 'inputs', 'outputs', 'description', 'input_defaults', 'input_enum_options', 'output_enum_options',
+              'project_binding')
     path = TABLE.relative_to(PLUGIN).as_posix()
     for row in library():
         if row['scope'] != scope:
@@ -177,6 +183,7 @@ def _node_index(scope):
         if ident in compiled or raw['side'] != scope:
             continue
         entry = {'name': raw['zh'], 'type_id': ident, 'scope': scope, 'call': None, 'signature': None,
+                 'reason': query_only_reason(raw) or '该图类型没有对应的 Graph Code 签名。',
                  'graphs': [GRAPH_KINDS.get(kind, kind) for kind in raw['graphs']],
                  'raw_ports': {side: raw[side] for side in ('in', 'out') if side in raw},
                  'description': raw.get('usage', ''), 'implementation': path,
@@ -238,13 +245,6 @@ def catalog(query='', scope='all', limit=20, *, version=None):
                     platform_version=None, platform_applicability='not_checked', editor='not_checked', host='not_checked')
         node['graph_code'] = node['call'] is not None
         node['actions'] = ['query', 'generate'] if node['graph_code'] else ['query']
-        if not node['graph_code']:
-            if not node['graphs']:
-                node['reason'] = '原生表没有标明适用图类型，保留查询。'
-            elif node['type_id'] == 833:
-                node['reason'] = '消息队列的数据绑定缺少可复核样本。'
-            else:
-                node['reason'] = '端口依赖工程信号或结构体声明，不能直接调用原生编号。'
         if node['type_id'] in SERVER_ADDED_73:
             node['introduced_in'] = '7.3'
         key = node['scope'], node['call']

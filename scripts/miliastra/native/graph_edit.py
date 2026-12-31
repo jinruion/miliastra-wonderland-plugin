@@ -3,6 +3,7 @@ from dataclasses import replace
 from difflib import SequenceMatcher
 import struct
 
+from graph_language import DECLARED, query_only_reason
 from level_authoring import integer, msg
 from level_inventory import fields, vals
 from miliastra.native.core import get, put, set_section
@@ -16,6 +17,7 @@ from miliastra.native.graph_text import automatic, flow_node
 from miliastra.native.graph_types import generic_names
 from miliastra.native.graph_words import Words
 from miliastra.native.graph_words import MODIFY
+from node_table import nodes as native_nodes
 
 
 class Mismatch(ValueError):
@@ -333,9 +335,18 @@ def edit(record, code, words, *, new=False, platform_version=None):
     if platform_version and saved and saved != platform_version:
         raise SourceError('指定的 platform_version 与关卡记录的版本不一致。', code='node.platform_version')
     for ident in changed:
-        error = node_version_error(after[ident].row['id'], saved or platform_version)
+        type_id = after[ident].row['id']
+        error = node_version_error(type_id, saved or platform_version)
         if error:
             raise SourceError(error, code='node.platform_version')
+        # Preserve existing reads, but never emit a palette placeholder in place of a bound node.
+        row = native_nodes().get(type_id)
+        if row:
+            reason = (f'需要通过{DECLARED[type_id]}绑定工程声明。' if type_id in DECLARED
+                      else query_only_reason(row))
+            if reason:
+                line = next(new.reader.spots[n][0] for n, stored_id in chosen.items() if stored_id == ident)
+                raise SourceError(f"「{row['zh']}」{reason}", line=line, code='node.binding_required')
     try:
         bind(words.contents, after, changed)
     except ValueError as exc:

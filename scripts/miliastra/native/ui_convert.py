@@ -8,7 +8,7 @@ from level_authoring import component, control, flt, integer, locator, msg, pack
 from level_inventory import container, fields, unique, vals
 from miliastra.native import pictures
 from miliastra.native.scene_edits import patch_fields
-from miliastra.native.ui_check import FORMATS, inspect, message, number, preflight, split_groups
+from miliastra.native.ui_check import FORMATS, check_display, check_links, inspect, message, number, split_groups
 
 CLIENT = 'client-control'
 ASSET = 'asset-group'
@@ -88,6 +88,7 @@ def _frame(comp, preset, delta=(0, 0), *, parent=False):
 def _text(data, client):
     # Use server field numbers as the canonical representation for comparison.
     if client:
+        _check(number(data, 506) != 1, '关闭描边的客户端文本尚无对应的服务端写法。跨格式转换前请拆分过长文案并恢复默认描边。')
         _known(data, (501, 502, 503, 504, 505, 507, 508, 509, 512, 513), (510,))
         _check(number(data, 503) == 12, '不支持自定义字体')
         size = number(data, 512 if number(data, 502) else 501)
@@ -352,13 +353,18 @@ def _child(record, client, to_client, delta, *, standalone=False, asset=False):
 
 
 def convert(data, target, *, drop_mask=False):
+    after, report = _convert(data, target, drop_mask=drop_mask)
+    return after, check_display(report, after, target == CLIENT)
+
+
+def _convert(data, target, *, drop_mask=False):
     groups = split_groups(data)
     if len(groups) == 1:
         return _single(data, target, drop_mask=drop_mask)
     source = inspect(data)
     _check(not drop_mask or (source['mask'] and target == SERVER), '当前转换无需 --drop-mask')
     if source['format'] == target:
-        return data, preflight(data, target, data)
+        return data, check_links(data, target, data)
     converted = [_single(part, target, drop_mask=drop_mask and info['mask'])
                  for part, info in zip(groups, source['groups'])]
     header, rows = container(data)
@@ -370,7 +376,7 @@ def convert(data, target, *, drop_mask=False):
                 (roots if n == 1 else children).append(raw)
     stream = {1: iter(roots), 2: iter(children)}
     after = pack(b''.join(next(stream[n]) if n in stream else raw for n, _, _, raw in rows), header[1:4])
-    report = preflight(data, target, after)
+    report = check_links(data, target, after)
     _check(set(report['issues']) == ({'mask_loss', 'mask_changed'} if drop_mask else set()), '多组回读不符')
     report.update(status='passed', verified_groups=len(groups), dropped_mask=drop_mask, verified_platforms=4,
                   verified_controls=sum(r.get('verified_controls', 0) for _, r in converted))
@@ -384,7 +390,7 @@ def _single(data, target, *, drop_mask=False):
     _check(not dropping or drop_mask, '服务端模板不支持遮罩，确认舍弃时显式指定 --drop-mask')
     _check(not drop_mask or dropping, '当前转换无需 --drop-mask')
     if source['format'] == target:
-        return data, preflight(data, target, data)
+        return data, check_links(data, target, data)
     header, entries = container(data)
     root = unique(entries, 1)
     client, to_client = source['format'] == CLIENT, target == CLIENT
@@ -393,7 +399,7 @@ def _single(data, target, *, drop_mask=False):
         child, value, states = _child(root, client, to_client, (0, 0), standalone=True)
         child = patch_fields(child, {5: (0, 70 if to_client else 21)})
         after = pack(b''.join(msg(1, child) if n == 1 else raw for n, _, _, raw in entries), header[1:4])
-        report = preflight(data, target, after)
+        report = check_links(data, target, after)
         _, actual, frames = _child(unique(container(after)[1], 1), to_client, client, (0, 0), standalone=True)
         _check(not report['issues'] and (value, states) == (actual, frames), '独立动画回读不符')
         report.update(verified_controls=1, verified_platforms=4, dropped_mask=False)
@@ -418,7 +424,7 @@ def _single(data, target, *, drop_mask=False):
     result += b''.join(msg(2, rewritten[i]) for i in child_ids)
     result += b''.join(raw for n, _, _, raw in entries if n not in (1, 2))
     after = pack(result, header[1:4])
-    report = preflight(data, target, after)
+    report = check_links(data, target, after)
     _check(set(report['issues']) == ({'mask_loss', 'mask_changed'} if dropping else set()), '层级或遮罩检查不通过')
     _, check = container(after)
     _, gid, title, parent_parts, _ = _read(unique(check, 1), to_client, True)
@@ -447,4 +453,5 @@ def run(source, out, target, drop_mask):
     with output_directory(out) as stage:
         (stage / 'asset.gia').write_bytes(result)
         return finish(stage, {str(path): sha(raw)}, kind='ui-convert', conversion=report,
-                      checks={'static': 'passed', 'editor': 'not_checked', 'host': 'not_checked'})
+                      status=report['status'],
+                      checks={'static': report['status'], 'editor': 'not_checked', 'host': 'not_checked'})

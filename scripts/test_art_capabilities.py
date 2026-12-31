@@ -118,6 +118,73 @@ class ElementGiaTests(unittest.TestCase):
 
 
 class SceneTests(unittest.TestCase):
+    def test_conflicting_sizes_roundtrip_with_explicit_bounds_and_original_pivots(self):
+        from resource_catalogue import search
+        from scene_authoring import _listed_sizes, build
+        from scene_preview import preview
+
+        axes = {20001035: 'XYZ', 20001184: 'Y', 20001199: 'XY', 20001200: 'YZ',
+                20001201: 'XYZ', 20001522: 'XY', 20001552: 'XYZ', 20002072: 'Y',
+                20002078: 'XZ', 20002179: 'XYZ', 20002347: 'XYZ', 20002362: 'X',
+                20002463: 'Y', 20002476: 'XY', 20002488: 'XYZ', 20003061: 'XZ'}
+        rows = {r['id']: r for r in search(resource_type='model')['resources'] if 'bounds' in r}
+        self.assertEqual({i: ''.join(r['bounds']['conflict_axes']) for i, r in rows.items()
+                          if r['bounds']['conflict_axes']}, axes)
+        self.assertEqual({i for i, r in rows.items() if r['bounds']['comparison'] == 'matches_including_origin'},
+                         {20002072, 20002463})
+        objects = [{'key': str(i), 'name': str(i), 'template_id': i, 'size_basis': 'bounds', 'size_m': [2, 4, 6],
+                    'position_m': [10 * n, 3, 0], 'rotation_deg': [0, 90, 0]} for n, i in enumerate(sorted(axes))]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root / 'scene.json', {'schema': 1, 'mode': 'beyond', 'objects': objects[:-1],
+                       'modules': {'buoy': {'objects': objects[-1:]}},
+                       'arrays': [{'key': 'row', 'module': 'buoy'}]})
+            report = build(root / 'scene.json', root / 'out')
+            self.assertEqual(report['dimension_conflicts'], sorted(axes))
+            records = read_gia((root / 'out/scene.gia').read_bytes(), static_only=True)
+            preview(root / 'scene.json', root / 'draft')
+            draft = read_json(root / 'draft/layout.json')['objects']
+        sizes = _listed_sizes()
+        for obj, record, row in zip(objects, records, draft, strict=True):
+            ident = obj['template_id']
+            self.assertFalse(rows[ident]['dimensions_verified'])
+            self.assertEqual(record['template_id'], ident)
+            self.assertEqual(record['position_m'], obj['position_m'])
+            self.assertEqual(record['rotation_deg'], obj['rotation_deg'])
+            self.assertEqual(record['scale'], row['transform']['scale'])
+            size = sizes[ident]
+            for lo, hi, scale, target in zip(size['lo'], size['hi'], record['scale'], obj['size_m']):
+                self.assertAlmostEqual((hi - lo) * scale, target, places=5)
+
+    def test_size_basis_is_opt_in_and_never_a_fallback(self):
+        from resource_catalogue import search
+        from scene_authoring import object_scale
+
+        models = {r['id']: r for r in search(resource_type='model')['resources']}
+        rock = models[20001035]
+        obj = {'key': 'rock', 'size_m': rock['dimensions']}
+        self.assertEqual(object_scale(obj, rock), [1, 1, 1])
+        self.assertEqual(object_scale(dict(obj, size_basis='catalogue'), rock), [1, 1, 1])
+        chosen = dict(obj, size_basis='bounds')
+        self.assertGreater(object_scale(chosen, rock)[0], 1.69)
+        for model in (models[10009003], next(m for m in models.values() if 'bounds' not in m),
+                      dict(rock, selection='native_verified')):
+            with self.assertRaisesRegex(ValueError, 'size_basis'):
+                object_scale(chosen, model)
+        for invalid in ({'key': 'x', 'size_basis': 'bounds'}, dict(obj, size_basis='guessed'),
+                        dict(chosen, scale=[1, 1, 1])):
+            with self.assertRaises(ValueError):
+                object_scale(invalid, rock)
+
+    def test_uncertain_regions_cover_both_model_sizes(self):
+        from miliastra.play.ground import _model_box
+
+        part = {'template_id': 20001035, 'scale': [1, 2, 1], 'position_m': [0, 0, 0], 'rotation_deg': [0, 0, 0]}
+        box = _model_box(part)
+        self.assertEqual(box['scale'][0], 17.92)
+        self.assertAlmostEqual(box['position_m'][1] - box['scale'][1]/2, -.9319*2)
+        self.assertAlmostEqual(box['position_m'][1] + box['scale'][1]/2, 8.755*2)
+
     def test_catalogue_models_and_coloured_shapes_build(self):
         from scene_authoring import build
 

@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+- [场景检查和离线寻路](references/editor/native-scene.md)统一核对角色边界与桥面接缝，修复状态移动时速度读数为零的问题。模型可按包围盒设定尺寸，自动拟合会避开尺寸有争议的模型。
+- [Graph Code](references/graph-code/graph-authoring.md) 新增六种依赖关卡声明的节点，检查和构建报告会列出实际使用的端口类型。
+- [界面转换](references/assets/native-assets.md)可发现描边文案超限和动效用途不符。[特效检索](references/platform/resource-catalogue.md)可按标签筛选，另存的 7.3 独立样本可[批量比对](docs/contributing/platform-maintenance.md)。
+
 - 构建和审计会拦截误用在旧版关卡中的 7.3 节点。新增 132 个造物及操控节点的[调用签名](references/graph-code/graph-authoring.md)，查询可区分同名节点的适用图。
 - [离线试玩](references/workflows/game-systems.md#模拟玩家请求)可测试昵称、好友、通知、镜像存档与离场结算。客户端会检查玩家凭证的使用方向和描边文案长度。
 - [试玩](references/workflows/level-play.md)能把编辑器做的关卡玩得更深：复合节点里的定时器和信号、结构体里的结构体、界面脚本按 Lua 路径互相引用都能运行。模拟玩家会穿装备，画面外的预设按钮用快捷键按，认输类按钮不再开局就按。只点界面的那遍按手机玩家来；界面脚本能读到控件上填的参数，生成的控件组带着自己的脚本，剧情对话可以一句句点下去。一个元件可以有几个小地图标识。

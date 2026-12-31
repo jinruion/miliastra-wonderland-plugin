@@ -11,7 +11,7 @@ from miliastra.play.ground import CELL_METRES, EPS, HEIGHT, RADIUS, STEP, STRIDE
 
 # A cell can hold several elevations. Edges are tested in the direction of travel.
 DIRECTIONS = ((1, 0), (0, 1), (-1, 0), (0, -1))
-COLORS = {'gap': '#192435', 'obstacle': '#af4951', 'low_ceiling': '#cc6d36',
+COLORS = {'gap': '#192435', 'obstacle': '#af4951', 'low_ceiling': '#cc6d36', 'boundary': '#ae3869',
           'narrow': '#e79b63', 'step': '#e6be54', 'unknown': '#9374cc',
           'isolated': '#697c91', 'reachable': '#42bb98', 'origin': '#ffffff',
           'path': '#6fcfff', 'unexplored': '#35394c'}
@@ -38,7 +38,6 @@ class Navigation:
                 for x in xs:
                     for z in zs:
                         self.bins[x, z].append(row)
-        self.has_geometry = bool(self.parts or ground.land or ground.unbounded)
         # A stationary creature may ask about a sealed room every tick. Never share
         # a result across frames with different collision settings or transforms.
         self._cached_path = lru_cache(maxsize=32)(self._path)
@@ -46,6 +45,19 @@ class Navigation:
     def candidates(self, x, z):
         local = self.bins.get((floor(x / 4), floor(z / 4)))
         return self.large + local if local else self.large
+
+    def _along(self, start, end):
+        """Cover each intersected bin, including both sides of a diagonal crossing."""
+        i, j = floor(start[0]/4), floor(start[2]/4)
+        a, b = floor(end[0]/4), floor(end[2]/4)
+        if i == a and j == b:
+            return self.candidates(start[0], start[2])
+        nearby = {}
+        for u in range(min(i, a), max(i, a)+1):
+            for v in range(min(j, b), max(j, b)+1):
+                for row in self.bins.get((u, v), ()):
+                    nearby[id(row)] = row
+        return self.large + list(nearby.values())
 
     def probe(self, x, z, height, start=False):
         nearby = self.candidates(x, z)
@@ -61,14 +73,20 @@ class Navigation:
 
     def trace(self, start, end):
         """Carry foot height along the segment, including the exact endpoint."""
-        n = max(1, ceil(distance(start, end) / STRIDE))
-        if n > 20000:
+        length = distance(start, end)
+        if length > 20000 * STRIDE:
             return None, 'budget', set()
         x, y, z = start
+        # Keep candidate lookup local on long diagonals, even on a 1000 m map.
+        n = max(1, ceil(length/4))
+        prev = start
         for k in range(1, n + 1):
-            y, reason, owners = self.probe(x + (end[0] - x) * k / n, z + (end[2] - z) * k / n, y)
-            if y is None:
-                return None, reason, owners
+            dest = end if k == n else (x + (end[0] - x) * k / n, y, z + (end[2] - z) * k / n)
+            for ax, az in self.ground.samples(prev, dest, self._along(prev, dest)):
+                y, reason, owners = self.probe(ax, az, y)
+                if y is None:
+                    return None, reason, owners
+            prev = dest
         return (end[0], y, end[2]), 'clear', owners
 
     def neighbors(self, point, cell):

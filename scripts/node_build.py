@@ -333,6 +333,10 @@ def build(spec_path, out_dir, *, resolved_bindings=None, gia_only=False):
                               'composite_graphs': [brief(one) for one in inside]})
             composites.update({one['id']: one for one in inside})
         summaries = [graph_summary(stored[graph['graph_id']]['raw']) for graph in work.graphs]
+        for graph, summary in zip(work.graphs, summaries):
+            ports = words.project_ports(stored[graph['graph_id']])
+            if ports:
+                summary['project_ports'] = ports
         total = sum(row['stored_nodes'] for row in summaries) + sum(len(one['nodes']) for one in composites.values())
         if total > job.get('max_stored_nodes', total):
             raise ValueError(f"共 {total} 个节点，超过构建配置的上限 {job['max_stored_nodes']}。")

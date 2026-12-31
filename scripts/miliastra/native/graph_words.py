@@ -4,7 +4,7 @@ import re
 
 from graph_language import TYPES, identifier, port_identifier, port_names
 from level_inventory import fields
-from miliastra.native.core import get, model
+from miliastra.native.core import get, model, ref
 from miliastra.native.graph_ir import declaration_row, struct_of
 from node_table import enum_values, nodes, options, split_types
 
@@ -161,11 +161,41 @@ class Words:
     def call_name(self, node, graph_kind):
         ident = node.row['id']
         if node.declared and self.declaration_kind(ident) != COMPOSITE:
-            kind = self.declaration_kind(ident)
-            if kind == SEND:
-                return '发送信号' if node.category == 20000 else '向服务器节点图发送信号'
-            return {LISTEN: '监听信号', PACK: '拼装结构体', UNPACK: '拆分结构体', MODIFY: '修改结构体', SEND_SCRIPT: '发送客户端脚本信号'}[kind]
+            return self.declared_call(ident)
         return self.vocabulary(graph_kind)[1].get(ident) or identifier(node.row['zh'])
+
+    def declared_call(self, ident):
+        kind = self.declaration_kind(ident)
+        if kind == SEND:
+            return '发送信号' if self.category(ident) == 20000 else '向服务器节点图发送信号'
+        return {LISTEN: '监听信号', PACK: '拼装结构体', UNPACK: '拆分结构体', MODIFY: '修改结构体', SEND_SCRIPT: '发送客户端脚本信号'}[kind]
+
+    def project_ports(self, graph):
+        """Report only the declarations this graph actually used, with the compiler's port names."""
+        if not self.definitions:
+            return []
+        result = []
+        for ident in dict.fromkeys(ref(get(node, 2)) for node in graph['nodes'].values()):
+            if ident not in self.definitions:
+                continue
+            kind = self.declaration_kind(ident)
+            if kind not in SIGNALS and kind not in STRUCTURES:
+                continue
+            subject = self.subject(ident)
+            entry = {'declaration_id': ident, 'call': self.declared_call(ident),
+                     'keyword': '信号名' if kind in SIGNALS else '结构体名',
+                     'name': subject if kind in SIGNALS else self.struct_text(subject)}
+            for side, key in (('in', 'inputs'), ('out', 'outputs')):
+                entry[key] = ports = []
+                for index, name in self.ports(ident)[side].items():
+                    token = self.rows[ident][side][index][1]
+                    try:
+                        value_type = self.type_text(token) if token else None
+                    except (KeyError, ValueError):
+                        value_type = None
+                    ports.append({'name': name, 'type': value_type})
+            result.append(entry)
+        return result
 
     # ports
 

@@ -233,6 +233,8 @@ class Space:
 
     def pace(self, unit):
         """How fast someone walks right now, and where to."""
+        if unit in self.world.states.active:
+            return self.world.states.pace(unit)
         order = self.walkers.get(unit)
         if order is None:
             return [0.0, NOWHERE]
@@ -355,41 +357,40 @@ class Space:
         if len(order) == 5:
             steps = order[4]
             nav = self.navigation()
-            if nav.has_geometry:
-                if steps is None or steps[0] is not nav or steps[1] != unit.pos:
-                    route, reason = nav.path(unit.pos, goal)
+            if steps is None or steps[0] is not nav or steps[1] != unit.pos:
+                route, reason = nav.path(unit.pos, goal)
+                unit.navigation_status = reason
+                if not route:
+                    self.stand(unit)
+                    return
+                if unit.pos != route[0]:
+                    self.move(unit, route[0])
+                steps = order[4] = [nav, unit.pos, route[:0:-1]]
+            remaining = max(0., speed * dt)
+            while steps[2]:
+                point = steps[2][-1]
+                length = flat(point, unit.pos)
+                if len(steps[2]) == 1 and length <= near:
+                    break
+                if remaining <= 0:
+                    return
+                delta = sub(point, unit.pos)
+                dest = point if length <= remaining else add(unit.pos, times(delta, remaining / length))
+                arrived, reason, _ = nav.trace(unit.pos, dest)
+                if not arrived:
                     unit.navigation_status = reason
-                    if not route:
-                        self.stand(unit)
-                        return
-                    if unit.pos != route[0]:
-                        self.move(unit, route[0])
-                    steps = order[4] = [nav, unit.pos, route[:0:-1]]
-                remaining = max(0., speed * dt)
-                while steps[2]:
-                    point = steps[2][-1]
-                    length = flat(point, unit.pos)
-                    if len(steps[2]) == 1 and length <= near:
-                        break
-                    if remaining <= 0:
-                        return
-                    delta = sub(point, unit.pos)
-                    dest = point if length <= remaining else add(unit.pos, times(delta, remaining / length))
-                    arrived, reason, _ = nav.trace(unit.pos, dest)
-                    if not arrived:
-                        unit.navigation_status = reason
-                        self.stand(unit)
-                        return
-                    self.move(unit, arrived, facing((delta[0], 0, delta[2])) if length else None)
-                    steps[1] = unit.pos
-                    if length > remaining:
-                        return
-                    remaining -= length
-                    steps[2].pop()
-                self.stand(unit)
-                if then:
-                    then()
-                return
+                    self.stand(unit)
+                    return
+                self.move(unit, arrived, facing((delta[0], 0, delta[2])) if length else None)
+                steps[1] = unit.pos
+                if length > remaining:
+                    return
+                remaining -= length
+                steps[2].pop()
+            self.stand(unit)
+            if then:
+                then()
+            return
         away = flat(goal, unit.pos)
         if away <= near:
             self.walkers.pop(unit, None)

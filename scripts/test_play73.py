@@ -206,6 +206,40 @@ class Replies(unittest.TestCase):
 
 
 class Motion(unittest.TestCase):
+    def test_motion_speed_query_tracks_horizontal_input_and_stops(self):
+        data = {'schema': 1, 'statuses': {'10000103': {
+            'kind': 'move', 'position_m': [3, 7, 4], 'speed_mps': 2, 'radius_m': .1}}}
+        w = World(initial_level('速度'), scripts=False, strict=True, simulation=data)
+        one, = w.players
+        query = NODES[947][1]
+        stopped = [0., (0., 0., 0.)]
+        for until in (.3, .6):
+            w.combat.add(one, one, 10000103)
+            w.run(until)
+            speed, direction = query(w, None, None, one)
+            self.assertEqual(speed, 2.)
+            for actual, expected in zip(direction, (1.2, 0., 1.6)):
+                self.assertAlmostEqual(actual, expected)
+            if until == .3:
+                w.states.interrupt(one.character)
+                self.assertEqual(query(w, None, None, one), stopped)
+        w.run(3)
+        self.assertLessEqual(flat(one.pos, (3, 7, 4)), .10001)
+        self.assertEqual(query(w, None, None, one), stopped)
+
+    def test_motion_speed_is_zero_after_a_blocked_step(self):
+        data = {'schema': 1, 'statuses': {'10000103': {
+            'kind': 'move', 'position_m': [51, 0, 0], 'speed_mps': 2, 'radius_m': 0}}}
+        w = World(initial_level('越界'), scripts=False, strict=True, simulation=data)
+        one, = w.players
+        w.space.move(one, (49.6, 0, 0))
+        w.combat.add(one, one, 10000103)
+        w.run(.2)
+        self.assertFalse(w.states.active)
+        self.assertEqual(one.pos[0], 49.6)
+        self.assertEqual(NODES[947][1](w, None, None, one), [0., (0., 0., 0.)])
+        self.assertTrue(any(key[0] == 'status_movement' and 'boundary' in key[2] for key in w.problems))
+
     def test_model_parameters(self):
         w = World(initial_level('model'), scripts=False)
         obj = w.create(20000001)

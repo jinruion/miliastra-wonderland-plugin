@@ -81,10 +81,21 @@ class NodeReviewTests(unittest.TestCase):
             row = catalog(query, limit=1)['nodes'][0]
             self.assertEqual(row['port_review']['status'], expected)
             self.assertNotIn('port_evidence', row)
-        only, = catalog('200236', 'client')['table_only_nodes']
+        only, = catalog('200046', 'client')['table_only_nodes']
         self.assertFalse(only['graph_code'])
         self.assertNotIn('signature', only)
-        self.assertNotIn('table_only_nodes', catalog('200236', 'server'))
+        self.assertNotIn('table_only_nodes', catalog('200046', 'server'))
+        self.assertIn('图类型', only['reason'])
+        self.assertIn('图文组模板', catalog('833', 'server')['nodes'][0]['reason'])
+        for ident, keyword, ports in ((200124, '信号名', 'inputs'), (300005, '信号名', 'inputs'),
+                                      (200160, '结构体名', 'inputs'), (200161, '结构体名', 'outputs'),
+                                      (200236, '结构体名', 'inputs'), (200237, '结构体名', 'outputs')):
+            item = catalog(str(ident))['nodes'][0]
+            self.assertTrue(item['graph_code'])
+            self.assertEqual(item['project_binding'], {'keyword': keyword, 'dynamic_ports': ports})
+            self.assertIn('*, ' + keyword, item['signature'])
+            self.assertIn('project_ports', item['description'])
+        self.assertIn('目标玩家', catalog('300005')['nodes'][0]['signature'])
 
     def test_equal_titles_distinguish_palettes_and_sources(self):
         title = nodes()[200302]['zh']

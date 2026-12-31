@@ -51,7 +51,8 @@ class CreationNodes(unittest.TestCase):
         for entry in library():
             ident = entry['id']
             kinds = nodes()[ident]['graphs']
-            if set(kinds).intersection(('server', 'filter', 'skill')):
+            # Project declarations store a project ID, tested in test_dynamic_nodes.
+            if 'project_binding' in entry or set(kinds).intersection(('server', 'filter', 'skill')):
                 continue
             for kind in kinds:
                 category = 'skill' if kind == 'control_skill' else kind

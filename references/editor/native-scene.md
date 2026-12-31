@@ -45,7 +45,11 @@ python scripts/qianxing.py scene model models.json --split --out separate
 
 第一条从玩家一的初始位置出发。可用 `--from X Y Z` 指定起点，省略 `--to` 时检查其他预设点。坐标单位为米，Y 向上。地图向右为 +X，向下为 +Z。白点标起点，浅蓝线标路线，绿色表示从起点连通，灰色表示未连通的候选落脚点，紫色表示缺少几何依据。红、橙、黄提示障碍、头顶净空或侧向空间不足和高差。颜色定义、网格原点、采样间距、各目标的路径与原因见 `navigation.json`，通行图见 `navigation.png`。
 
-算法沿每段路线最多每 0.1 米采样一次，按半径 0.35 米、身高 1.8 米、最大步高 0.45 米估算。只考虑静止水平白盒、平面和已知平地承重。水面、斜坡、原生模型实际碰撞、空主体枢轴均需在编辑器中复查。报告列出开启碰撞的空主体供排查隐形台阶。搜索超出预算或遇到未知几何时 `reachable` 为 `null`。PNG 为水平投影。HTML 可切换落脚高度，区分上下层。超过 18 万格或单边超过 4096 格时，自动生成粗略概览和起点、目标附近的 25 × 25 格局部地图。可重复添加 `--tile X Y Z` 优先查看指定位置，最多指定 11 个。概览最多展开 12 个局部，其余数量见 `omitted_tiles`。局部地图使用指定的 `--cell`，仅从已找到路线的位置扩展。概览和局部图中未确认连通的落脚点标为未检查。离线造物地面寻路使用同一几何检查，空中战术和玩家指定走测路线仍独立处理。
+检查按半径 0.35 米、身高 1.8 米、最大步高 0.45 米估算。角色身体超出已知场景范围时标为 `boundary`。例如在 100 米档的平地上，中心点走到 X = 49.7 米时，身体外缘已经超出 5 厘米。路线上的常规采样间距最多为 0.1 米，另按脚底九个探测点进出支撑面的区间补查窄缝。静态诊断和离线地面移动共用边界及接触区间计算。造物可以寻路绕行，玩家指定走测和状态驱动的移动沿给定方向检查，空中战术独立处理。
+
+仅静止水平白盒、平面和已知平地可承重。水面、斜坡、原生模型实际碰撞、空主体枢轴均需在编辑器中复查。报告列出开启碰撞的空主体供排查隐形台阶。场景范围缺失或自定义、搜索超出预算、遇到无法判定的几何时，目标的 `reachable` 为 `null`。离线结果不能替代实机验证。
+
+PNG 为水平投影。HTML 可切换落脚高度，区分上下层。超过 18 万格或单边超过 4096 格时，自动生成粗略概览和起点、目标附近的 25 × 25 格局部地图。可重复添加 `--tile X Y Z` 优先查看指定位置，最多指定 11 个。概览最多展开 12 个局部，其余数量见 `omitted_tiles`。局部地图使用指定的 `--cell`，仅从已找到路线的位置扩展。概览和局部图中未确认连通的落脚点标为未检查。
 
 程序可读取 `cells_zx[j][i]` 并用 `cell_codes` 查类别。世界坐标为 `grid.min_xz_m` 加上 `[i, j] × grid.cell_m`，可以据此定位门洞、台阶或净空问题。 `grid.layers` 逐高度记录 `reachable` 和 `other` 的格子序号 `j × width + i`。`grid.tiles` 各自使用本地原点、层和网格。`truncated` 表示采样达到预算。
 
@@ -120,7 +124,7 @@ python scripts/qianxing.py inspect scene-output/scene.gia
 python scripts/qianxing.py resources search 围墙 --type model --version 7.3
 ```
 
-这些条目的 `selection` 为 `catalogue_listed`，`scene build` 可以直接使用，结果的 `catalogue_listed_templates` 列出用到的目录模型。尺寸为第三方记录，`dimensions_verified` 保持 `false`，`size_m` 按记录尺寸换算缩放。版本与模式未经样本核对，导入后在编辑器中确认外观、尺寸和朝向。
+这些条目的 `selection` 为 `catalogue_listed`，`scene build` 可以直接使用，结果的 `catalogue_listed_templates` 列出用到的目录模型。尺寸为第三方记录，`dimensions_verified` 保持 `false`，`size_m` 默认按目录尺寸换算缩放。要与预览包围盒对齐，可指定 `"size_basis": "bounds"`，见[模型尺寸选择](../platform/resource-catalogue.md#模型尺寸选择)。版本与模式未经样本核对，导入后在编辑器中确认外观、尺寸和朝向。
 
 布局中的物件也可以用 `shape` 指定白盒形状（`cube`、`sphere`、`plane`、`prism`、`pentagonal_prism`、`pyramid`、`pentagonal_pyramid`、`cylinder`、`cone`，或对应中文名），代替 `template_id`。每个物件可加 `color`（`#RRGGBB` 或 `[R,G,B]`）、`opacity`（0–100）、`blend`（`cover` 覆盖或 `multiply` 正片叠底）和 `solid`（原生碰撞开关）。颜色写在「颜色与材质」的自定义颜色组件中。构建另出 `preview.png`，用斜视、正面、侧面和俯视四张软件草图展示布局；白盒按实际形状绘制；官方模型画在它的真实尺寸里，轮廓和颜色量自编辑器实拍的缩略图（genshin-miliastra-mcp 拍摄），从下到上分八段，各段宽度和颜色取自图中，形状是近似的；没有缩略图的模型只画成真实尺寸的灰色方块，不按名字猜样子。
 

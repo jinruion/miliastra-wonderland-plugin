@@ -6,7 +6,7 @@ import io
 import re
 import tokenize
 
-from graph_language import assembly, fill_ins, identifier
+from graph_language import DECLARED, assembly, fill_ins, identifier
 from miliastra.native.graph_frame import ENTRY, EXIT, INPUTS, OUTPUT, frame_row, role
 from miliastra.native.graph_ir import CLASSES, Constant, Link, Node, base
 from miliastra.native.graph_sugar import LOOKUPS, plain_calls
@@ -317,11 +317,16 @@ class Reader:
         category = CATEGORIES[self.kind]
         if kind in SIGNALS:
             subject = self.words.signal(subject) or subject
+        found = None
         for ident, row in self.words.rows.items():
             if self.words.declaration_kind(ident) != kind or self.words.category(ident) != category:
                 continue
             if self.words.subject(ident) == subject:
-                return {**row, 'id': ident}
+                if found is not None:
+                    raise SourceError(f'「{subject}」在这类节点图里有多个同名声明，请先消除歧义。', item)
+                found = {**row, 'id': ident}
+        if found is not None:
+            return found
         what = f'信号「{subject}」' if kind in SIGNALS else f'结构体「{self.words.structs.get(subject, subject)}」'
         raise SourceError(f'关卡里没有{what}在这类节点图里用的声明，请先在关卡中建好。', item, code='graph.declaration')
 
@@ -925,9 +930,12 @@ class Reader:
         name = item.func.id
         if (name == 'len' or name in LOOKUPS) and name not in self.calls:
             return self.by_container(name, item.args, item, hint)
-        if name in DECLARED_CALLS and (name not in self.calls or any(
-                keyword.arg in ('信号名', '结构体名') for keyword in item.keywords)):
-            return Whole(self.call_node(item, self.declared_row(name, item), hint).id)
+        if name in DECLARED_CALLS:
+            if name not in self.calls:
+                raise SourceError(self.no_node(name), item)
+            binding = any(keyword.arg in ('信号名', '结构体名') for keyword in item.keywords)
+            if binding or (self.fresh and self.calls[name] in DECLARED):
+                return Whole(self.call_node(item, self.declared_row(name, item), hint).id)
         if name in self.calls:
             node = self.call_node(item, self.row(self.calls[name]))
             cast = getattr(item, 'cast', None)
@@ -945,10 +953,14 @@ class Reader:
     def declared_row(self, name, item):
         kind = DECLARED_CALLS[name]
         label = '信号名' if kind in SIGNALS else '结构体名'
-        found = next((keyword.value for keyword in item.keywords if keyword.arg == label), None)
-        if found is None:
+        found = [keyword.value for keyword in item.keywords if keyword.arg == label]
+        if not found:
             raise SourceError(f'「{name}」要写明 {label}。', item)
-        subject = self.plain_text(found)
+        if len(found) > 1:
+            raise SourceError(f'「{name}」只能写一个{label}。', item)
+        subject = self.plain_text(found[0])
+        if not isinstance(subject, (str, int)) or isinstance(subject, bool) or not str(subject).strip():
+            raise SourceError(f'「{name}」的{label}要写声明名称或编号。', found[0])
         if kind not in SIGNALS:
             subject = self.words.struct(str(subject)) or subject
         return self.declaration(kind, subject, item)
@@ -981,6 +993,8 @@ class Reader:
             elif keyword.arg in ('信号名', '结构体名') and 'definition' in row and keyword.arg not in ports:
                 continue
             elif keyword.arg in ports:
+                if 'definition' in row and ports[keyword.arg] in written:
+                    raise SourceError(f"「{row['zh']}」重复指定输入「{keyword.arg}」。", keyword)
                 values[ports[keyword.arg]], written[ports[keyword.arg]] = self.expression(keyword.value), keyword.value
             else:
                 shown = '、'.join(name for name in ports if not name.startswith('_'))

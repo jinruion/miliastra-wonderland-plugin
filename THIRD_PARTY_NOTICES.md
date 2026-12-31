@@ -61,4 +61,4 @@ Python 依赖按安装器的锁文件安装，适用各自的许可。 [依赖�
 
 ## 7.3 资源核对
 
-感谢 xiaomoL444 的[公开素材索引](https://github.com/xiaomoL444/ugc-asset-search-codex-skill)和 duduk233 的[图片目录与界面动效观察](https://github.com/duduk233/miliastra-beyond-simulator/tree/eb1cf19bbcaaae6a20fafa8bb6e274f9c3a9a5d8/studio/docs)。[核对记录](scripts/media-review.json)保留编号、分类、版本标签、尺寸、差异和来源指纹，未打包图片、音视频或上游描述库。人物动作的体型、状态和单次循环秒数取自[奇匠学院动作表](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhtz0294z98y)，经上述 Miliastra-knowledge 镜像逐行复核。
+感谢 xiaomoL444 的[公开素材索引](https://github.com/xiaomoL444/ugc-asset-search-codex-skill)和 duduk233 的[图片目录与界面动效观察](https://github.com/duduk233/miliastra-beyond-simulator/tree/eb1cf19bbcaaae6a20fafa8bb6e274f9c3a9a5d8/studio/docs)。[核对记录](scripts/media-review.json)保留编号、分类、检索标签、版本标签、尺寸、循环与时长、差异和来源指纹，未打包图片、音视频或上游描述库。人物动作的体型、状态和单次循环秒数取自[奇匠学院动作表](https://act.mihoyo.com/ys/ugc/tutorial/detail/mhtz0294z98y)，经上述 Miliastra-knowledge 镜像逐行复核。
