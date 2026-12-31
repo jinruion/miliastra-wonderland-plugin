@@ -278,7 +278,7 @@
 | `launcher`、`force_field` | 弹射角色、持续推动角色。 |
 | `nameplates` | 头顶的铭牌：文字、图标、进度条或生命条。 |
 | `bubbles` | 文本气泡，一句接一句地显示。 |
-| `marker` | 小地图标识：`name`、`icon`、`description`。 |
+| `marker` | 小地图标识：`name`、`icon`、`description`。一个元件可以有几个标识，写成列表；读回的关卡总是列表。 |
 | `collision`、`follow` | 额外碰撞、跟随运动器。 |
 | `effects` | 一直播放的特效：`[{"effect": "黄色球形光晕", "offset_m": [0, 1, 0], "scale": 1}]`。 |
 | `sounds` | 物件发出的音效：`sound`、音量 `volume`、传播半径 `radius_m`、是否循环 `loop`。`"active": false` 时等动作 `sound_on` 再响。 |

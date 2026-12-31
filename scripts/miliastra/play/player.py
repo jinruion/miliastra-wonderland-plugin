@@ -323,7 +323,8 @@ class Play:
         from miliastra.play.world import World
 
         self.manner, self.seed, self.wall = manner, seed, wall
-        self.world = w = World(raw, players=players, seed=seed, strict=strict, scripts=scripts, ran=memory.ran, simulation=simulation)
+        self.world = w = World(raw, players=players, seed=seed, strict=strict, scripts=scripts, ran=memory.ran, simulation=simulation,
+                               device='Mobile' if manner == 'clicks' else 'KeyboardAndMouse')      # whoever only taps the screen plays on a phone
         rng = random.Random(seed * 7919 + 13)
         self.hands = [Hand(w, player, memory, manner if player is w.players[0] or manner != 'waits' else 'plays', rng) for player in w.players]
         self.goals, self.reached, self.seconds, self.usual = goals or {}, {}, seconds, set()      # USUAL: goals that already hold when the level opens

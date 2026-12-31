@@ -132,9 +132,9 @@ const commands = {
     return {};
   },
   // A whole screen: every script of the level can be required, each layer is put up with the scripts on its controls.
-  async open({ width, height, templates, files, variables, now }) {
+  async open({ width, height, templates, files, variables, now, device }) {
     clock = now;
-    rt = await runtime(width, height, { now: () => Math.round(clock), clock: () => (clock - now) / 1000 });
+    rt = await runtime(width, height, { now: () => Math.round(clock), clock: () => (clock - now) / 1000, ...(device ? { device } : {}) });
     commands.variables({ rows: variables, notify: false });
     for (const [guid, spec] of Object.entries(templates)) rt.registerTemplate(Number(guid), spec);
     for (const [path, source] of Object.entries(files)) rt.registerScriptFile(path, source);
@@ -181,7 +181,12 @@ const commands = {
   press({ id, share, point }) {
     const row = layers(rt).find(({ control: one }) => one.id === id);
     if (!row) return { pressed: false };
-    const at = point ? { x: point[0], y: point[1] } : share ? spot(row, share[0], share[1]) : reachable(rt, row);
+    let at = point ? { x: point[0], y: point[1] } : share ? spot(row, share[0], share[1]) : reachable(rt, row);
+    const shown = visibleBox(rt, row);
+    if (share && !point && !inCanvas(at) && shown.width >= rt.width && shown.height >= rt.height) {   // a control that covers more than the screen: aim at the screen
+      at = { x: rt.width * share[0], y: rt.height * share[1] };
+      if (commands.hit(at).id !== id) at = reachable(rt, row, shown);
+    }
     if (!at) return { pressed: false };
     const { x, y } = at;
     if (commands.hit({ x, y }).id !== id) return { pressed: false };

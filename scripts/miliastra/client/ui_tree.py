@@ -171,7 +171,7 @@ def project(data, root_guid, canvas='pc-16-9'):
             except ValueError:
                 continue
     names = {s['id']: s['name'] for s in binding['scripts']}
-    mounts = [{'control': b['control_guid'], 'script_guid': b['script_guid'], 'mapping': names[b['script_guid']]}
+    mounts = [{'control': b['control_guid'], 'script_guid': b['script_guid'], 'mapping': names[b['script_guid']], 'params': b.get('params', {})}
               for b in binding['script_bindings'] if b['control_guid'] in under and b['script_guid'] in names]
     for row in mounts:
         row['path'] = row['mapping'].removesuffix('.lua')

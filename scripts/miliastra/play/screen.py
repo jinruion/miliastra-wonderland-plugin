@@ -98,8 +98,9 @@ def controls(book):
     return book.controls
 
 
-def described(held, ident):
-    """A control as the runtime of the scripts takes it, with those inside it."""
+def described(held, ident, scripts=None):
+    """A control as the runtime of the scripts takes it, with those inside it. SCRIPTS: those bound to each control, for
+    a template, which starts them on each copy it makes."""
     row = held[ident]
     given, place = row['row'], row['row'].get('place') or {}
     kind = str(row['kind']).removeprefix('client_') if not row['layout'] else kind_of_control(row.record)     # a grid, key hint or animation the layouts do not have
@@ -112,7 +113,9 @@ def described(held, ident):
         found['text'] = row['text']
     if isinstance(given.get('image'), int):
         found.update(imageId=given['image'], imageSource='StaticReference')
-    children = [described(held, one) for one in row.get('holds', ())]
+    if scripts and scripts.get(ident):
+        found['scripts'] = scripts[ident]
+    children = [described(held, one, scripts) for one in row.get('holds', ())]
     return {**found, 'children': children} if children else found
 
 
@@ -124,8 +127,8 @@ class Choice:
 
 
 class Screen:
-    def __init__(self, world, player, scripts=True):
-        self.world, self.player, self.controls = world, player, controls(world.book)
+    def __init__(self, world, player, scripts=True, device='KeyboardAndMouse'):
+        self.world, self.player, self.controls, self.device = world, player, controls(world.book), device
         self.state, self.added, self.cards, self.pages, self.shop, self.host, self.time = {}, set(), [], {}, None, None, world.now
         self.deaf, self.heard = set(), set()     # controls that wait for clicks while there is no pointer, and those that get them
         self.unfit = set()                       # controls whose text did not fit when last looked
@@ -268,14 +271,22 @@ class Screen:
             while at in self.controls and not self.controls[at]['layout']:
                 layer, at = at, self.controls[at]['in']
             if row['control_guid'] in self.controls and row['script_guid'] in self.sources:
-                self.on.setdefault(layer, []).append((row['control_guid'], row['script_guid']))
+                self.on.setdefault(layer, []).append((row['control_guid'], row['script_guid'], row.get('params', {})))
         if not self.on:
             return
         from lua_host import LuaHost
 
-        templates = {row['template_guid']: described(self.controls, int(row['template_guid'])) for row in bindings['templates'] if int(row['template_guid']) in self.controls}
+        bound = {}
+        for row in bindings['script_bindings']:
+            if row['script_guid'] in self.sources:
+                path, source = self.sources[row['script_guid']]
+                bound.setdefault(row['control_guid'], []).append({'path': path, 'source': source, 'params': row.get('params', {})})
+        kept = [int(row['template_guid']) for row in bindings['templates']]
+        kept += [ident for ident, row in self.controls.items() if row['in'] not in self.controls and not row['layout']]    # a script makes copies of any 控件组 in the library by its number
+        templates = {ident: described(self.controls, ident, bound) for ident in dict.fromkeys(kept) if ident in self.controls}
         self.host = LuaHost(None, timeout=30)
-        self._ask('open', width=1600, height=900, templates=templates, files=dict(self.sources.values()), variables=self._variables(), now=(OPENS + w.seed) * 1000)
+        self._ask('open', width=1600, height=900, templates=templates, files=dict(self.sources.values()), variables=self._variables(), now=(OPENS + w.seed) * 1000,
+                  device=self.device)
         self._layers()
         self.settle()
 
@@ -287,7 +298,7 @@ class Screen:
                 if at != self.layout and layer not in self.added:
                     continue
                 self.up[layer] = None
-                rows = [{'path': self.sources[script][0], 'source': self.sources[script][1], 'on': on} for on, script in scripts]
+                rows = [{'path': self.sources[script][0], 'source': self.sources[script][1], 'on': on, 'params': params} for on, script, params in scripts]
                 self.up[layer] = self.visible(layer)
                 self._ask('layer', guid=layer, spec={**described(self.controls, layer), 'active': self.up[layer]}, scripts=rows)
             elif self.up[layer] != self.visible(layer):
@@ -347,7 +358,8 @@ class Screen:
         """What the scripts let the player press: rows with id, name, text and place."""
         found = {'controls': [], 'keys': [], 'deaf': [], **self._ask('offers')}
         self.deaf.update(found['deaf'])
-        self.heard.update(row['name'] for row in found['controls'])
+        if self.device == 'KeyboardAndMouse':        # a finger reaches what a mouse without a pointer cannot
+            self.heard.update(row['name'] for row in found['controls'])
         return found
 
     def words(self):

@@ -95,9 +95,9 @@ def through(name):
     def make(row, label, ctx, rows):
         made = C.COMPONENTS[name][1]([row], label)
         made = made[0] if isinstance(made, tuple) else made
-        number = 501 if name in ('nameplates', 'bubbles') else 1
+        number = 501 if name in ('nameplates', 'bubbles', 'marker') else 1
         body = next(iter(vals(fields(made), number)))
-        ident = 501 if name in ('nameplates', 'bubbles') else 1
+        ident = 501 if name in ('nameplates', 'bubbles', 'marker') else 1
         return edit_number(body, ident, max([get(r, ident, 0, 0) for r in rows], default=0) + 1)
     return make
 
@@ -161,7 +161,7 @@ SOUNDS = View(usual={}, rows=Rows('1', View(
 SCAN = View(tags=One(Rows('2', View(tag=at('2', Ref('scan_tag')))), 'tag'))
 CURSOR = View(area=areas('1.3'), active=at('1.2', Flag()))
 CAMERA = View(name=Twin('4.1', Text(40), ('4.2', Text(), same)), at=at('4.3', Text(40)), camera=at('4.502', Named('camera')))
-MARKER = View(name=at('501.504', Text(30)), description=Twin('501.516.501', Text(60), ('501.516.502.502', Text(), same)), icon=at('501.509.501', Whole(1)))
+MARKER = View(name=at('504', Text(30)), description=Twin('516.501', Text(60), ('516.502.502', Text(), same)), icon=at('509.501', Whole(1)))
 STATUSES = View(rows=Rows('1', View(usual={'layers': 1}, status=at('1', Ref('status')), layers=at('2', Whole(1))),
                           make=lambda row, label, ctx, rows: msg(1, integer(1, 1) + integer(2, ctx.number(('status',), row.get('status'), label))) + integer(2, row.get('layers', 1))))
 LOOT = View(usual={'drops_for': 'everyone'}, drop=at('3', Ref('template')), items=holdings('4.1'), drops_for=at('5', DROPS_FOR))
@@ -320,7 +320,7 @@ PARTS = {
     'hit_detection': (8, 12, HIT, None), 'camera': (8, 13, CAMERA, None), 'statuses': (8, 14, STATUSES, 'rows'), 'disturbance': (8, 15, DISTURB, None),
     'timers': (8, 16, View(rows=Words(1)), 'rows'), 'options': (8, 17, OPTIONS, None), 'hit_effects': (8, 18, HIT_EFFECTS, None), 'hurtbox': (8, 19, HURTBOX, None),
     'lifetime': (8, 20, LIFETIME, None), 'points': (8, 21, POINTS, 'rows'), 'trigger_source': (8, 23, TRIGGER_SOURCE, 'area'), 'nameplates': (8, 27, NAMEPLATES, 'rows'),
-    'bubbles': (8, 28, BUBBLES, 'rows'), 'sounds': (8, 29, SOUNDS, 'rows'), 'marker': (8, 32, MARKER, None), 'backpack': (8, 33, View(backpack=at('1', Ref('backpack')), items=holdings('3.1')), None),
+    'bubbles': (8, 28, BUBBLES, 'rows'), 'sounds': (8, 29, SOUNDS, 'rows'), 'marker': (8, 32, View(rows=Rows('501', MARKER, make=through('marker'))), 'rows'), 'backpack': (8, 33, View(backpack=at('1', Ref('backpack')), items=holdings('3.1')), None),
     'equipment_slots': (8, 34, View(slots=at('1', Ref('equipment_slots'))), 'slots'), 'shop': (8, 35, View(shop=at('1.2', Ref('shop')), title=Twin('1.3', Text(40), ('1.501', Text(), same))), None),
     'pickup': (8, 36, View(items=holdings('7.1'), area=areas('8')), None), 'loot': (8, 37, LOOT, None), 'scan_tags': (8, 39, SCAN, 'tags'), 'cursor_box': (8, 45, CURSOR, None),
     'path_blocks': (8, 41, View(rows=Rows('1', View(active=at('2', Flag()), area=Rows('502', Inside('501', Area()), make=lambda row, label, ctx, rows: msg(501, C.area(row, len(rows) + 1, label)))))), 'rows'),

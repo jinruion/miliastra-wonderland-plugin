@@ -77,7 +77,7 @@ class Tick:
 
 
 class World:
-    def __init__(self, raw, players=None, seed=1, strict=False, scripts=True, ran=None, saved=None, simulation=None):
+    def __init__(self, raw, players=None, seed=1, strict=False, scripts=True, ran=None, saved=None, simulation=None, device='KeyboardAndMouse'):
         from miliastra.play.combat import Combat
         from miliastra.play.minds import Minds
         from miliastra.play.bags import Bags
@@ -106,7 +106,7 @@ class World:
         self.interaction, self.states = Interaction(self, fixture), States(self, fixture.get('statuses', {}))
         self.kept = saved
         self._place(players)
-        self.screens = {player: Screen(self, player, scripts) for player in self.players}
+        self.screens = {player: Screen(self, player, scripts, device) for player in self.players}
         self._first()
 
     # ---- setting up ----
