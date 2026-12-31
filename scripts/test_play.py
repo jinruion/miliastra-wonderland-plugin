@@ -635,5 +635,33 @@ class PlayTests(unittest.TestCase):
         self.assertEqual(checked_goals({'win': {'variable': '分数', '>=': 3}})['win']['>='], 3)
 
 
+
+class SavedLevelTests(unittest.TestCase):
+    """What levels made in the editor do that made ones do not."""
+
+    def test_structures_inside_structures_keep_their_field_names(self):
+        from level_authoring import integer, msg, text
+        from miliastra.play.book import held
+
+        inner_kind = 1077936200
+        count = integer(1, 3) + msg(2, integer(1, 3) + msg(2)) + msg(13, integer(1, 5))
+        inner = integer(1, 25) + msg(2, integer(1, 25) + msg(2, integer(1, 1) + integer(2, inner_kind))) + msg(35, msg(1, count))
+        rows = integer(1, 26) + msg(2, integer(1, 26)) + msg(36, msg(1, inner)) + text(501, '记录')
+        outer = integer(1, 25) + msg(2, integer(1, 25)) + msg(35, msg(1, rows))
+        self.assertEqual(held(outer, lambda kind: ['数量'] if kind == inner_kind else []), {'记录': [{'数量': 5}]})
+
+    def test_events_inside_a_composite_are_heard(self):
+        from editor_levels import editor_levels
+        from miliastra.play.book import Book
+        from miliastra.play.player import Memory, Play
+
+        path = next(path for path in editor_levels() if '脉搏律动竞速' in path.name)
+        book = Book(path.read_bytes())
+        Play(book, Memory(), 'plays', seconds=30).run()
+        waiting = [plan for plan in book.composites.values() if plan.events]
+        self.assertTrue(waiting)
+        self.assertTrue(any(site.runs for plan in waiting for sites in plan.events.values() for site in sites))
+
+
 if __name__ == '__main__':
     unittest.main()

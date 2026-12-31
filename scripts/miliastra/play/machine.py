@@ -128,6 +128,20 @@ class Instance:
         self.frame = Frame(plan, self)
 
 
+class Inner:
+    """The events a composite holds, heard while the graph that called it runs: a timer it started, a signal it waits for.
+
+    What follows such an event runs in the composite's own frame and leaves by its flow exits into the caller.
+    """
+    __slots__ = ('outer', 'frame', 'plan', 'source')
+
+    def __init__(self, outer, frame):
+        self.outer, self.frame, self.plan, self.source = outer, frame, frame.plan, None
+
+    def __getattr__(self, name):
+        return getattr(self.outer, name)
+
+
 def read_plans(contents, words):
     """Every graph of a level by its number, the composites by theirs, and those that cannot be read with the reason."""
     plans, composites, unread = {}, {}, {}
@@ -200,6 +214,8 @@ class Machine:
         kid = f.kids.get(site.id)
         if kid is None:
             kid = f.kids[site.id] = Frame(plan, f.inst, f, site)
+            if plan.events or plan.signals:
+                f.inst.unit.listen(Inner(f.inst, kid))
         return kid
 
     # ---- flows ----

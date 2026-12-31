@@ -332,7 +332,9 @@ def _(w, f, site, unit, there):
 @on('启动定时器')
 def _(w, f, site, unit, name, loops, times, context):
     times = [float(one) for one in times]
-    if not times or times[0] < 0 or any(b < a for a, b in zip(times, times[1:])):
+    if not times:                     # nothing to count: the timer never fires
+        return
+    if times[0] < 0 or any(b < a for a, b in zip(times, times[1:])):
         raise Fault('定时器序列须是从小到大的秒数')
     if name in need(unit).timers:
         unit.timers.pop(name).stop()

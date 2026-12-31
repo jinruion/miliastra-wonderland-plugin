@@ -115,7 +115,7 @@ class World:
         for name, token, value in self.book.declared.get((section, ident), ()):
             unit.tokens[name] = token
             try:
-                unit.vars[name] = held(value)
+                unit.vars[name] = held(value, self.book.struct_names)
             except (ValueError, TypeError, KeyError):
                 unit.vars[name] = zero(token)
 
@@ -453,8 +453,17 @@ class World:
         old, unit.vars[name] = unit.vars[name], value
         token = unit.tokens.get(name)
         plain = not isinstance(value, (list, dict))
-        if tells and not (plain and equal(old, value)):
-            self.emit(unit, CHANGED, unit, unit.guid, name, old if plain else None, value if plain else None, token=token)
+        if tells and not (plain and equal(old, value)):      # a structure or a list goes to the graphs as a copy, as the editor hands it over
+            self.emit(unit, CHANGED, unit, unit.guid, name, old if plain else copied(old), value if plain else copied(value), token=token)
+
+
+def copied(value):
+    """A structure or list as it stands now, with the entities in it left as they are."""
+    if isinstance(value, dict):
+        return {key: copied(one) for key, one in value.items()}
+    if isinstance(value, list):
+        return [copied(one) for one in value]
+    return value
 
 
 __all__ = ['LEFT_OUT', 'OF_KIND', 'STEP', 'Unit', 'World']

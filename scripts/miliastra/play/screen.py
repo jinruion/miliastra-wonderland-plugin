@@ -1,6 +1,7 @@
 """What a player has on the screen: the controls of the layout and the script that draws its own."""
 from level_inventory import fields, vals
 from miliastra.native.core import get
+from miliastra.client.ui_tree import kind_of as kind_of_control
 from miliastra.native.readback import CONTROL
 from miliastra.play.book import RAW, numbers
 from miliastra.play.interaction import Credential
@@ -101,7 +102,7 @@ def described(held, ident):
     """A control as the runtime of the scripts takes it, with those inside it."""
     row = held[ident]
     given, place = row['row'], row['row'].get('place') or {}
-    kind = str(row['kind']).removeprefix('client_')
+    kind = str(row['kind']).removeprefix('client_') if not row['layout'] else kind_of_control(row.record)     # a grid, key hint or animation the layouts do not have
     found = {'authoringId': ident, 'name': row['name'], 'kind': kind, 'active': not row['hidden']}
     for key, names in (('position_px', ('anchoredPositionX', 'anchoredPositionY')), ('size_px', ('sizeDeltaX', 'sizeDeltaY')), ('anchor', ('anchorMinX', 'anchorMinY')),
                        ('anchor_to', ('anchorMaxX', 'anchorMaxY')), ('pivot', ('pivotX', 'pivotY')), ('scale', ('localScaleX', 'localScaleY'))):
@@ -160,7 +161,7 @@ class Screen:
 
     def buttons(self):
         """(number, name) of every button the player can press now."""
-        return [(ident, self._words(ident)) for ident, check in self.targets().items() if 'hit_px' in check]
+        return [(ident, self._words(ident)) for ident, check in self.targets().items() if 'hit_px' in check or 'by_key' in check]
 
     def _words(self, ident):
         row = self.controls[ident]
@@ -193,6 +194,9 @@ class Screen:
                 check['blocked'] = '无法确认旋转后的点击区域'
             elif any(lo >= hi for lo, hi in box):
                 check['blocked'] = '点击区域不在画面内'
+                if row['kind'] == 'button' and row['row'].get('key_index') and any(_listens(site, top, ident) for _, site in self.player.listeners.get(PRESSED, ())):
+                    check['by_key'] = row['row']['key_index']      # on a computer its key still presses it
+                    check['blocked'] = '点击区域不在画面内，电脑上只能按快捷键触发，手机上点不到'
             elif self.cooldowns.get(ident, 0) > self.world.now + 1e-6:
                 check['blocked'] = '还在冷却'
             elif not any(_listens(site, top, ident) for _, site in self.player.listeners.get(PRESSED, ())):
@@ -227,7 +231,7 @@ class Screen:
         target = self.targets().get(ident)
         if not target:
             raise ValueError('按钮不在当前画面上')
-        if 'blocked' in target:
+        if 'blocked' in target and 'by_key' not in target:
             raise ValueError(f"按钮「{target['name']}」{target['blocked']}")
         self.cooldowns[ident] = self.world.now + self.controls[ident]['row'].get('cooldown_seconds', 0)
         self.world.emit(self.player, PRESSED, self.player, self.player.guid, target['group_id'], ident)

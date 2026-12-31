@@ -640,8 +640,17 @@ class Runtime {
 
   syncScriptActivation(s) { this.settle(s); }
 
+  // A script may name another by its path, Lua-style with dots, or under the folder default_import_file.
+  scriptKey(path) {
+    const key = normalPath(path || '');
+    if (this.files.has(key)) return key;
+    const bare = key.replace(/^default_import_file[./]/, '');
+    for (const one of [bare, bare.replace(/\./g, '/')]) if (this.files.has(one)) return one;
+    return key;
+  }
+
   require(path, L) {
-    const vm = this.vm, key = normalPath(path || '');
+    const vm = this.vm, key = this.scriptKey(path);
     if (this.modules.has(key)) { this.modules.get(key).push(); return 1; }
     const source = this.files.get(key);
     if (source === undefined) throw new LuaError(`failed to load script '${path}'`);
