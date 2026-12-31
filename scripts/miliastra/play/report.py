@@ -16,7 +16,7 @@ from miliastra.play.machine import EVENT, FLOW, VALUE
 from miliastra.play.player import Memory, Play
 from miliastra.play.world import LEFT_OUT
 
-WAYS = ('plays', 'waits', 'careless', 'plays', 'clicks', 'fights', 'plays', 'careless')
+WAYS = ('plays', 'waits', 'clicks', 'careless', 'plays', 'fights', 'plays', 'careless')
 NAMES = {'win': '胜利', 'lose': '失败', 'over': '结束'}
 STATES = {4101: 'win', 4102: 'lose'}
 WON = {'win': {'text': ['胜利', '获胜', '你赢了', '通关']}, 'lose': {'text': ['失败', '落败', '你输了', '战败']}}

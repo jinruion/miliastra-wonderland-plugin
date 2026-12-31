@@ -266,18 +266,22 @@ def follow(spec, label):
 
 
 def marker(spec, label):
-    """小地图标识, shown to everyone from the start."""
-    keys(spec, ('name', 'description', 'icon'), ('name',), label)
-    about = spec.get('description', '')
-    if not isinstance(about, str) or len(about) > 60:
-        raise Problem(f'{label}.description 最多 60 个字')
-    plain = integer(502, 101)
-    detail = text(501, about) + msg(502, msg(12) + integer(501, 1) + text(502, about)) if about else b''
-    return msg(501, integer(501, 1) + integer(502, 1) + msg(503) + text(504, words(spec['name'], label + '.name', 30))
-               + integer(505, 1) + integer(506, 1) + integer(507, 1)
-               + msg(509, integer(501, whole(spec.get('icon', 12046), label + '.icon', 1)) + integer(503, 101))
-               + b''.join(msg(n, plain) for n in (510, 511, 512, 513)) + integer(514, 1) + integer(515, 1) + msg(516, detail)
-               + text(517, '标记'))
+    """小地图标识, shown to everyone from the start. One thing can have several; one alone may be written without the list."""
+    result = b''
+    for n, item in enumerate(listed(spec if isinstance(spec, list) else [spec], label), 1):
+        where = f'{label}[{n}]' if isinstance(spec, list) else label
+        keys(item, ('name', 'description', 'icon'), ('name',), where)
+        about = item.get('description', '')
+        if not isinstance(about, str) or len(about) > 60:
+            raise Problem(f'{where}.description 最多 60 个字')
+        plain = integer(502, 101)
+        detail = text(501, about) + msg(502, msg(12) + integer(501, 1) + text(502, about)) if about else b''
+        result += msg(501, integer(501, n) + integer(502, 1) + msg(503) + text(504, words(item['name'], where + '.name', 30))
+                      + integer(505, 1) + integer(506, 1) + integer(507, 1)
+                      + msg(509, integer(501, whole(item.get('icon', 12046), where + '.icon', 1)) + integer(503, 101))
+                      + b''.join(msg(k, plain) for k in (510, 511, 512, 513)) + integer(514, 1) + integer(515, 1) + msg(516, detail)
+                      + text(517, '标记'))
+    return result
 
 
 def attach_points(points, existing=None):

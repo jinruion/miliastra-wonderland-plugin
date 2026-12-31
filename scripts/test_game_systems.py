@@ -327,6 +327,19 @@ class WiderLevelTests(unittest.TestCase):
             self.assertIn(part, said)
 
 
+class MarkerTests(unittest.TestCase):
+    def test_one_thing_can_have_several_markers(self):
+        from miliastra.native.component_views import UNIT
+        from miliastra.native.components import marker, put_record
+        from miliastra.play.book import RAW
+
+        record = put_record(b'', 8, 32, marker([{'name': '宝箱', 'icon': 12001}, {'name': '出口', 'description': '从这里离开'}], 'marker'))
+        self.assertEqual(UNIT.read(record, RAW)['marker'], [{'name': '宝箱', 'icon': 12001}, {'name': '出口', 'description': '从这里离开', 'icon': 12046}])
+        changed = UNIT.write(record, UNIT.read(record, RAW), {'marker': [{'name': '宝箱', 'icon': 12001}]}, 'marker', RAW)
+        self.assertEqual(UNIT.read(changed, RAW)['marker'], [{'name': '宝箱', 'icon': 12001}])
+        self.assertEqual(UNIT.read(put_record(b'', 8, 32, marker({'name': '一个'}, 'marker')), RAW)['marker'], [{'name': '一个', 'icon': 12046}])
+
+
 class PictureTests(unittest.TestCase):
     """Pictures of the interface: on the screen and as the face of a button, drawn with controls and changed in place."""
 

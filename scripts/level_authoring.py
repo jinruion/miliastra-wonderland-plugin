@@ -132,7 +132,8 @@ def script_records(data):
  for sec in vals(root,50):
   for e in vals(fields(sec),1):
    ef=fields(e);name=unique(ef,3,default=b'').decode('utf-8',errors='replace')
-   out.append({'id':unique(ef,1,0),'name':name,'display_name':unique(ef,2,default=b'').decode('utf-8',errors='replace'),'bytes':len(unique(ef,5,default=b'')),'sha256':hashlib.sha256(unique(ef,5,default=b'')).hexdigest()})
+   params=declared_params(ef)
+   out.append({'id':unique(ef,1,0),'name':name,'display_name':unique(ef,2,default=b'').decode('utf-8',errors='replace'),'bytes':len(unique(ef,5,default=b'')),'sha256':hashlib.sha256(unique(ef,5,default=b'')).hexdigest(),**({'params':params} if params else {})})
  return out
 
 
@@ -271,8 +272,38 @@ def editor_record_from_root(root):
     return {'platform_version': version.rsplit('.', 1)[0], 'editor_build': label}
 
 
+# A script declares its settings with a default; a control it is bound to may fill in its own. Both name the kind by number,
+# each in its own way, and keep the value under field 100 + n (declaration) or 10 + n (control).
+DECLARED_KINDS={3:'Int',4:'Bool',5:'Float',6:'String'}
+FILLED_KINDS={3:'Int',5:'Bool',7:'Float',9:'String'}
+EMPTY_PARAMS={'Int':0,'Bool':False,'Float':0.0,'String':''}
+
+def _param(word,held):
+ if not held:return {'type':word,'value':EMPTY_PARAMS.get(word,0)}
+ _,wire,raw,_=held[0]
+ if wire==2:return {'type':word,'value':raw.decode('utf-8','replace')}
+ if wire==5:return {'type':'Float','value':struct.unpack('<f',raw)[0]}
+ return {'type':word,'value':bool(raw) if word=='Bool' else raw}
+
+def declared_params(entry):
+ """The settings a script declares, by name, with their defaults."""
+ found={}
+ for d in vals(entry,8) or vals(entry,7):
+  df=fields(d);name=unique(df,2,default=b'').decode('utf-8','replace');value=fields(unique(df,4,default=b''))
+  if name:found[name]=_param(DECLARED_KINDS.get(unique(df,3,0,0),'Int'),fields(unique(value,unique(value,1,0,0)+100,default=b'')))
+ return found
+
+def script_params(group):
+ """The settings filled in on the control for its bound script, by name, as the script's GetParam reads them."""
+ found={}
+ for entry in vals(group,3):
+  e=fields(entry);name=unique(e,2,default=b'').decode('utf-8','replace')
+  value=fields(unique(e,3,default=b''));kind=unique(value,1,0,0)
+  if name:found[name]=_param(FILLED_KINDS.get(kind,'Int'),fields(unique(fields(unique(value,2,default=b'')),kind+10,default=b'')))
+ return found
+
 def inspect_bindings(data):
- records=ui_records(data);known={unique(fs,501,0):fs for fs in records};scripts=script_records(data);script_ids={s['id'] for s in scripts};templates=[];bindings=[];diagnostics=[];names={}
+ records=ui_records(data);known={unique(fs,501,0):fs for fs in records};scripts=script_records(data);script_ids={s['id'] for s in scripts};declared={s['id']:s['params'] for s in scripts if 'params' in s};templates=[];bindings=[];diagnostics=[];names={}
  if len(known)!=len(records):diagnostics.append('控件GUID重复')
  for item in scripts:
   if type(item['id'])!=int or not item['name']:diagnostics.append('脚本映射缺少GUID或名称')
@@ -310,9 +341,12 @@ def inspect_bindings(data):
     if unique(sf,501,0)!=65:continue
     # One entry per bound script, as the editor writes them; an entry may also carry the script's own settings.
     script=fields(unique(sf,74,default=b''))
-    for ref in [ref for group in vals(script,502) for ref in vals(fields(group),1)]:
-     sid=unique(fields(ref),1,0);bindings.append({'control_guid':gid,'control_name':names[gid],'script_guid':sid,'mapping_found':sid in script_ids})
-     if sid not in script_ids:diagnostics.append('控件引用不存在的脚本映射：'+str(sid))
+    for group in vals(script,502):
+     filled=script_params(fields(group))
+     for ref in vals(fields(group),1):
+      sid=unique(fields(ref),1,0);params={**declared.get(sid,{}),**filled}
+      bindings.append({'control_guid':gid,'control_name':names[gid],'script_guid':sid,'mapping_found':sid in script_ids,**({'params':params} if params else {})})
+      if sid not in script_ids:diagnostics.append('控件引用不存在的脚本映射：'+str(sid))
  return {'schema':'miliastra-client-bindings/v1',**editor_record(data),'scripts':scripts,'controls':[{'guid':g,'name':names[g],'parent':unique(fs,504,0)} for g,fs in known.items()],'templates':templates,'script_bindings':bindings,'diagnostics':diagnostics,'editor_import_tested':False,'host_tested':False}
 
 def register_script(data,name,code,display_name=None,script_id=None):

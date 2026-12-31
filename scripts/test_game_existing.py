@@ -331,6 +331,23 @@ class MadeElsewhereTests(unittest.TestCase):
         scripts = unique(fields(next(o for o in vals(fields(component), 503) if unique(fields(o), 501, 0) == 65)), 74)
         self.assertEqual(2, len(vals(fields(scripts), 502)))     # as the editor keeps them: one entry each
 
+    def test_script_settings_come_from_the_script_and_the_control(self):
+        import struct
+        from level_authoring import declared_params, fields, integer, msg, script_params, text
+
+        single = lambda number, value: bytes([number << 3 | 5]) + struct.pack('<f', value)
+        declared = (msg(8, text(2, '控件名') + integer(3, 6) + msg(4, integer(1, 5) + msg(105, text(1, '手机'))) + integer(10, 9))
+                    + msg(8, text(2, '对话框') + integer(3, 3) + msg(4, integer(1, 2) + msg(102, integer(1, 1073741900))) + integer(10, 3))
+                    + msg(8, text(2, '靠右') + integer(3, 4) + msg(4, integer(1, 6) + msg(106)) + integer(10, 5)))
+        self.assertEqual(declared_params(fields(declared)), {'控件名': {'type': 'String', 'value': '手机'},
+                                                             '对话框': {'type': 'Int', 'value': 1073741900}, '靠右': {'type': 'Bool', 'value': False}})
+        filled = (msg(1, integer(1, 1073741830))
+                  + msg(3, text(2, '控件名') + msg(3, integer(1, 9) + msg(2, integer(1, 9) + msg(19, text(1, '电脑')))))
+                  + msg(3, text(2, '间距') + msg(3, integer(1, 7) + msg(2, integer(1, 7) + msg(17, single(1, 15)))))
+                  + msg(3, text(2, '靠右') + msg(3, integer(1, 5) + msg(2, integer(1, 5) + msg(15, integer(1, 1))))))
+        self.assertEqual(script_params(fields(filled)), {'控件名': {'type': 'String', 'value': '电脑'}, '间距': {'type': 'Float', 'value': 15.0},
+                                                         '靠右': {'type': 'Bool', 'value': True}})
+
     def test_equipment_upgrade_leaves_grouped_and_invalid_rows_for_validation(self):
         from game_existing import load
 
